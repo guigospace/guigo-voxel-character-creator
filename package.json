@@ -1,0 +1,13 @@
+{
+  "name": "guigo-voxel-character-creator",
+  "version": "0.1.0",
+  "description": "Criador de personagens voxel para Three.js (usa guigo-voxel-engine)",
+  "type": "module",
+  "scripts": {
+    "testar": "node testes/instantaneo.mjs --conferir && node testes/gerar_todos.mjs",
+    "gravar": "node testes/instantaneo.mjs --gravar",
+    "colisao": "node testes/colisao.mjs --informativo"
+  },
+  "peerDependencies": { "three": "^0.170.0" },
+  "devDependencies": { "three": "0.170.0", "typescript": "^5.6.0" }
+}
