@@ -1,14 +1,18 @@
 # Ferramentas
 
-## montar.mjs
+## montar-criador.mjs / montar.mjs
 
-Gera o `criador.html` (que abre direto do disco) colando os módulos JS no lugar de `__LIB__` do modelo, sem as linhas `import`/`export` entre eles.
+`npm run montar` gera `app/criador.html` (abre direto do disco) colando no lugar de `__LIB__` do modelo `app/criador.src.html`
+o motor (`node_modules/guigo-voxel-engine/src/cores.js` e `voxel.js`) e os módulos de `src/`, sem as linhas `import`/`export`.
+`npm run montar -- --conferir` só compara (sai com código 1 se o HTML estiver desatualizado).
+
+`montar.mjs` é o script genérico:
 
 ```powershell
-node ferramentas/montar.mjs --modelo app/criador.src.html --saida app/criador.html --lib legado/voxel.js --lib legado/personagem.js
+node ferramentas/montar.mjs --modelo <modelo.src.html> --saida <arquivo.html> --colado guigo-voxel-engine --lib <m1.js> --lib <m2.js> ...
 ```
 
-- A ordem dos `--lib` é a ordem de colagem (o motor primeiro).
-- `--conferir` compara a saída com o arquivo de destino sem escrever (sai com código 1 se diferir; ignora CRLF/LF).
-- Avisa quando dois módulos colados declaram o mesmo nome de topo.
+- A ordem dos `--lib` é a ordem de colagem (dependências primeiro).
+- `--colado <pacote>`: imports desse pacote também somem (os módulos dele foram colados).
+- Avisa quando dois módulos declaram o mesmo nome de topo.
 - O app usa direto, sem `import`, os nomes exportados (`PADRAO`, `RACAS`, `OPCOES`, `criarPersonagem`…): eles são contrato com o modelo.

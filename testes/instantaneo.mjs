@@ -1,7 +1,7 @@
 // instantaneo.mjs — grava (--gravar) ou confere (--conferir) os "instantâneos" de geometria e animação.
 //
-//   node testes_base/instantaneo.mjs --gravar
-//   node testes_base/instantaneo.mjs --conferir [--lib <pasta>] [--cenario <pasta>] [--so <categoria>] [--verboso]
+//   node testes/instantaneo.mjs --gravar
+//   node testes/instantaneo.mjs --conferir [--lib <pasta>] [--so <categoria>] [--verboso]
 //
 // Para cada caso é gravado um resumo com hashes sha1 (position, normal, color, index e grupos) de cada
 // malha, identificada pelo caminho do nó (ex.: Quadril/Tronco/Cabeca/Rosto). Arquivos em instantaneos/*.json.

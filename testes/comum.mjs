@@ -1,6 +1,6 @@
 // comum.mjs — utilidades compartilhadas pela suíte de testes de linha de base.
 //
-// Os módulos do projeto (criador/*.js, cenario/*.js) usam `import` mas não há package.json com
+// Módulos de pastas sem package.json usam `import` mas não há package.json com
 // "type":"module". Em vez de alterá-los, este arquivo reexecuta o script atual com
 // `node --experimental-default-type=module`, que trata .js sem package.json como módulo ES.
 
@@ -33,14 +33,15 @@ export function lerArgs(argv = process.argv.slice(2)) {
 }
 
 // ---------- carregar os módulos do projeto ----------
-// --lib <pasta> (padrão: legado) → <pasta>/voxel.js e <pasta>/personagem.js (o código original, intacto)
+// Padrão: o motor instalado (node_modules/guigo-voxel-engine/src/index.js) e o personagem em src/index.js.
+// --lib <pasta> → <pasta>/voxel.js e <pasta>/personagem.js (ex.: uma cópia antiga de um arquivo só)
 // Para estruturas fora do padrão: --voxel e --personagem apontam direto para os arquivos.
 // Os objetos de cenário (--objetos <arquivo>) são opcionais: no repositório do motor eles têm testes próprios.
 export async function carregar(args) {
-  const lib = path.resolve(RAIZ, args.lib || 'legado');
+  const lib = args.lib ? path.resolve(RAIZ, args.lib) : null;
   const arq = {
-    voxel: path.resolve(RAIZ, args.voxel || path.join(lib, 'voxel.js')),
-    personagem: path.resolve(RAIZ, args.personagem || path.join(lib, 'personagem.js')),
+    voxel: path.resolve(RAIZ, args.voxel || (lib ? path.join(lib, 'voxel.js') : 'node_modules/guigo-voxel-engine/src/index.js')),
+    personagem: path.resolve(RAIZ, args.personagem || (lib ? path.join(lib, 'personagem.js') : 'src/index.js')),
     objetos: args.objetos ? path.resolve(RAIZ, args.objetos) : null,
   };
   const imp = (f) => import(pathToFileURL(f).href);

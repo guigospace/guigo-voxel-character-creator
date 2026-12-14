@@ -3,11 +3,35 @@
   "version": "0.1.0",
   "description": "Criador de personagens voxel para Three.js (usa guigo-voxel-engine)",
   "type": "module",
+  "main": "src/index.js",
+  "types": "tipos/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./tipos/index.d.ts",
+      "default": "./src/index.js"
+    }
+  },
+  "files": [
+    "src",
+    "tipos"
+  ],
   "scripts": {
     "testar": "node testes/instantaneo.mjs --conferir && node testes/gerar_todos.mjs",
     "gravar": "node testes/instantaneo.mjs --gravar",
-    "colisao": "node testes/colisao.mjs --informativo"
+    "colisao": "node testes/colisao.mjs --base testes/colisao_base.json",
+    "tipos": "tsc -p tsconfig.json",
+    "testar:ts": "tsc -p testes/consumo-ts/tsconfig.json",
+    "montar": "node ferramentas/montar-criador.mjs"
   },
-  "peerDependencies": { "three": "^0.170.0" },
-  "devDependencies": { "three": "0.170.0", "typescript": "^5.6.0" }
+  "peerDependencies": {
+    "three": "^0.170.0",
+    "guigo-voxel-engine": "^0.1.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.170.0",
+    "guigo-voxel-engine": "git+file:///C:/Users/guilh/Projetos/guigo-voxel-engine#v0.1.0",
+    "three": "0.170.0",
+    "typescript": "^5.6.0"
+  },
+  "license": "UNLICENSED"
 }

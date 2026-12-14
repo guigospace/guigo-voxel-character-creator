@@ -1,9 +1,9 @@
 // colisao.mjs — mede a menor distância (em espaço de mundo) entre grupos de malhas do personagem
 // durante cada animação, amostrando a 60 quadros/s com THREE.AnimationMixer (sem DOM).
 //
-//   node testes_base/colisao.mjs [--informativo] [--limite <voxels>] [--json <arquivo>] [--base <arquivo>]
+//   node testes/colisao.mjs [--informativo] [--limite <voxels>] [--json <arquivo>] [--base <arquivo>]
 //        [--raca humano,elfo|todas] [--altura baixa|media|alta --largura estreita|media|larga] [--config arq.json]
-//        [--clipe Walk,Run] [--lib <pasta>] [--cenario <pasta>]
+//        [--clipe Walk,Run] [--lib <pasta>]
 //
 // Extensível (para armas, escudos etc.):
 //   import { registrarGrupo, registrarPar } from './colisao.mjs';

@@ -1,7 +1,7 @@
 // gerar_todos.mjs — gera todas as combinações e falha se algo lançar erro, tiver NaN/Infinity
 // nos atributos, ou se alguma malha ficar vazia. Não compara com instantâneo (isso é instantaneo.mjs).
 //
-//   node testes_base/gerar_todos.mjs [--lib <pasta>] [--cenario <pasta>]
+//   node testes/gerar_todos.mjs [--lib <pasta>]
 
 import { lerArgs, carregar, malhasDe, caminhoDe, formatarTempo } from './comum.mjs';
 import { casosMotor, casosInstancias, casosCenario, casosPersonagem, casosAnimacao, CLIPES } from './casos.mjs';
