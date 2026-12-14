@@ -19,6 +19,7 @@
     "testar": "node testes/instantaneo.mjs --conferir && node testes/gerar_todos.mjs",
     "gravar": "node testes/instantaneo.mjs --gravar",
     "colisao": "node testes/colisao.mjs --base testes/colisao_base.json",
+    "colisao:armas": "node testes/colisao_armas.mjs",
     "tipos": "tsc -p tsconfig.json",
     "testar:ts": "tsc -p testes/consumo-ts/tsconfig.json",
     "montar": "node ferramentas/montar-criador.mjs"
