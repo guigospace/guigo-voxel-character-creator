@@ -1,0 +1,48 @@
+// colisao_acoes.mjs — mede a colisão (braço×cabeça, braço×tronco, perna×tronco, perna×perna) nas
+// animações de ação e confere que nenhuma é pior do que o pior caso já aceito na base.
+//
+//   node testes/colisao_acoes.mjs [--raca humano,elfo] [--todas-alturas] [--clipe Jump,Roll] [--tolerancia 0.1]
+//
+// Critério: para cada par, a distância mínima do clipe novo não pode ser menor do que a menor
+// distância de Idle/Walk/Run/Attack, em qualquer das 7 raças, em testes/colisao_base.json
+// (que já tem pares encostando em 0,00 voxel), menos a tolerância (padrão 0,1 voxel: a medição tem
+// precisão de meio voxel). Padrão: as 7 raças (cobrem as 3 alturas); --todas-alturas mede cada
+// raça nas 3 alturas (demora alguns minutos).
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { lerArgs, carregar, RAIZ, formatarTempo } from './comum.mjs';
+import { medirPersonagem } from './colisao.mjs';
+
+const VOXEL = 0.025;
+const args = lerArgs();
+const M = await carregar({ personagem: 'testes/com_acoes.mjs' });
+const { P, THREE } = M;
+const base = JSON.parse(fs.readFileSync(path.join(RAIZ, 'testes/colisao_base.json'), 'utf8'));
+const NOVOS = args.clipe ? String(args.clipe).split(',') : ['Jump', 'Roll', 'Hit', 'Death', 'Interact', 'Sit'];
+const tol = Number(args.tolerancia ?? 0.1);
+
+// pior caso aceito de cada par na base
+const pior = {};
+for (const pr of Object.values(base.personagens)) for (const c of Object.values(pr.clipes)) for (const [par, v] of Object.entries(c)) pior[par] = Math.min(pior[par] ?? Infinity, v.min / VOXEL);
+
+const racas = !args.raca || args.raca === 'todas' ? Object.keys(P.RACAS) : String(args.raca).split(',');
+const t0 = performance.now();
+const falhas = [], resumo = {};
+for (const r of racas) for (const altura of args['todas-alturas'] ? ['baixa', 'media', 'alta'] : [null]) {
+  const cfg = { ...P.PADRAO, ...P.RACAS[r].config, ...(altura ? { altura } : {}) };
+  const id = `${r}${altura ? '/' + altura : ''}`;
+  const res = medirPersonagem(P.criarPersonagem(cfg), THREE, { clipes: NOVOS });
+  for (const [clipe, pares] of Object.entries(res.clipes)) for (const [par, v] of Object.entries(pares)) {
+    const vox = v.min / VOXEL;
+    const k = `${clipe} ${par}`;
+    if (!resumo[k] || vox < resumo[k].min) resumo[k] = { min: vox, onde: `${id}@${v.quadro}` };
+    if (vox < pior[par] - tol) falhas.push(`${id} ${clipe} ${par}: ${vox.toFixed(2)} voxel < pior da base ${pior[par].toFixed(2)} (quadro ${v.quadro})`);
+  }
+}
+console.log('Pior da base por par (voxels):', Object.entries(pior).map(([k, v]) => `${k} ${v.toFixed(2)}`).join('; '));
+console.log('Menor distância dos clipes novos (voxels), entre os personagens medidos:');
+for (const [k, v] of Object.entries(resumo)) console.log(' ', k.padEnd(26), v.min.toFixed(2).padStart(6), ' ', v.onde);
+console.log(`\n${falhas.length} medição(ões) pior(es) que a base; ${formatarTempo(performance.now() - t0)}`);
+if (falhas.length) { falhas.slice(0, 30).forEach((f) => console.error(' -', f)); process.exit(1); }

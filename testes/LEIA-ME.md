@@ -7,6 +7,7 @@ Gravados a partir do código original (antes da divisão em módulos) para prova
 | `npm run testar` | confere os 648 instantâneos (585 de personagem, 63 de animação) e gera todas as combinações sem erro/NaN |
 | `npm run gravar` | regrava os instantâneos: **só** quando a mudança visual for intencional (e aprovada) |
 | `npm run colisao` | mede a menor distância entre partes do corpo em cada quadro (60 quadros/s) e falha se piorar em relação a `colisao_base.json` |
+| `npm run testar:acoes` | confere Jump, Roll, Hit, Death, Interact e Sit (7 raças × 3 alturas: sem NaN, sem atravessar o chão, Death/Sit apoiados no chão) e mede a colisão deles contra o pior caso da base |
 | `npm run testar:ts` | compila `consumo-ts/` para garantir que um projeto em TypeScript enxerga os tipos |
 
 ## Opções
