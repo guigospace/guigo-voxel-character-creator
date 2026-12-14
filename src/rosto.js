@@ -129,7 +129,55 @@ export const EXPRESSOES = {
   rindo:    { boca: () => 'risada', trocaOlhos: 'feliz', sob: () => 1 },
   surpreso: { boca: () => 'oh', sob: () => 1 },
 };
-export function montarRosto(cfg) {
+// ---------------- vida no rosto: piscar, fala e detalhes ----------------
+/** Formas da boca durante a fala (além de 'fechada', que é a boca da config/expressão). */
+export const FORMAS_BOCA = ['fechada', 'entreaberta', 'aberta', 'o'];
+const FALA = {
+  // [x, y, tipo]; 'S' = lábio superior (vira dente em bocas de dentes)
+  entreaberta: [[-1, 2, 'S'], [0, 2, 'S'], [-1, 1, 'e'], [0, 1, 'e']],
+  aberta:      [[-1, 2, 'S'], [0, 2, 'S'], [-1, 1, 'e'], [0, 1, 'e'], [-1, 0, 'l'], [0, 0, 'l']],
+  o:           [[-1, 2, 'e'], [0, 2, 'e'], [-1, 1, 'e'], [0, 1, 'e'], [-1, 0, 'm'], [0, 0, 'm']],
+};
+export const CICATRIZES = ['nenhuma', 'olho', 'bochecha', 'queixo'];
+export const PINTURAS = ['nenhuma', 'tribal', 'faixa', 'pontos', 'riscas'];
+
+/** Nome do estilo de olho efetivo (a expressão 'rindo' troca os olhos). */
+export const estiloOlho = (cfg) => ((EXPRESSOES[cfg.expressao] || EXPRESSOES.neutro).trocaOlhos || cfg.olhos);
+/** Normaliza o estado: piscar 0|1|2 (olhos que já são fechados ignoram) e boca em FORMAS_BOCA. */
+export function normalizarEstado(cfg, estado = {}) {
+  let piscar = Math.max(0, Math.min(2, Math.round(Number(estado.piscar) || 0)));
+  if (estiloOlho(cfg) === 'feliz') piscar = 0;
+  const boca = FORMAS_BOCA.includes(estado.boca) ? estado.boca : 'fechada';
+  return { piscar, boca };
+}
+
+// Aplica a pálpebra às linhas do olho. Devolve [{ i, linha }] (i = deslocamento abaixo do topo) e o i do "topo" visível.
+function palpebra(linhas, piscar) {
+  const n = linhas.length;
+  const todas = linhas.map((linha, i) => ({ i, linha }));
+  if (!piscar) return { rows: todas, topo: 0 };
+  if (piscar === 1) {                       // meio fechado: some a metade de cima e a primeira linha restante vira cílio
+    const corte = n >= 3 ? Math.floor(n / 2) : n - 1;
+    const rows = todas.slice(corte).map((r) => ({ i: r.i, linha: r.linha.slice() }));
+    if (n >= 3) rows[0].linha = rows[0].linha.map((ch) => (ch === '.' ? '.' : 'L'));
+    return { rows, topo: corte };
+  }
+  // fechado: uma linha de cílios na altura do "chão" do olho
+  let a = 99, b = -1;
+  for (const l of linhas) l.forEach((ch, j) => { if (ch !== '.') { a = Math.min(a, j); b = Math.max(b, j); } });
+  if (b - a < 2) { a = Math.max(0, a - 1); b = Math.min(3, b + 1); }
+  const i = n >= 3 ? n - 2 : n - 1;
+  const linha = Array.from({ length: 4 }, (_, j) => (j >= a && j <= b ? 'L' : '.'));
+  return { rows: [{ i, linha }], topo: i };
+}
+
+/**
+ * Monta o mapa "x,y" → cor do rosto (pixels pintados na frente plana, grade 16×16, rosto em x -8..7).
+ * @param {object} cfg configuração normalizada
+ * @param {{ piscar?: 0|1|2, boca?: 'fechada'|'entreaberta'|'aberta'|'o' }} [estado] vida do rosto; vazio = rosto parado
+ */
+export function montarRosto(cfg, estado = {}) {
+  const { piscar, boca: formaBoca } = normalizarEstado(cfg, estado);
   const r = new Map(), pele = cor(cfg.pele), iris = cor(cfg.corOlhos), cab = cor(cfg.corCabelo);
   const ex = EXPRESSOES[cfg.expressao] || EXPRESSOES.neutro;
   const pal = {
@@ -143,21 +191,88 @@ export function montarRosto(cfg) {
     if (ex.olhos === 'bravos') { linhas[0][2] = '.'; linhas[0][3] = '.'; linhas[1][2] = 'L'; linhas[1][3] = 'L'; }
     if (ex.olhos === 'tristes') { linhas[0][0] = '.'; linhas[0][1] = '.'; linhas[1][0] = 'L'; linhas[1][1] = 'L'; }
   }
-  linhas.forEach((linha, i) => linha.forEach((ch, j) => {
+  const olhos = new Set();                   // células ocupadas pelos olhos (detalhes não pintam por cima)
+  const pisc = palpebra(linhas, piscar);
+  for (const { i, linha } of pisc.rows) linha.forEach((ch, j) => {
     if (ch === '.') return;
     const y = o.y - i;
     r.set((-6 + j) + ',' + y, pal[ch]); r.set((5 - j) + ',' + y, pal[ch]);
-  }));
-  if (o.cilio && ex.olhos !== 'bravos' && ex.olhos !== 'tristes') for (const x of [-7, 6]) { r.set(x + ',' + o.y, pal.L); r.set(x + ',' + (o.y + 1), pal.L); }
+    olhos.add((-6 + j) + ',' + y); olhos.add((5 - j) + ',' + y);
+  });
+  if (o.cilio && ex.olhos !== 'bravos' && ex.olhos !== 'tristes') {
+    const yc = o.y - pisc.topo;
+    for (const x of [-7, 6]) { r.set(x + ',' + yc, pal.L); r.set(x + ',' + (yc + 1), pal.L); olhos.add(x + ',' + yc); olhos.add(x + ',' + (yc + 1)); }
+  }
   const sob = escurecer(misturar(cab, [0.05, 0.03, 0.02], 0.4), 0.9);
   const baseSob = o.y >= 8 ? 10 : 9;
   for (const [c, dy] of SOBRANCELHAS[cfg.sobrancelha] || SOBRANCELHAS.fina) {
     const y = baseSob + dy + (ex.sob ? ex.sob(c) : 0);
     r.set((-6 + c) + ',' + y, sob); r.set((5 - c) + ',' + y, sob);
   }
+  // sardas (sob o rubor): pontinhos nas bochechas, levemente assimétricos
+  const livre = (x, y) => !olhos.has(x + ',' + y);
+  const pinta = (lista, c) => { for (const [x, y] of lista) if (livre(x, y)) r.set(x + ',' + y, c); };
+  if (cfg.sardas) pinta([[-7, 3], [-6, 4], [-4, 3], [-5, 2], [-3, 4], [6, 3], [4, 4], [3, 3], [5, 2], [2, 2]], misturar(pele, '8A4B2A', 0.5));
   if (cfg.rubor || cfg.expressao === 'rindo') for (const x of [-6, -5, 4, 5]) r.set(x + ',3', misturar(pele, 'E8737A', 0.45));
+  // pintura facial (sobre as bochechas, nunca sobre os olhos)
+  const pint = cor(cfg.corPintura || 'B53A2E');
+  const n = linhas.length, baixo = o.y - n + 1;
+  const espelho = (l) => l.flatMap(([x, y]) => [[x, y], [-1 - x, y]]);
+  switch (cfg.pinturaFacial) {
+    case 'tribal': pinta(espelho([[-7, 4], [-6, 4], [-5, 4], [-7, 2], [-6, 2], [-5, 2]]), pint); break;
+    case 'faixa': {
+      const m = o.y - Math.floor((n - 1) / 2);
+      for (const y of [m + 1, m, m - 1]) for (let x = -8; x < 8; x++) if (livre(x, y)) r.set(x + ',' + y, pint);
+      break;
+    }
+    case 'pontos': pinta(espelho([[-7, 4], [-6, 2], [-4, 2]]).concat([[-1, 12], [0, 12]]), pint); break;
+    case 'riscas': pinta(espelho([[-6, baixo - 1], [-6, baixo - 2], [-6, baixo - 3], [-4, baixo - 1], [-4, baixo - 2]]).filter(([, y]) => y >= 1), pint); break;
+  }
+  // cicatriz
+  const cic = cfg.cicatriz === true ? 'olho' : cfg.cicatriz;
+  const corCic = escurecer(misturar(pele, 'B03A3A', 0.55), 0.9);
+  if (cic === 'olho') for (const [x, y] of [[4, o.y + 1], [4, o.y], [3, o.y - 1], [3, o.y - 2], [2, o.y - 3]]) r.set(x + ',' + y, corCic);
+  else if (cic === 'bochecha') pinta([[-7, 4], [-6, 3], [-5, 2], [-4, 1]], corCic);
+  else if (cic === 'queixo') pinta([[3, 2], [3, 1], [3, 0]], corCic);
+  // boca (por último: nunca é coberta por detalhes)
   const bc = { m: escurecer(misturar(pele, 'A0403C', 0.6), 0.9), e: [0.12, 0.02, 0.02], l: cor('D9666E'), d: [0.95, 0.95, 0.92] };
-  const boca = ex.boca ? ex.boca(cfg.boca) : cfg.boca;
-  for (const [x, y, t] of BOCAS[boca] || BOCAS.pequena) r.set(x + ',' + y, bc[t]);
+  const nomeBoca = ex.boca ? ex.boca(cfg.boca) : cfg.boca;
+  const base = BOCAS[nomeBoca] || BOCAS.pequena;
+  if (formaBoca === 'fechada') { for (const [x, y, t] of base) r.set(x + ',' + y, bc[t]); }
+  else {
+    // mantém os cantos/presas da boca atual (fora das 2 colunas centrais) e abre o meio
+    for (const [x, y, t] of base) if (x < -1 || x > 0) r.set(x + ',' + y, bc[t]);
+    const sup = ['dentes', 'risada'].includes(nomeBoca) ? 'd' : 'm';
+    for (const [x, y, t] of FALA[formaBoca]) r.set(x + ',' + y, bc[t === 'S' ? sup : t]);
+  }
   return r;
+}
+
+/**
+ * Cache das geometrias da cabeça por estado (piscar × boca) para uma configuração fixa.
+ * Trocar `malha.geometry = cache.obter(estado)` não aloca nada depois que a geometria existe.
+ * @param {object} cfg configuração normalizada (copiada: mudou a expressão/olhos? crie outro cache)
+ * @param {THREE.ColorRepresentation|number[]} pele cor da pele do contexto (o mesmo que geometriaCabeca recebe)
+ * @param {number} [assar]
+ */
+export function geometriasRosto(cfg, pele, assar = 0) {
+  const c = { ...cfg };
+  /** @type {Map<string, THREE.BufferGeometry>} */
+  const mapa = new Map();
+  const cache = {
+    /** Geometria do estado (criada na primeira vez). */
+    obter(estado = {}) {
+      const e = normalizarEstado(c, estado), k = e.piscar + '|' + e.boca;
+      let g = mapa.get(k);
+      if (!g) { g = geometriaCabeca(montarRosto(c, e), pele, assar); mapa.set(k, g); }
+      return g;
+    },
+    /** Gera já todas as combinações (piscar × boca) para não haver pausa depois. */
+    preparar() { for (const piscar of [0, 1, 2]) for (const boca of FORMAS_BOCA) cache.obter({ piscar, boca }); return cache; },
+    /** Quantas geometrias existem agora. */
+    get tamanho() { return mapa.size; },
+    /** Libera todas as geometrias (GPU). */
+    dispose() { for (const g of mapa.values()) g.dispose(); mapa.clear(); },
+  };
+  return cache;
 }

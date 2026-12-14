@@ -21,6 +21,7 @@
     "colisao": "node testes/colisao.mjs --base testes/colisao_base.json",
     "tipos": "tsc -p tsconfig.json",
     "testar:ts": "tsc -p testes/consumo-ts/tsconfig.json",
+    "testar:rosto": "node testes/rosto.mjs",
     "montar": "node ferramentas/montar-criador.mjs"
   },
   "peerDependencies": {

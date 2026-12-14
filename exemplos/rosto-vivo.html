@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8"><title>Rosto vivo — piscar e fala</title>
+<style>body{background:#1e2028;color:#ddd;font:14px sans-serif;text-align:center}canvas{image-rendering:pixelated;margin:8px}button{margin:4px}</style>
+<h3>Rosto vivo (piscar automático + fala)</h3>
+<div id="c"></div>
+<button id="f">Falar "Bem-vinda, viajante!"</button> <button id="s">Calar</button>
+<p>Sirva a pasta do repositório (ex.: <code>python -m http.server 8753</code>) e abra <code>/exemplos/rosto-vivo.html</code>.</p>
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","guigo-voxel-engine":"../node_modules/guigo-voxel-engine/src/index.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { cor, escurecer } from 'guigo-voxel-engine';
+import { PADRAO, RACAS, normalizar } from '../src/opcoes.js';
+import { montarRosto, naCabeca, geometriaCabeca } from '../src/rosto.js';
+import { criarVida } from '../src/vida.js';
+const E = 10, lista = [];
+const extras = { humano: { sardas: true }, elfo: { cicatriz: 'bochecha' }, fada: {}, orc: { pinturaFacial: 'tribal', corPintura: 'E8E2D0' }, felino: { pinturaFacial: 'riscas', corPintura: '5A3A22' }, anao: { cicatriz: 'olho' }, demonio: { pinturaFacial: 'faixa', corPintura: '2B1E1A' } };
+Object.entries(RACAS).forEach(([k, r], i) => {
+  const cfg = normalizar({ ...PADRAO, ...r.config, ...extras[k] }), pele = cor(cfg.pele);
+  const cv = document.createElement('canvas'); cv.width = cv.height = 16 * E; document.getElementById('c').append(cv);
+  const malha = new THREE.Mesh(geometriaCabeca(montarRosto(cfg), pele, 0));
+  lista.push({ cfg, pele, cv, malha, vida: criarVida(malha, cfg, { pele, semente: i + 1 }) });
+});
+function desenhar({ cfg, pele, cv, vida }) {
+  const g = cv.getContext('2d'), r = montarRosto(cfg, vida.estado);
+  g.clearRect(0, 0, cv.width, cv.height);
+  for (let y = 0; y < 16; y++) for (let x = -8; x < 8; x++) if (naCabeca(x + .5, y + .5)) {
+    const v = r.get(x + ',' + y) || (y < 2 ? escurecer(pele, .93) : pele);
+    g.fillStyle = `rgb(${v.map((q) => Math.round(q * 255))})`; g.fillRect((x + 8) * E, (15 - y) * E, E, E);
+  }
+}
+document.getElementById('f').onclick = () => lista.forEach((l, i) => setTimeout(() => l.vida.falar('Bem-vinda, viajante!'), i * 150));
+document.getElementById('s').onclick = () => lista.forEach((l) => l.vida.calar());
+let t0 = performance.now();
+(function q(t) { const dt = (t - t0) / 1000; t0 = t; for (const l of lista) { l.vida.atualizar(dt); desenhar(l); } requestAnimationFrame(q); })(t0);
+</script>
