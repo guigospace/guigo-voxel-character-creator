@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Retratos de NPCs — grade de raças e papéis</title>
+<!-- Sirva a raiz do repositório: python -m http.server 8754  →  http://localhost:8754/exemplos/retratos.html -->
+<script type="importmap">
+{ "imports": {
+  "three": "../node_modules/three/build/three.module.js",
+  "guigo-voxel-engine": "../node_modules/guigo-voxel-engine/src/index.js"
+} }
+</script>
+<style>
+  body { margin: 0; padding: 14px 18px 40px; background: #1d1b26; color: #e6e1d6; font: 13px/1.4 system-ui, sans-serif; }
+  h1 { font-size: 17px; margin: 0 0 8px; }
+  .barra { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-bottom: 12px; }
+  label { display: flex; gap: 5px; align-items: center; }
+  select, input, button { background: #2b2838; color: inherit; border: 1px solid #4a4560; border-radius: 4px; padding: 3px 6px; font: inherit; }
+  button { cursor: pointer; }
+  table { border-collapse: separate; border-spacing: 4px; }
+  th { font-weight: 600; font-size: 11px; color: #b9b2a0; padding: 0 2px; }
+  th.raca { text-align: right; padding-right: 8px; }
+  td { padding: 0; }
+  canvas { display: block; image-rendering: pixelated; width: var(--lado, 96px); height: var(--lado, 96px); cursor: pointer; border-radius: 3px; outline: 1px solid #3a3650; }
+  canvas:hover { outline-color: #e8b931; }
+  #estado { margin: 8px 0; color: #9fd18b; white-space: pre-wrap; }
+  .faixa { display: flex; flex-wrap: wrap; gap: 4px; max-width: 1200px; }
+</style>
+</head>
+<body>
+<h1>Retratos automáticos — <code>retrato()</code> + <code>npcAleatorio()</code></h1>
+<div class="barra">
+  <label>Tamanho <select id="tamanho"><option>48</option><option>64</option><option selected>96</option><option>128</option></select></label>
+  <label>Enquadramento <select id="enq"><option>rosto</option><option>busto</option></select></label>
+  <label>Expressão <select id="expr"></select></label>
+  <label>Ângulo <select id="ang"><option value="0">0° (frente)</option><option value="20">20°</option><option value="-20">-20°</option></select></label>
+  <label>Fundo <select id="fundo"><option value="">transparente</option><option value="#34304a" selected>roxo</option><option value="#6b8ea8">céu</option></select></label>
+  <label>Semente <input id="sem" type="number" value="1" style="width:70px"></label>
+  <button id="ir">Gerar de novo</button>
+  <span>Clique num retrato para baixar o PNG.</span>
+</div>
+<div id="estado">Carregando…</div>
+<table id="grade"></table>
+<h1 style="margin-top:18px">Multidão (<code>multidao(40, semente)</code>, busto)</h1>
+<div class="faixa" id="multidao"></div>
+<script type="module">
+import * as THREE from 'three';
+import { OPCOES } from '../src/opcoes.js';
+import { criarPersonagem } from '../src/personagem.js';
+import { npcAleatorio, multidao, RACAS_NPC, PAPEIS_NPC } from '../src/npc.js';
+import { retrato, retratoPNG, retratosEmLote, liberarRetratos } from '../src/retrato.js';
+
+const $ = (id) => document.getElementById(id);
+for (const [v, n] of OPCOES.expressoes) $('expr').add(new Option(n, v));
+$('expr').value = 'neutro';
+const nomeRaca = { humano: 'Humano', elfo: 'Elfo', fada: 'Fada', orc: 'Orc', felino: 'Felino', anao: 'Anão', demonio: 'Demônio' };
+const nomePapel = { guarda: 'Guarda', campones: 'Camponês', mago: 'Mago', mercador: 'Mercador', nobre: 'Nobre', ladino: 'Ladino', clerigo: 'Clérigo', cacador: 'Caçador', barbaro: 'Bárbaro' };
+
+function opcoes() {
+  return { tamanho: +$('tamanho').value, enquadramento: $('enq').value, expressao: $('expr').value, angulo: +$('ang').value, fundo: $('fundo').value || null };
+}
+function baixar(canvas, nome) {
+  const a = document.createElement('a'); a.download = nome + '.png';
+  canvas.toBlob((b) => { a.href = URL.createObjectURL(b); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); });
+}
+function gerar() {
+  const o = opcoes(), sem = +$('sem').value, t0 = performance.now();
+  document.documentElement.style.setProperty('--lado', Math.max(o.tamanho, 96) + 'px');
+  // 7 raças × 9 papéis, com um só renderer
+  const cfgs = []; for (const r of RACAS_NPC) for (const p of PAPEIS_NPC) cfgs.push(npcAleatorio(r, sem * 1000 + cfgs.length, { papel: p }));
+  const cs = retratosEmLote(cfgs, o);
+  const grade = $('grade'); grade.innerHTML = '';
+  const cab = grade.insertRow(); cab.insertCell().outerHTML = '<th></th>';
+  for (const p of PAPEIS_NPC) cab.insertCell().outerHTML = `<th>${nomePapel[p]}</th>`;
+  RACAS_NPC.forEach((r, i) => {
+    const tr = grade.insertRow(); tr.insertCell().outerHTML = `<th class="raca">${nomeRaca[r]}</th>`;
+    PAPEIS_NPC.forEach((p, j) => {
+      const cfg = cfgs[i * PAPEIS_NPC.length + j], c = cs[i * PAPEIS_NPC.length + j];
+      c.title = `${cfg.nome} — ${nomeRaca[r]} ${nomePapel[p]} (${cfg.idade})`;
+      c.onclick = () => baixar(c, `${cfg.nome}-${r}-${p}`);
+      tr.insertCell().appendChild(c);
+    });
+  });
+  const dt1 = performance.now() - t0;
+  const m = multidao(40, sem), cm = retratosEmLote(m, { ...o, enquadramento: 'busto' });
+  $('multidao').replaceChildren(...cm.map((c, i) => { c.title = `${m[i].nome} — ${m[i].raca} ${m[i].papel}`; c.onclick = () => baixar(c, m[i].nome); return c; }));
+  $('estado').textContent = `${cs.length + cm.length} retratos em ${(performance.now() - t0).toFixed(0)} ms (grade: ${dt1.toFixed(0)} ms)`;
+}
+
+// Verificação: tirar o retrato não pode alterar o personagem do jogo (pose, animação, expressão, geometria).
+async function verificar() {
+  const p = criarPersonagem({ ...npcAleatorio('elfo', 5, { papel: 'mago' }), expressao: 'neutro' });
+  const mixer = new THREE.AnimationMixer(p.grupo); mixer.clipAction(p.clipes.Walk).play(); mixer.update(0.37);
+  p.grupo.position.set(3, 0, -2); p.grupo.rotation.y = 1;
+  const foto = () => JSON.stringify({ g: p.grupo.position.toArray(), r: p.grupo.rotation.toArray().slice(0, 3), expressao: p.config.expressao,
+    ossos: (() => { const l = []; p.grupo.traverse((o) => l.push(o.name, o.position.toArray(), o.quaternion.toArray(), o.scale.toArray(), o.children.length, o.geometry?.uuid)); return l; })() });
+  const antes = foto();
+  const a = retrato(p, { expressao: 'raiva', tamanho: 64 }), b = retrato(p, { tamanho: 64 }), c = await retratoPNG(p, { tamanho: 64, enquadramento: 'busto' });
+  const depois = foto();
+  // com renderer próprio: o estado dele é restaurado
+  const rd = new THREE.WebGLRenderer({ antialias: true }); rd.setClearColor(0x123456, 0.5);
+  const d = retrato(p, { renderer: rd, tamanho: 64, fundo: 0xff0000 });
+  const restaurou = rd.getRenderTarget() === null && rd.getClearColor(new THREE.Color()).getHex() === 0x123456 && Math.abs(rd.getClearAlpha() - 0.5) < 1e-6;
+  rd.dispose();
+  const px = (cv) => cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+  const cores = (() => { const s = new Set(); const dd = px(b); for (let i = 0; i < dd.length; i += 4) s.add(dd[i] + ',' + dd[i + 1] + ',' + dd[i + 2] + ',' + dd[i + 3]); return s.size; })();
+  const res = { naoAlterou: antes === depois, expressaoOriginal: p.config.expressao, expressoesDiferem: px(a).join() !== px(b).join(),
+    pngBytes: c.size, pngTipo: c.type, restauraRenderer: restaurou, fundoPreenchido: px(d)[3] === 255, coresNoRetrato: cores, tipoCanvas: a.constructor.name };
+  window.__verificacao = res; console.log('verificação', JSON.stringify(res));
+  return res;
+}
+
+for (const id of ['tamanho', 'enq', 'expr', 'ang', 'fundo']) $(id).onchange = gerar;
+$('ir').onclick = () => { $('sem').value = +$('sem').value + 1; gerar(); };
+$('sem').onchange = gerar;
+gerar();
+const v = await verificar();
+$('estado').textContent += '\nVerificação: ' + JSON.stringify(v);
+window.liberarRetratos = liberarRetratos;
+</script>
+</body>
+</html>
