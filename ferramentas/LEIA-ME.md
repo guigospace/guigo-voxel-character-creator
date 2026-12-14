@@ -1,25 +1,14 @@
-# ferramentas/montar.mjs
+# Ferramentas
 
-Gera os HTML que abrem direto do disco (`file://`) colando os módulos JS dentro de um único
-`<script type="module">`. Node 22, sem dependências. Os modelos (`*.src.html`) têm uma linha
-`__LIB__` no lugar do código colado; as linhas `import`/`export` entre os módulos são removidas
-(o `import * as THREE` e os addons do importmap ficam).
+## montar.mjs
 
-Criador (na raiz do repositório):
+Gera o `criador.html` (que abre direto do disco) colando os módulos JS no lugar de `__LIB__` do modelo, sem as linhas `import`/`export` entre eles.
 
 ```powershell
-node ferramentas/montar.mjs --modelo criador.src.html --saida criador/criador.html --lib criador/voxel.js --lib criador/personagem.js
+node ferramentas/montar.mjs --modelo app/criador.src.html --saida app/criador.html --lib legado/voxel.js --lib legado/personagem.js
 ```
 
-Cenário:
-
-```powershell
-node ferramentas/montar.mjs --modelo demo_cenario.src.html --saida cenario/demo_cenario.html --lib cenario/voxel.js --lib cenario/objetos.js
-```
-
-- A ordem dos `--lib` é a ordem de colagem (dependências primeiro).
-- `--conferir` não escreve nada: compara com o `--saida` existente (ignora CRLF/LF) e sai com 1 mostrando a primeira diferença.
-- Avisa se dois módulos declaram o mesmo nome de topo (todos ficam no mesmo escopo).
-- Caminhos são sempre argumentos; ao mover para o monorepo basta trocar os caminhos.
-
-Observação: os dois HTML foram regerados por este script (o demo agora usa o `voxel.js` atual, com `assarRuido`). Os imports dos addons do three ficam no modelo, antes de `__LIB__`.
+- A ordem dos `--lib` é a ordem de colagem (o motor primeiro).
+- `--conferir` compara a saída com o arquivo de destino sem escrever (sai com código 1 se diferir; ignora CRLF/LF).
+- Avisa quando dois módulos colados declaram o mesmo nome de topo.
+- O app usa direto, sem `import`, os nomes exportados (`PADRAO`, `RACAS`, `OPCOES`, `criarPersonagem`…): eles são contrato com o modelo.
