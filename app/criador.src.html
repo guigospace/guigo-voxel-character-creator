@@ -57,6 +57,12 @@
       <div class="rot">Sobrancelhas</div><div class="grade" id="sobrancelha"></div>
       <div class="rot">Boca</div><div class="grade" id="boca"></div>
       <label class="chk"><input type="checkbox" id="rubor"> Bochechas rosadas</label>
+      <label class="chk"><input type="checkbox" id="sardas"> Sardas</label>
+      <div class="rot">Cicatriz</div><div class="grade" id="cicatriz"></div>
+      <div class="rot">Pintura facial</div><div class="grade" id="pinturaFacial"></div>
+      <div class="cores" id="corPintura" style="margin-top:5px"></div>
+      <label class="chk"><input type="checkbox" id="piscar" checked> Piscar sozinho</label>
+      <button class="bt" id="falar" style="margin-top:6px;width:100%">💬 Falar</button>
     </div></details>
     <details><summary>Roupas</summary><div class="sec">
       <div class="rot">Conjuntos prontos (preenchem todas as partes)</div><div class="grade" id="conjunto"></div>
@@ -125,13 +131,14 @@ function redimensionar() { const w = vista.clientWidth, h = vista.clientHeight; 
 addEventListener('resize', redimensionar); redimensionar();
 
 // ---------- personagem ----------
-let atual = null, mixer = null, acao = null;
+let atual = null, mixer = null, acao = null, vida = null;
 function liberar(o) { o.traverse(m => { if (m.isMesh) m.geometry.dispose(); }); }
 function reconstruir() {
   const t0 = performance.now();
   const p = criarPersonagem(cfg);
-  if (atual) { scene.remove(atual.grupo); liberar(atual.grupo); }
+  if (atual) { if (vida) vida.liberar(); scene.remove(atual.grupo); liberar(atual.grupo); }
   atual = p; scene.add(p.grupo);
+  vida = p.criarVida({ semente: 7, piscarAuto: $('piscar').checked });
   mixer = new THREE.AnimationMixer(p.grupo); tocar(animAtual, true);
   let tris = 0; p.grupo.traverse(m => { if (m.isMesh) tris += m.geometry.index.count / 3; });
   document.getElementById('info').textContent = `${p.alturaMetros.toFixed(2)} m · ${(tris / 1000).toFixed(1)}k triângulos · ${(performance.now() - t0).toFixed(0)} ms`;
@@ -139,7 +146,9 @@ function reconstruir() {
 function tocar(n, imediato) {
   if (!atual) return;
   const nova = mixer.clipAction(atual.clipes[n]);
-  if (n === 'Attack') { nova.setLoop(THREE.LoopRepeat); }
+  // animações de ação tocam uma vez e param na pose final (Sit e Death ficam sentado/no chão)
+  const repete = atual.clipes[n].userData?.loop !== false;
+  nova.setLoop(repete ? THREE.LoopRepeat : THREE.LoopOnce); nova.clampWhenFinished = !repete;
   nova.reset().play();
   if (acao && !imediato && acao !== nova) acao.crossFadeTo(nova, 0.2, false);
   acao = nova; animAtual = n;
@@ -187,6 +196,8 @@ grupoOpcoes('expressao', OPCOES.expressoes, 'expressao');
 grupoOpcoes('olhos', OPCOES.olhos, 'olhos');
 grupoOpcoes('sobrancelha', OPCOES.sobrancelhas, 'sobrancelha');
 grupoOpcoes('boca', OPCOES.bocas, 'boca');
+grupoOpcoes('cicatriz', [['nenhuma', 'Nenhuma'], ['olho', 'No olho'], ['bochecha', 'Bochecha'], ['queixo', 'Queixo']], 'cicatriz');
+grupoOpcoes('pinturaFacial', [['nenhuma', 'Nenhuma'], ['tribal', 'Tribal'], ['faixa', 'Faixa'], ['pontos', 'Pontos'], ['riscas', 'Riscas']], 'pinturaFacial');
 grupoOpcoes('superior', OPCOES.superiores, 'superior');
 grupoOpcoes('inferior', OPCOES.inferiores, 'inferior');
 grupoOpcoes('sapatos', OPCOES.sapatos, 'sapatos');
@@ -202,12 +213,18 @@ grupoOpcoes('acessorios', OPCOES.acessorios, 'acessorios', true);
 grupoCores('pele', PALETAS.pele, 'pele');
 grupoCores('corCabelo', PALETAS.cabelo, 'corCabelo');
 grupoCores('corOlhos', PALETAS.olhos, 'corOlhos');
+grupoCores('corPintura', ['B53A2E', '1E1E24', 'E8E2D0', '2F4F8F', '3F7D3A', 'C9A227', '6E2C8A', 'D86A2A'], 'corPintura');
 for (const k of ['corSuperior1', 'corSuperior2', 'corInferior1', 'corInferior2', 'corSapatos', 'corLuvas', 'corCabeca1', 'corCabeca2']) grupoCores(k, PALETAS.roupa, k);
 grupoCores('corAcessorio', ['3A2A3A', '2B1E2A', 'E8D8C0', 'A8E6FF', 'F2B8E6', 'C8F0A0', '7A1A1F', '4A4A5A'], 'corAcessorio');
 $('seios').onchange = (e) => { cfg.seios = e.target.checked; sincronizar(); reconstruir(); };
 $('rubor').onchange = (e) => { cfg.rubor = e.target.checked; reconstruir(); };
+$('sardas').onchange = (e) => { cfg.sardas = e.target.checked; reconstruir(); };
+$('piscar').onchange = () => reconstruir();
+const FALAS = ['Olá, aventureiro! Bem-vindo à vila.', 'Cuidado com a floresta depois que o sol se põe.', 'Tenho uma missão para você, se tiver coragem.', 'Hmm... você não me parece daqui.'];
+let iFala = 0;
+$('falar').onclick = () => { if (vida) vida.falar(FALAS[iFala++ % FALAS.length]); };
 $('nome').oninput = (e) => { cfg.nome = e.target.value; };
-for (const [v, rot] of [['Idle', 'Parado'], ['Walk', 'Andar'], ['Run', 'Correr'], ['Attack', 'Atacar']]) {
+for (const [v, rot] of [['Idle', 'Parado'], ['Walk', 'Andar'], ['Run', 'Correr'], ['Attack', 'Atacar'], ['Jump', 'Pular'], ['Roll', 'Rolar'], ['Hit', 'Dano'], ['Death', 'Morrer'], ['Interact', 'Pegar'], ['Sit', 'Sentar']]) {
   const b = document.createElement('button'); b.className = 'op'; b.textContent = rot; b.dataset.v = v; b.onclick = () => tocar(v); $('barra').appendChild(b);
 }
 const giro = document.createElement('button'); giro.className = 'op'; giro.textContent = '⟳ Girar'; giro.onclick = () => { controls.autoRotate = !controls.autoRotate; giro.classList.toggle('on', controls.autoRotate); };
@@ -218,13 +235,14 @@ function sincronizar() {
   marcar('racas', racaAtual); marcar('altura', cfg.altura); marcar('largura', cfg.largura); marcar('busto', cfg.busto || 'medio');
   $('bustoBox').style.display = cfg.seios ? '' : 'none'; marcar('cabelo', cfg.cabelo);
   marcar('olhos', cfg.olhos); marcar('boca', cfg.boca); marcar('acessorios', cfg.acessorios);
+  marcar('cicatriz', cfg.cicatriz || 'nenhuma'); marcar('pinturaFacial', cfg.pinturaFacial || 'nenhuma');
   marcar('expressao', cfg.expressao || 'neutro'); marcar('sobrancelha', cfg.sobrancelha || 'fina');
   for (const k of ['superior', 'inferior', 'sapatos', 'luvas', 'cabeca', 'conjunto']) marcar(k, cfg[k]);
-  for (const k of ['pele', 'corCabelo', 'corOlhos', 'corAcessorio', 'corSuperior1', 'corSuperior2', 'corInferior1', 'corInferior2', 'corSapatos', 'corLuvas', 'corCabeca1', 'corCabeca2']) {
+  for (const k of ['pele', 'corCabelo', 'corOlhos', 'corPintura', 'corAcessorio', 'corSuperior1', 'corSuperior2', 'corInferior1', 'corInferior2', 'corSapatos', 'corLuvas', 'corCabeca1', 'corCabeca2']) {
     document.querySelectorAll('#' + k + ' .amostra').forEach(a => a.classList.toggle('on', a.dataset.v.toUpperCase() === String(cfg[k]).toUpperCase()));
     const inp = document.querySelector('#' + k + ' input'); if (inp) inp.value = '#' + cfg[k];
   }
-  $('seios').checked = !!cfg.seios; $('rubor').checked = !!cfg.rubor; $('nome').value = cfg.nome || '';
+  $('seios').checked = !!cfg.seios; $('rubor').checked = !!cfg.rubor; $('sardas').checked = !!cfg.sardas; $('nome').value = cfg.nome || '';
 }
 
 // ---------- salvar / abrir / exportar ----------
@@ -251,6 +269,7 @@ const relogio = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = relogio.getDelta();
   if (mixer) mixer.update(dt);
+  if (vida) vida.atualizar(dt);
   controls.update(); renderer.render(scene, camera);
 });
 sincronizar(); reconstruir();

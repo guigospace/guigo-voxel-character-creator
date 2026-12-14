@@ -254,6 +254,10 @@ export namespace PADRAO {
     export let boca: string;
     export let rubor: boolean;
     export let corAcessorio: string;
+    export let sardas: boolean;
+    export let cicatriz: string;
+    export let pinturaFacial: string;
+    export let corPintura: string;
 }
 export namespace RACAS {
     namespace humano {

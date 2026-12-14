@@ -57,6 +57,12 @@
       <div class="rot">Sobrancelhas</div><div class="grade" id="sobrancelha"></div>
       <div class="rot">Boca</div><div class="grade" id="boca"></div>
       <label class="chk"><input type="checkbox" id="rubor"> Bochechas rosadas</label>
+      <label class="chk"><input type="checkbox" id="sardas"> Sardas</label>
+      <div class="rot">Cicatriz</div><div class="grade" id="cicatriz"></div>
+      <div class="rot">Pintura facial</div><div class="grade" id="pinturaFacial"></div>
+      <div class="cores" id="corPintura" style="margin-top:5px"></div>
+      <label class="chk"><input type="checkbox" id="piscar" checked> Piscar sozinho</label>
+      <button class="bt" id="falar" style="margin-top:6px;width:100%">💬 Falar</button>
     </div></details>
     <details><summary>Roupas</summary><div class="sec">
       <div class="rot">Conjuntos prontos (preenchem todas as partes)</div><div class="grade" id="conjunto"></div>
@@ -575,6 +581,8 @@ const PADRAO = {
   nome: 'Personagem', altura: 'media', largura: 'media', seios: true, busto: 'medio', pele: 'F6D2BC',
   cabelo: 'rabo', corCabelo: 'B5482A', expressao: 'neutro', olhos: 'anime', corOlhos: '4E8F4F', sobrancelha: 'fina',
   boca: 'pequena', rubor: true, corAcessorio: '3A2A3A',
+  // detalhes de rosto (desligados por padrão)
+  sardas: false, cicatriz: 'nenhuma', pinturaFacial: 'nenhuma', corPintura: 'B53A2E',
   ...comConjunto('aventureira'),
 };
 
@@ -753,7 +761,55 @@ const EXPRESSOES = {
   rindo:    { boca: () => 'risada', trocaOlhos: 'feliz', sob: () => 1 },
   surpreso: { boca: () => 'oh', sob: () => 1 },
 };
-function montarRosto(cfg) {
+// ---------------- vida no rosto: piscar, fala e detalhes ----------------
+/** Formas da boca durante a fala (além de 'fechada', que é a boca da config/expressão). */
+const FORMAS_BOCA = ['fechada', 'entreaberta', 'aberta', 'o'];
+const FALA = {
+  // [x, y, tipo]; 'S' = lábio superior (vira dente em bocas de dentes)
+  entreaberta: [[-1, 2, 'S'], [0, 2, 'S'], [-1, 1, 'e'], [0, 1, 'e']],
+  aberta:      [[-1, 2, 'S'], [0, 2, 'S'], [-1, 1, 'e'], [0, 1, 'e'], [-1, 0, 'l'], [0, 0, 'l']],
+  o:           [[-1, 2, 'e'], [0, 2, 'e'], [-1, 1, 'e'], [0, 1, 'e'], [-1, 0, 'm'], [0, 0, 'm']],
+};
+const CICATRIZES = ['nenhuma', 'olho', 'bochecha', 'queixo'];
+const PINTURAS = ['nenhuma', 'tribal', 'faixa', 'pontos', 'riscas'];
+
+/** Nome do estilo de olho efetivo (a expressão 'rindo' troca os olhos). */
+const estiloOlho = (cfg) => ((EXPRESSOES[cfg.expressao] || EXPRESSOES.neutro).trocaOlhos || cfg.olhos);
+/** Normaliza o estado: piscar 0|1|2 (olhos que já são fechados ignoram) e boca em FORMAS_BOCA. */
+function normalizarEstado(cfg, estado = {}) {
+  let piscar = Math.max(0, Math.min(2, Math.round(Number(estado.piscar) || 0)));
+  if (estiloOlho(cfg) === 'feliz') piscar = 0;
+  const boca = FORMAS_BOCA.includes(estado.boca) ? estado.boca : 'fechada';
+  return { piscar, boca };
+}
+
+// Aplica a pálpebra às linhas do olho. Devolve [{ i, linha }] (i = deslocamento abaixo do topo) e o i do "topo" visível.
+function palpebra(linhas, piscar) {
+  const n = linhas.length;
+  const todas = linhas.map((linha, i) => ({ i, linha }));
+  if (!piscar) return { rows: todas, topo: 0 };
+  if (piscar === 1) {                       // meio fechado: some a metade de cima e a primeira linha restante vira cílio
+    const corte = n >= 3 ? Math.floor(n / 2) : n - 1;
+    const rows = todas.slice(corte).map((r) => ({ i: r.i, linha: r.linha.slice() }));
+    if (n >= 3) rows[0].linha = rows[0].linha.map((ch) => (ch === '.' ? '.' : 'L'));
+    return { rows, topo: corte };
+  }
+  // fechado: uma linha de cílios na altura do "chão" do olho
+  let a = 99, b = -1;
+  for (const l of linhas) l.forEach((ch, j) => { if (ch !== '.') { a = Math.min(a, j); b = Math.max(b, j); } });
+  if (b - a < 2) { a = Math.max(0, a - 1); b = Math.min(3, b + 1); }
+  const i = n >= 3 ? n - 2 : n - 1;
+  const linha = Array.from({ length: 4 }, (_, j) => (j >= a && j <= b ? 'L' : '.'));
+  return { rows: [{ i, linha }], topo: i };
+}
+
+/**
+ * Monta o mapa "x,y" → cor do rosto (pixels pintados na frente plana, grade 16×16, rosto em x -8..7).
+ * @param {object} cfg configuração normalizada
+ * @param {{ piscar?: 0|1|2, boca?: 'fechada'|'entreaberta'|'aberta'|'o' }} [estado] vida do rosto; vazio = rosto parado
+ */
+function montarRosto(cfg, estado = {}) {
+  const { piscar, boca: formaBoca } = normalizarEstado(cfg, estado);
   const r = new Map(), pele = cor(cfg.pele), iris = cor(cfg.corOlhos), cab = cor(cfg.corCabelo);
   const ex = EXPRESSOES[cfg.expressao] || EXPRESSOES.neutro;
   const pal = {
@@ -767,23 +823,90 @@ function montarRosto(cfg) {
     if (ex.olhos === 'bravos') { linhas[0][2] = '.'; linhas[0][3] = '.'; linhas[1][2] = 'L'; linhas[1][3] = 'L'; }
     if (ex.olhos === 'tristes') { linhas[0][0] = '.'; linhas[0][1] = '.'; linhas[1][0] = 'L'; linhas[1][1] = 'L'; }
   }
-  linhas.forEach((linha, i) => linha.forEach((ch, j) => {
+  const olhos = new Set();                   // células ocupadas pelos olhos (detalhes não pintam por cima)
+  const pisc = palpebra(linhas, piscar);
+  for (const { i, linha } of pisc.rows) linha.forEach((ch, j) => {
     if (ch === '.') return;
     const y = o.y - i;
     r.set((-6 + j) + ',' + y, pal[ch]); r.set((5 - j) + ',' + y, pal[ch]);
-  }));
-  if (o.cilio && ex.olhos !== 'bravos' && ex.olhos !== 'tristes') for (const x of [-7, 6]) { r.set(x + ',' + o.y, pal.L); r.set(x + ',' + (o.y + 1), pal.L); }
+    olhos.add((-6 + j) + ',' + y); olhos.add((5 - j) + ',' + y);
+  });
+  if (o.cilio && ex.olhos !== 'bravos' && ex.olhos !== 'tristes') {
+    const yc = o.y - pisc.topo;
+    for (const x of [-7, 6]) { r.set(x + ',' + yc, pal.L); r.set(x + ',' + (yc + 1), pal.L); olhos.add(x + ',' + yc); olhos.add(x + ',' + (yc + 1)); }
+  }
   const sob = escurecer(misturar(cab, [0.05, 0.03, 0.02], 0.4), 0.9);
   const baseSob = o.y >= 8 ? 10 : 9;
   for (const [c, dy] of SOBRANCELHAS[cfg.sobrancelha] || SOBRANCELHAS.fina) {
     const y = baseSob + dy + (ex.sob ? ex.sob(c) : 0);
     r.set((-6 + c) + ',' + y, sob); r.set((5 - c) + ',' + y, sob);
   }
+  // sardas (sob o rubor): pontinhos nas bochechas, levemente assimétricos
+  const livre = (x, y) => !olhos.has(x + ',' + y);
+  const pinta = (lista, c) => { for (const [x, y] of lista) if (livre(x, y)) r.set(x + ',' + y, c); };
+  if (cfg.sardas) pinta([[-7, 3], [-6, 4], [-4, 3], [-5, 2], [-3, 4], [6, 3], [4, 4], [3, 3], [5, 2], [2, 2]], misturar(pele, '8A4B2A', 0.5));
   if (cfg.rubor || cfg.expressao === 'rindo') for (const x of [-6, -5, 4, 5]) r.set(x + ',3', misturar(pele, 'E8737A', 0.45));
+  // pintura facial (sobre as bochechas, nunca sobre os olhos)
+  const pint = cor(cfg.corPintura || 'B53A2E');
+  const n = linhas.length, baixo = o.y - n + 1;
+  const espelho = (l) => l.flatMap(([x, y]) => [[x, y], [-1 - x, y]]);
+  switch (cfg.pinturaFacial) {
+    case 'tribal': pinta(espelho([[-7, 4], [-6, 4], [-5, 4], [-7, 2], [-6, 2], [-5, 2]]), pint); break;
+    case 'faixa': {
+      const m = o.y - Math.floor((n - 1) / 2);
+      for (const y of [m + 1, m, m - 1]) for (let x = -8; x < 8; x++) if (livre(x, y)) r.set(x + ',' + y, pint);
+      break;
+    }
+    case 'pontos': pinta(espelho([[-7, 4], [-6, 2], [-4, 2]]).concat([[-1, 12], [0, 12]]), pint); break;
+    case 'riscas': pinta(espelho([[-6, baixo - 1], [-6, baixo - 2], [-6, baixo - 3], [-4, baixo - 1], [-4, baixo - 2]]).filter(([, y]) => y >= 1), pint); break;
+  }
+  // cicatriz
+  const cic = cfg.cicatriz === true ? 'olho' : cfg.cicatriz;
+  const corCic = escurecer(misturar(pele, 'B03A3A', 0.55), 0.9);
+  if (cic === 'olho') for (const [x, y] of [[4, o.y + 1], [4, o.y], [3, o.y - 1], [3, o.y - 2], [2, o.y - 3]]) r.set(x + ',' + y, corCic);
+  else if (cic === 'bochecha') pinta([[-7, 4], [-6, 3], [-5, 2], [-4, 1]], corCic);
+  else if (cic === 'queixo') pinta([[3, 2], [3, 1], [3, 0]], corCic);
+  // boca (por último: nunca é coberta por detalhes)
   const bc = { m: escurecer(misturar(pele, 'A0403C', 0.6), 0.9), e: [0.12, 0.02, 0.02], l: cor('D9666E'), d: [0.95, 0.95, 0.92] };
-  const boca = ex.boca ? ex.boca(cfg.boca) : cfg.boca;
-  for (const [x, y, t] of BOCAS[boca] || BOCAS.pequena) r.set(x + ',' + y, bc[t]);
+  const nomeBoca = ex.boca ? ex.boca(cfg.boca) : cfg.boca;
+  const base = BOCAS[nomeBoca] || BOCAS.pequena;
+  if (formaBoca === 'fechada') { for (const [x, y, t] of base) r.set(x + ',' + y, bc[t]); }
+  else {
+    // mantém os cantos/presas da boca atual (fora das 2 colunas centrais) e abre o meio
+    for (const [x, y, t] of base) if (x < -1 || x > 0) r.set(x + ',' + y, bc[t]);
+    const sup = ['dentes', 'risada'].includes(nomeBoca) ? 'd' : 'm';
+    for (const [x, y, t] of FALA[formaBoca]) r.set(x + ',' + y, bc[t === 'S' ? sup : t]);
+  }
   return r;
+}
+
+/**
+ * Cache das geometrias da cabeça por estado (piscar × boca) para uma configuração fixa.
+ * Trocar `malha.geometry = cache.obter(estado)` não aloca nada depois que a geometria existe.
+ * @param {object} cfg configuração normalizada (copiada: mudou a expressão/olhos? crie outro cache)
+ * @param {THREE.ColorRepresentation|number[]} pele cor da pele do contexto (o mesmo que geometriaCabeca recebe)
+ * @param {number} [assar]
+ */
+function geometriasRosto(cfg, pele, assar = 0) {
+  const c = { ...cfg };
+  /** @type {Map<string, THREE.BufferGeometry>} */
+  const mapa = new Map();
+  const cache = {
+    /** Geometria do estado (criada na primeira vez). */
+    obter(estado = {}) {
+      const e = normalizarEstado(c, estado), k = e.piscar + '|' + e.boca;
+      let g = mapa.get(k);
+      if (!g) { g = geometriaCabeca(montarRosto(c, e), pele, assar); mapa.set(k, g); }
+      return g;
+    },
+    /** Gera já todas as combinações (piscar × boca) para não haver pausa depois. */
+    preparar() { for (const piscar of [0, 1, 2]) for (const boca of FORMAS_BOCA) cache.obter({ piscar, boca }); return cache; },
+    /** Quantas geometrias existem agora. */
+    get tamanho() { return mapa.size; },
+    /** Libera todas as geometrias (GPU). */
+    dispose() { for (const g of mapa.values()) g.dispose(); mapa.clear(); },
+  };
+  return cache;
 }
 
 // busto.js — busto em telhado de duas águas que copia a estampa da frente do tronco.
@@ -1244,6 +1367,425 @@ registrarClipes(({ clipe, asas, rabo, fada }) => {
   };
 });
 
+// animacoes/acoes.js — animações gerais de ação, para todo personagem:
+//   Jump (pular), Roll (rolar/esquivar), Hit (levar dano), Death (morrer),
+//   Interact (interagir/pegar item) e Sit (sentar). Todas tocam uma vez (loop = false);
+//   Death e Sit terminam numa pose que se mantém (use LoopOnce + clampWhenFinished).
+//
+// As animações ficam no lugar: o jogo move o personagem. O Quadril sobe, desce, gira e se desloca
+// só um pouco em Z (tranco, queda).
+//
+// Como o chão é respeitado nas 3 alturas e com qualquer roupa, cabelo, capa, asas ou rabo:
+// a cada chave o esqueleto real do personagem é posto na pose e as malhas são medidas. O Quadril é
+// baixado/levantado (y) até o ponto mais baixo do corpo tocar o chão (y = 0). Capa, asas e rabo não
+// seguram o corpo no ar: eles é que giram (em X) o mínimo necessário para não atravessar o chão.
+// As chaves são calculadas uma vez, na criação do personagem (alguns milissegundos).
+//
+// Ligação: em src/index.js, `import './animacoes/acoes.js';` (depois de base.js), ou
+// importe-o em qualquer lugar antes de criarPersonagem(). Não exporta nada.
+
+
+const NOMES = ['Quadril', 'Tronco', 'Cabeca', 'BracoD', 'BracoE', 'AntebracoD', 'AntebracoE', 'PernaD', 'PernaE', 'Capa', 'AsaD', 'AsaE', 'Rabo'];
+const MOLES = ['Capa', 'AsaD', 'AsaE', 'Rabo'];   // partes soltas: giram para não atravessar o chão
+const RAD = Math.PI / 180;
+const PASSO = 24;   // quanto uma parte solta pode girar (graus) de uma chave para a outra, ao desviar do chão
+
+/**
+ * Medidor do esqueleto real: põe o personagem numa pose e mede onde ficam o chão e os pés.
+ * Restaura o repouso ao terminar cada medição.
+ */
+function criarMedidor(raiz, m, baseY) {
+  const ossos = {};
+  for (const n of NOMES) { const o = raiz.getObjectByName(n); if (o) ossos[n] = o; }
+  const grupos = { corpo: [] };
+  for (const n of MOLES) grupos[n] = [];
+  raiz.traverse((o) => {
+    if (!o.isMesh) return;
+    let g = 'corpo';
+    for (let p = o.parent; p && p !== raiz; p = p.parent) if (MOLES.includes(p.name)) { g = p.name; break; }
+    grupos[g].push({ malha: o, pos: o.geometry.getAttribute('position').array });
+  });
+  const eu = new THREE.Euler();
+  const salvo = NOMES.filter((n) => ossos[n]).map((n) => [ossos[n], ossos[n].quaternion.clone(), ossos[n].position.clone()]);
+  const pe = new THREE.Vector3();
+
+  function aplicar(p) {
+    for (const n in ossos) {
+      const r = p[n] || [0, 0, 0];
+      eu.set(r[0] * RAD, r[1] * RAD, r[2] * RAD);
+      ossos[n].quaternion.setFromEuler(eu);
+    }
+    ossos.Quadril.position.set(0, baseY, 0);
+    raiz.updateMatrixWorld(true);
+  }
+  function restaurar() { for (const [o, q, p] of salvo) { o.quaternion.copy(q); o.position.copy(p); } raiz.updateMatrixWorld(true); }
+  // y mínimo (e z mínimo/máximo) de um grupo de malhas, no espaço do personagem
+  function caixa(lista) {
+    let ymin = Infinity, zmin = Infinity, zmax = -Infinity;
+    for (const { malha, pos } of lista) {
+      const e = malha.matrixWorld.elements;
+      for (let i = 0; i < pos.length; i += 3) {
+        const x = pos[i], y = pos[i + 1], z = pos[i + 2];
+        const wy = e[1] * x + e[5] * y + e[9] * z + e[13], wz = e[2] * x + e[6] * y + e[10] * z + e[14];
+        if (wy < ymin) ymin = wy;
+        if (wz < zmin) zmin = wz;
+        if (wz > zmax) zmax = wz;
+      }
+    }
+    return { ymin, zmin, zmax };
+  }
+  const zPes = () => {
+    let z = 0, n = 0;
+    for (const nome of ['PernaD', 'PernaE']) if (ossos[nome]) { pe.set(0, (-m.perna + 1) * S, 0).applyMatrix4(ossos[nome].matrixWorld); z += pe.z; n++; }
+    return n ? z / n : 0;
+  };
+
+  /**
+   * Resolve uma chave: devolve { y, z, p } com o Quadril na altura em que o ponto mais baixo do corpo
+   * toca o chão (mais `alto`, em metros), e as partes soltas giradas se precisarem.
+   * zModo: 0 (sem deslocar), 'pes' (pés plantados: o quadril anda para onde os pés ficam no lugar) ou
+   * 'centro' (o corpo fica centrado em z = 0).
+   */
+  function resolver(pose, { alto = 0, zModo = 0, dz = 0 } = {}, anterior = {}) {
+    const p = {}; for (const k in pose) p[k] = pose[k].slice();
+    aplicar(p);
+    const c = caixa(grupos.corpo);
+    let sobe = 0;
+    const chao = c.ymin;
+    for (const n of MOLES) {
+      if (!ossos[n] || !grupos[n].length) continue;
+      const base = p[n] || [0, 0, 0];
+      // Escolhe o ângulo mais próximo do pedido que cabe, sem andar mais que PASSO° em relação à chave
+      // anterior (movimento contínuo, sem varrer o chão entre duas chaves). Se nenhum cabe, usa o menos
+      // ruim e o corpo sobe o que faltar.
+      const folga = (x) => { p[n] = [x, base[1], base[2]]; aplicar(p); return caixa(grupos[n]).ymin - (chao - 0.35 * S); };
+      const ref = anterior[n] ?? base[0];
+      const cand = [Math.max(ref - PASSO, Math.min(ref + PASSO, base[0]))];
+      for (let d = 4; d <= PASSO; d += 4) cand.push(ref + d, ref - d);
+      cand.sort((u, v) => Math.abs(u - base[0]) - Math.abs(v - base[0]));
+      let x = cand[0], f = -Infinity;
+      for (const c of cand) { const g = folga(c); if (g > f) { f = g; x = c; } if (g >= 0) { x = c; f = g; break; } }
+      if (f < 0) sobe = Math.max(sobe, -f);
+      anterior[n] = x;
+      p[n] = [x, base[1], base[2]];
+    }
+    aplicar(p);
+    let z = dz;
+    if (zModo === 'pes') z += -zPes();
+    else if (zModo === 'centro') z += -(c.zmin + c.zmax) / 2;
+    restaurar();
+    return { y: -chao + alto + sobe, z, p };
+  }
+  return { resolver };
+}
+
+registrarClipes(({ raiz, m, baseY, clipe, asas, rabo, fada }) => {
+  const medidor = criarMedidor(raiz, m, baseY);
+  const ante = (a = 8) => ({ AntebracoD: [-a, 0, 0], AntebracoE: [-a, 0, 0] });
+  // chave: pose (graus por osso), opções do Quadril: alto (m acima do chão), zModo, dz (m), t (s)
+  // `rot` gira o Quadril [x, y, z]. As partes soltas (asas, rabo) recebem o movimento padrão.
+  function chave(t, p, { alto = 0, zModo = 0, dz = 0, rot = null, fase = t, rapido = false, capa = 0, ra = 1 } = {}) {
+    const pose = {
+      BracoD: [0, 0, -3], BracoE: [0, 0, 3], ...ante(), Capa: [capa, 0, 0],
+      ...asas(fase, rapido || fada), ...rabo(fase, ra),
+      ...p,
+    };
+    if (rot) pose.Quadril = rot;
+    return { t, pose, alto, zModo, dz };
+  }
+  // Interpola as especificações em passos de no máximo `dt` s (as chaves intermediárias também são
+  // apoiadas no chão, então o corpo não afunda entre duas chaves) e resolve cada uma.
+  const lerp = (a, b, f) => a + (b - a) * f;
+  function montar(specs, dt = 0.025) {
+    const lista = [];
+    specs.forEach((b, i) => {
+      if (i) {
+        const a = specs[i - 1], n = Math.max(1, Math.ceil((b.t - a.t) / dt));
+        for (let k = 1; k < n; k++) {
+          const f = k / n, pose = {};
+          for (const nome of new Set([...Object.keys(a.pose), ...Object.keys(b.pose)])) {
+            const ra = a.pose[nome] || [0, 0, 0], rb = b.pose[nome] || [0, 0, 0];
+            pose[nome] = [lerp(ra[0], rb[0], f), lerp(ra[1], rb[1], f), lerp(ra[2], rb[2], f)];
+          }
+          lista.push({ t: lerp(a.t, b.t, f), pose, alto: lerp(a.alto, b.alto, f), zModo: b.zModo || a.zModo, dz: lerp(a.dz, b.dz, f) });
+        }
+      }
+      lista.push(b);
+    });
+    const anterior = {};
+    return lista.map((c) => { const r = medidor.resolver(c.pose, c, anterior); return { t: c.t, y: r.y, z: r.z, p: r.p }; });
+  }
+  // asas e rabo encolhidos, para as poses que ficam (Death e Sit)
+  const quieto = { AsaD: [0, -6, 0], AsaE: [0, 6, 0], Rabo: [4, 0, 0] };
+
+  // ---------------- Jump: agacha, impulso, voo com as pernas dobradas, aterrissa e amortece ----------------
+  const DUR_JUMP = 1.0, T0 = 0.26, T1 = 0.72, ALT = 0.32;
+  const voo = (t) => { const u = (t - T0) / (T1 - T0); return ALT * 4 * u * (1 - u); };
+  const jump = [
+    chave(0, {}),
+    chave(0.16, { Tronco: [32, 0, 0], Cabeca: [-22, 0, 0], PernaD: [-34, 0, -9], PernaE: [-34, 0, 9],
+      BracoD: [30, 0, -12], BracoE: [30, 0, 12], ...ante(25) }, { zModo: 'pes', capa: -2 }),
+    chave(T0, { Tronco: [8, 0, 0], Cabeca: [-8, 0, 0], PernaD: [-4, 0, -4], PernaE: [8, 0, 4],
+      BracoD: [-135, 0, -24], BracoE: [-135, 0, 24], ...ante(18) }, { zModo: 'pes', capa: 6 }),
+    chave(0.40, { Tronco: [8, 0, 0], PernaD: [-50, 0, -8], PernaE: [-38, 0, 8], Cabeca: [-6, 0, 0],
+      BracoD: [-150, 0, -30], BracoE: [-150, 0, 30], ...ante(14) }, { alto: voo(0.40), capa: 42, rapido: true }),
+    chave(0.52, { Tronco: [10, 0, 0], PernaD: [-62, 0, -8], PernaE: [-48, 0, 8], Cabeca: [-4, 0, 0],
+      BracoD: [-80, 0, -48], BracoE: [-80, 0, 48], ...ante(30) }, { alto: voo(0.52), capa: 48, rapido: true }),
+    chave(0.62, { Tronco: [10, 0, 0], PernaD: [-30, 0, -7], PernaE: [-18, 0, 7],
+      BracoD: [-40, 0, -52], BracoE: [-40, 0, 52], ...ante(20) }, { alto: voo(0.62), capa: 55, rapido: true }),
+    chave(T1, { Tronco: [18, 0, 0], PernaD: [-26, 0, -8], PernaE: [-32, 0, 8], Cabeca: [-10, 0, 0],
+      BracoD: [-18, 0, -38], BracoE: [-18, 0, 38], ...ante(14) }, { zModo: 'pes', capa: 22 }),
+    chave(0.84, { Tronco: [38, 0, 0], Cabeca: [-28, 0, 0], PernaD: [-42, 0, -11], PernaE: [-42, 0, 11],
+      BracoD: [12, 0, -22], BracoE: [12, 0, 22], ...ante(24) }, { zModo: 'pes', capa: 4 }),
+    chave(DUR_JUMP, {}, { fase: 1 }),
+  ];
+
+  // ---------------- Roll: cambalhota para a frente (Quadril gira 360° em X) e volta de pé ----------------
+  const DUR_ROLL = 0.84;
+  const enrolado = { Tronco: [58, 0, 0], Cabeca: [38, 0, 0], PernaD: [-78, 0, -4], PernaE: [-78, 0, 4],
+    BracoD: [-62, 0, -10], BracoE: [-62, 0, 10], ...ante(70) };
+  const roll = [
+    chave(0, {}),
+    chave(0.10, { Tronco: [40, 0, 0], Cabeca: [-18, 0, 0], PernaD: [-26, 0, -7], PernaE: [-26, 0, 7],
+      BracoD: [-48, 0, -14], BracoE: [-48, 0, 14], ...ante(14) }, { zModo: 'pes', capa: 2 }),
+  ];
+  const PASSOS = 12, T_INI = 0.20, T_FIM = 0.62;
+  for (let i = 0; i <= PASSOS; i++) {
+    const f = i / PASSOS, t = T_INI + (T_FIM - T_INI) * f;
+    roll.push(chave(t, enrolado, { rot: [360 * f, 0, 0], zModo: 'centro', capa: 10, fase: f, rapido: true }));
+  }
+  roll.push(chave(0.72, { Tronco: [30, 0, 0], Cabeca: [-12, 0, 0], PernaD: [-30, 0, -6], PernaE: [-30, 0, 6],
+    BracoD: [-20, 0, -26], BracoE: [-20, 0, 26], ...ante(16) }, { rot: [360, 0, 0], zModo: 'pes', capa: 20 }));
+  roll.push(chave(DUR_ROLL, {}, { rot: [360, 0, 0], fase: 1 }));
+
+  // ---------------- Hit: tranco para trás e volta ----------------
+  const DUR_HIT = 0.6;
+  const hit = [
+    chave(0, {}),
+    chave(0.07, { Tronco: [-18, 0, 4], Cabeca: [-26, 0, -4], PernaD: [-10, 0, -3], PernaE: [14, 0, 3],
+      BracoD: [-18, 0, -42], BracoE: [-18, 0, 42], ...ante(34) }, { rot: [-5, 0, 0], dz: -0.04, capa: -4 }),
+    chave(0.16, { Tronco: [-12, 0, 2], Cabeca: [-14, 0, -2], PernaD: [-8, 0, -4], PernaE: [12, 0, 4],
+      BracoD: [-10, 0, -36], BracoE: [-10, 0, 36], ...ante(26) }, { rot: [-3, 0, 0], dz: -0.06, capa: 10 }),
+    chave(0.32, { Tronco: [8, 0, 0], Cabeca: [4, 0, 0], PernaD: [-6, 0, -3], PernaE: [6, 0, 3],
+      BracoD: [-6, 0, -16], BracoE: [-6, 0, 16], ...ante(16) }, { rot: [2, 0, 0], dz: -0.03, capa: 24 }),
+    chave(DUR_HIT, {}, { fase: 1 }),
+  ];
+
+  // ---------------- Interact: abaixa, estende o braço direito para a frente e para baixo e volta ----------------
+  const DUR_INTERACT = 1.1;
+  const alcance = (b, a) => ({ Tronco: [46, 0, 0], Cabeca: [-36, 0, 0], PernaD: [-32, 0, -9], PernaE: [-32, 0, 9],
+    BracoD: [b, 0, -8], BracoE: [26, 0, 14], AntebracoD: [-a, 0, 0], AntebracoE: [-24, 0, 0] });
+  const interact = [
+    chave(0, {}),
+    chave(0.28, alcance(-72, 10), { zModo: 'pes', capa: 2 }),
+    chave(0.46, alcance(-88, 6), { zModo: 'pes', capa: 4 }),
+    chave(0.58, alcance(-88, 8), { zModo: 'pes', capa: 4 }),
+    chave(0.82, { Tronco: [14, 0, 0], Cabeca: [-6, 0, 0], PernaD: [-8, 0, -3], PernaE: [-8, 0, 3],
+      BracoD: [-48, 0, -10], BracoE: [8, 0, 8], AntebracoD: [-78, 0, 0], AntebracoE: [-10, 0, 0] }, { zModo: 'pes', capa: 6 }),
+    chave(DUR_INTERACT, {}, { fase: 1 }),
+  ];
+
+  // ---------------- Sit: senta no chão com as pernas para a frente; a pose final se mantém ----------------
+  const DUR_SIT = 1.3;
+  const sit = [
+    chave(0, {}),
+    chave(0.22, { Tronco: [14, 0, 0], PernaD: [-30, 0, -6], PernaE: [-30, 0, 6], Cabeca: [-8, 0, 0],
+      BracoD: [-16, 0, -10], BracoE: [-16, 0, 10] }, { zModo: 'pes', capa: 0 }),
+    chave(0.5, { Tronco: [28, 0, 0], PernaD: [-62, 0, -8], PernaE: [-62, 0, 8], Cabeca: [-18, 0, 0],
+      BracoD: [-44, 0, -12], BracoE: [-44, 0, 12], ...ante(16) }, { zModo: 'pes', capa: 8 }),
+    chave(0.82, { Tronco: [14, 0, 0], PernaD: [-84, 0, -7], PernaE: [-84, 0, 7], Cabeca: [-8, 0, 0],
+      BracoD: [18, 0, -16], BracoE: [18, 0, 16], ...ante(10) }, { zModo: 'centro', capa: 16 }),
+    chave(DUR_SIT, { Tronco: [4, 0, 0], PernaD: [-86, 0, -8], PernaE: [-86, 0, 8], Cabeca: [2, 0, 0],
+      BracoD: [-28, 0, -13], BracoE: [-28, 0, 13], AntebracoD: [-38, 0, 0], AntebracoE: [-38, 0, 0], ...quieto }, { zModo: 'centro', capa: 20 }),
+  ];
+
+  // ---------------- Death: cai e fica no chão (de bruços); a última pose é a final ----------------
+  const DUR_DEATH = 1.6;
+  const death = [
+    chave(0, {}),
+    chave(0.07, { Tronco: [-16, 0, 4], Cabeca: [-26, 0, -4], PernaD: [-8, 0, -3], PernaE: [12, 0, 3],
+      BracoD: [-14, 0, -42], BracoE: [-14, 0, 42], ...ante(30) }, { rot: [-4, 0, 0], dz: -0.03, capa: -3 }),
+    chave(0.30, { Tronco: [8, 0, 0], Cabeca: [-6, 0, 0], PernaD: [34, 0, -5], PernaE: [24, 0, 5],
+      BracoD: [10, 0, -14], BracoE: [10, 0, 14], ...ante(14) }, { zModo: 'pes', capa: 6 }),
+    chave(0.52, { Tronco: [6, 0, 0], Cabeca: [-24, 0, 0], PernaD: [24, 0, -6], PernaE: [18, 0, 6],
+      BracoD: [-34, 0, -30], BracoE: [-30, 0, 30], ...ante(20) }, { rot: [34, 0, 0], zModo: 'pes', capa: 14 }),
+    chave(0.74, { Tronco: [2, 0, 0], Cabeca: [-30, 0, 0], PernaD: [10, 0, -6], PernaE: [6, 0, 6],
+      BracoD: [-90, 0, -26], BracoE: [-74, 0, 26], ...ante(16) }, { rot: [72, 0, 0], zModo: 'centro', capa: 10 }),
+    chave(0.92, { Tronco: [0, 0, 0], Cabeca: [-34, 10, 0], PernaD: [4, 0, -6], PernaE: [0, 0, 6],
+      BracoD: [-130, 0, -24], BracoE: [-60, 0, 22], ...ante(24) }, { rot: [90, 0, 0], zModo: 'centro', capa: 0 }),
+    chave(1.08, { Tronco: [0, 0, 0], Cabeca: [-14, 40, 0], PernaD: [0, 0, -7], PernaE: [-2, 0, 8],
+      BracoD: [-150, 0, -22], BracoE: [-30, 0, 20], ...ante(20), ...quieto }, { rot: [90, 0, 0], zModo: 'centro', capa: 0 }),
+    chave(DUR_DEATH, { Tronco: [0, 0, 0], Cabeca: [0, 72, 0], PernaD: [0, 0, -8], PernaE: [-3, 0, 9],
+      BracoD: [-156, 0, -22], BracoE: [-24, 0, 20], AntebracoD: [-14, 0, 0], AntebracoE: [-12, 0, 0], ...quieto }, { rot: [90, 0, 0], zModo: 'centro', capa: 0 }),
+  ];
+
+  const mk = (nome, dur, chaves, dt) => clipe(nome, dur, montar(chaves, dt), false);
+  return {
+    Jump: mk('Jump', DUR_JUMP, jump),
+    Roll: mk('Roll', DUR_ROLL, roll, 0.008),
+    Hit: mk('Hit', DUR_HIT, hit),
+    Death: mk('Death', DUR_DEATH, death),
+    Interact: mk('Interact', DUR_INTERACT, interact),
+    Sit: mk('Sit', DUR_SIT, sit),
+  };
+});
+
+// vida.js — "vida no rosto": piscar automático e boca falando, sem DOM e sem relógio global.
+//
+//   const vida = criarVida(malhaRosto, p.config, { pele: cor, assar, semente: 7 });
+//   // a cada quadro:  vida.atualizar(dt);
+//   vida.falar('Bem-vinda, viajante!');   // ou vida.falar(2.5) (segundos)
+//   vida.calar();  vida.mudarExpressao('feliz');  vida.liberar();
+//
+// Custo por quadro: só contas simples; a malha troca de geometria (já pronta no cache) quando o estado muda.
+
+/** Gerador pseudoaleatório determinístico (mulberry32). */
+function aleatorioVida(semente) {
+  let a = (Math.floor(Number(semente) || 0) ^ 0x9e3779b9) >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const TROCAS_POR_SEGUNDO = 11;
+const VOGAIS = { a: 'aberta', e: 'entreaberta', i: 'entreaberta', o: 'o', u: 'o' };
+
+/** Converte um texto em formas de boca (uma por vogal; b/m/p fecham os lábios; pontuação faz pausa). */
+function formasDoTexto(texto) {
+  const t = String(texto).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const f = [];
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i];
+    if (VOGAIS[ch]) {
+      // 'ã/õ' perdem o til na normalização e viram a/o: aceitável; ditongos repetidos contam uma vez
+      if (f[f.length - 1] !== VOGAIS[ch] || !VOGAIS[t[i - 1]]) f.push(VOGAIS[ch]);
+    } else if ('bmp'.includes(ch)) f.push('fechada');
+    else if (',.;:!?'.includes(ch)) f.push('fechada', 'fechada');
+  }
+  return f.length ? f : ['entreaberta'];
+}
+
+/**
+ * @typedef {object} Vida
+ * @property {(dt: number) => boolean} atualizar avança o tempo (segundos); devolve true se a geometria mudou
+ * @property {(o: number | string) => number} falar duração em segundos ou texto; devolve a duração prevista
+ * @property {() => void} calar para a fala (boca fecha)
+ * @property {(nome: string) => void} mudarExpressao refaz o cache para a nova expressão
+ * @property {() => void} liberar libera as geometrias do cache
+ * @property {boolean} falando
+ * @property {{ piscar: number, boca: string }} estado
+ */
+
+/**
+ * Liga piscar e fala a uma malha de rosto (a malha 'Rosto' do personagem).
+ * @param {import('three').Mesh} malha malha do rosto (troca-se `malha.geometry`)
+ * @param {object} cfg configuração normalizada do personagem
+ * @param {{ pele: any, assar?: number, semente?: number, preaquecer?: boolean, piscarAuto?: boolean }} opcoes
+ *   preaquecer (padrão true): gera as 12 geometrias já na criação; false = sob demanda (primeira vez de cada estado).
+ *   piscarAuto (padrão true): false desliga o piscar automático.
+ * @returns {Vida}
+ */
+function criarVida(malha, cfg, { pele, assar = 0, semente = 1, preaquecer = true, piscarAuto = true } = {}) {
+  const rnd = aleatorioVida(semente);
+  const c = { ...cfg };
+  let cache = geometriasRosto(c, pele, assar);
+  const usarGeometria = () => {
+    const g = cache.obter(estado);
+    if (malha.geometry !== g) { malha.geometry = g; return true; }
+    return false;
+  };
+  const estado = { piscar: 0, boca: 'fechada' };
+
+  // geometria inicial: troca a da malha (idêntica ao rosto parado) pela do cache
+  const original = malha.geometry;
+  if (preaquecer) cache.preparar();
+  usarGeometria();
+  if (original && original !== malha.geometry) original.dispose();
+
+  // ---- piscar ----
+  let tPiscar = 2 + rnd() * 4;                // segundos até a próxima piscada
+  /** @type {Array<[number, number]>} */ let fila = [];      // [piscar, duração] restantes
+  let tFila = 0;
+  const sorteiaPiscada = () => {
+    fila = [[1, 0.04], [2, 0.07], [1, 0.04]];                 // ≈ 0,15 s
+    if (rnd() < 0.2) fila.push([0, 0.1], [1, 0.04], [2, 0.07], [1, 0.04]);   // piscada dupla
+    tFila = fila[0][1];
+    estado.piscar = fila[0][0];
+  };
+
+  // ---- fala ----
+  /** @type {string[]} */ let formas = [];
+  let iForma = 0, tForma = 0, falando = false, tRestante = 0, ultimaForma = '';
+  const intervalo = () => (1 / TROCAS_POR_SEGUNDO) * (0.85 + rnd() * 0.3);
+  const sorteiaForma = () => {
+    // aberta e entreaberta mais comuns; fechada entre palavras; nunca repete a anterior
+    const tabela = ['entreaberta', 'aberta', 'aberta', 'o', 'fechada', 'entreaberta'];
+    let f; do f = tabela[Math.floor(rnd() * tabela.length)]; while (f === ultimaForma);
+    return f;
+  };
+
+  const vida = {
+    atualizar(dt) {
+      if (dt > 0.25) dt = 0.25;                // aba em segundo plano: não dispare uma rajada de piscadas
+      // piscar
+      if (piscarAuto || fila.length) {
+        if (fila.length) {
+          tFila -= dt;
+          while (fila.length && tFila <= 0) {
+            const resto = -tFila;
+            fila.shift();
+            if (!fila.length) { estado.piscar = 0; tPiscar = 2 + rnd() * 4; break; }
+            estado.piscar = fila[0][0]; tFila = fila[0][1] - resto;
+          }
+        } else if (piscarAuto) {
+          tPiscar -= dt;
+          if (tPiscar <= 0) sorteiaPiscada();
+        }
+      }
+      // fala
+      if (falando) {
+        tForma -= dt; tRestante -= dt;
+        if (tRestante <= 0 && !formas.length) { falando = false; estado.boca = 'fechada'; }
+        else if (tForma <= 0) {
+          tForma += intervalo(); if (tForma < 0) tForma = 0;
+          if (formas.length) {
+            if (iForma >= formas.length) { falando = false; estado.boca = 'fechada'; }
+            else { estado.boca = formas[iForma++]; }
+          } else estado.boca = sorteiaForma();
+          ultimaForma = estado.boca;
+        }
+      }
+      return usarGeometria();
+    },
+    falar(o) {
+      falando = true; tForma = 0; iForma = 0;
+      if (typeof o === 'number') { formas = []; tRestante = Math.max(0, o); return tRestante; }
+      formas = formasDoTexto(o); tRestante = formas.length / TROCAS_POR_SEGUNDO;
+      return tRestante;
+    },
+    calar() { falando = false; formas = []; estado.boca = 'fechada'; usarGeometria(); },
+    mudarExpressao(nome) {
+      c.expressao = nome;
+      const antigo = cache;
+      cache = geometriasRosto(c, pele, assar);
+      if (preaquecer) cache.preparar();
+      usarGeometria();
+      antigo.dispose();
+    },
+    liberar() {
+      malha.geometry = geometriaCabeca(montarRosto(c), pele, assar);   // a malha continua válida (rosto parado)
+      cache.dispose();
+    },
+    get falando() { return falando; },
+    get estado() { return { ...estado }; },
+  };
+  return vida;
+}
+
 // partes.js — construtores de cada parte do corpo.
 //
 // Cada construtor recebe o contexto (configuração já resolvida) e devolve uma descrição
@@ -1504,7 +2046,8 @@ function parteRabo(ctx) {
 //   const p = criarPersonagem({ ...PADRAO, ...RACAS.elfo.config, cabelo: 'longo' });
 //   cena.add(p.grupo);
 //   const mixer = new THREE.AnimationMixer(p.grupo);
-//   mixer.clipAction(p.clipes.Walk).play();     // Idle, Walk, Run, Attack
+//   mixer.clipAction(p.clipes.Walk).play();     // Idle, Walk, Run, Attack, Jump, Roll, Hit, Death, Interact, Sit
+//   const vida = p.criarVida({ semente: 7 });   // piscar e fala; chame vida.atualizar(dt) a cada quadro
 //
 // O personagem olha para +Z, mede ~1,2 m (baixa), ~1,5 m (média) ou ~1,7 m (alta) e é montado em ossos:
 // Quadril > Tronco > Cabeca / BracoD > AntebracoD / BracoE > AntebracoE, Quadril > PernaD / PernaE,
@@ -1533,6 +2076,8 @@ function montarParte(desc, pai) {
  * @property {object} medidas medidas do corpo em voxels
  * @property {number} alturaMetros altura total aproximada
  * @property {(nome: string) => void} mudarExpressao troca só o rosto (rápido)
+ * @property {(opcoes?: { semente?: number, preaquecer?: boolean, piscarAuto?: boolean }) => import('./vida.js').Vida} criarVida
+ *   liga piscar automático e fala ao rosto (uma vez por personagem; chamar de novo devolve a mesma)
  */
 
 /**
@@ -1562,12 +2107,16 @@ function criarPersonagem(cfgEntrada = {}, { assar = 0 } = {}) {
   const clipes = criarClipes(raiz, m, cfg);
   const mc = cabeca.getObjectByName('Rosto');
   // troca só o rosto (rápido) — use no jogo para emoções e diálogos
+  /** @type {import('./vida.js').Vida | null} */ let vida = null;
   const mudarExpressao = (nome) => {
     cfg.expressao = nome;
+    if (vida) { vida.mudarExpressao(nome); return; }
     const g = geometriaCabeca(montarRosto(cfg), ctx.pele, assar);
     mc.geometry.dispose(); mc.geometry = g;
   };
-  return { grupo: raiz, clipes, config: cfg, medidas: m, alturaMetros: (m.perna + tL + 2 + 16) * S, mudarExpressao };
+  // criada só quando pedida: NPCs distantes não pagam pelas 12 geometrias do rosto
+  const ligarVida = (opcoes = {}) => (vida ??= criarVida(mc, cfg, { pele: ctx.pele, assar, ...opcoes }));
+  return { grupo: raiz, clipes, config: cfg, medidas: m, alturaMetros: (m.perna + tL + 2 + 16) * S, mudarExpressao, criarVida: ligarVida };
 }
 
 // ===================== interface =====================
@@ -1599,13 +2148,14 @@ function redimensionar() { const w = vista.clientWidth, h = vista.clientHeight; 
 addEventListener('resize', redimensionar); redimensionar();
 
 // ---------- personagem ----------
-let atual = null, mixer = null, acao = null;
+let atual = null, mixer = null, acao = null, vida = null;
 function liberar(o) { o.traverse(m => { if (m.isMesh) m.geometry.dispose(); }); }
 function reconstruir() {
   const t0 = performance.now();
   const p = criarPersonagem(cfg);
-  if (atual) { scene.remove(atual.grupo); liberar(atual.grupo); }
+  if (atual) { if (vida) vida.liberar(); scene.remove(atual.grupo); liberar(atual.grupo); }
   atual = p; scene.add(p.grupo);
+  vida = p.criarVida({ semente: 7, piscarAuto: $('piscar').checked });
   mixer = new THREE.AnimationMixer(p.grupo); tocar(animAtual, true);
   let tris = 0; p.grupo.traverse(m => { if (m.isMesh) tris += m.geometry.index.count / 3; });
   document.getElementById('info').textContent = `${p.alturaMetros.toFixed(2)} m · ${(tris / 1000).toFixed(1)}k triângulos · ${(performance.now() - t0).toFixed(0)} ms`;
@@ -1613,7 +2163,9 @@ function reconstruir() {
 function tocar(n, imediato) {
   if (!atual) return;
   const nova = mixer.clipAction(atual.clipes[n]);
-  if (n === 'Attack') { nova.setLoop(THREE.LoopRepeat); }
+  // animações de ação tocam uma vez e param na pose final (Sit e Death ficam sentado/no chão)
+  const repete = atual.clipes[n].userData?.loop !== false;
+  nova.setLoop(repete ? THREE.LoopRepeat : THREE.LoopOnce); nova.clampWhenFinished = !repete;
   nova.reset().play();
   if (acao && !imediato && acao !== nova) acao.crossFadeTo(nova, 0.2, false);
   acao = nova; animAtual = n;
@@ -1661,6 +2213,8 @@ grupoOpcoes('expressao', OPCOES.expressoes, 'expressao');
 grupoOpcoes('olhos', OPCOES.olhos, 'olhos');
 grupoOpcoes('sobrancelha', OPCOES.sobrancelhas, 'sobrancelha');
 grupoOpcoes('boca', OPCOES.bocas, 'boca');
+grupoOpcoes('cicatriz', [['nenhuma', 'Nenhuma'], ['olho', 'No olho'], ['bochecha', 'Bochecha'], ['queixo', 'Queixo']], 'cicatriz');
+grupoOpcoes('pinturaFacial', [['nenhuma', 'Nenhuma'], ['tribal', 'Tribal'], ['faixa', 'Faixa'], ['pontos', 'Pontos'], ['riscas', 'Riscas']], 'pinturaFacial');
 grupoOpcoes('superior', OPCOES.superiores, 'superior');
 grupoOpcoes('inferior', OPCOES.inferiores, 'inferior');
 grupoOpcoes('sapatos', OPCOES.sapatos, 'sapatos');
@@ -1676,12 +2230,18 @@ grupoOpcoes('acessorios', OPCOES.acessorios, 'acessorios', true);
 grupoCores('pele', PALETAS.pele, 'pele');
 grupoCores('corCabelo', PALETAS.cabelo, 'corCabelo');
 grupoCores('corOlhos', PALETAS.olhos, 'corOlhos');
+grupoCores('corPintura', ['B53A2E', '1E1E24', 'E8E2D0', '2F4F8F', '3F7D3A', 'C9A227', '6E2C8A', 'D86A2A'], 'corPintura');
 for (const k of ['corSuperior1', 'corSuperior2', 'corInferior1', 'corInferior2', 'corSapatos', 'corLuvas', 'corCabeca1', 'corCabeca2']) grupoCores(k, PALETAS.roupa, k);
 grupoCores('corAcessorio', ['3A2A3A', '2B1E2A', 'E8D8C0', 'A8E6FF', 'F2B8E6', 'C8F0A0', '7A1A1F', '4A4A5A'], 'corAcessorio');
 $('seios').onchange = (e) => { cfg.seios = e.target.checked; sincronizar(); reconstruir(); };
 $('rubor').onchange = (e) => { cfg.rubor = e.target.checked; reconstruir(); };
+$('sardas').onchange = (e) => { cfg.sardas = e.target.checked; reconstruir(); };
+$('piscar').onchange = () => reconstruir();
+const FALAS = ['Olá, aventureiro! Bem-vindo à vila.', 'Cuidado com a floresta depois que o sol se põe.', 'Tenho uma missão para você, se tiver coragem.', 'Hmm... você não me parece daqui.'];
+let iFala = 0;
+$('falar').onclick = () => { if (vida) vida.falar(FALAS[iFala++ % FALAS.length]); };
 $('nome').oninput = (e) => { cfg.nome = e.target.value; };
-for (const [v, rot] of [['Idle', 'Parado'], ['Walk', 'Andar'], ['Run', 'Correr'], ['Attack', 'Atacar']]) {
+for (const [v, rot] of [['Idle', 'Parado'], ['Walk', 'Andar'], ['Run', 'Correr'], ['Attack', 'Atacar'], ['Jump', 'Pular'], ['Roll', 'Rolar'], ['Hit', 'Dano'], ['Death', 'Morrer'], ['Interact', 'Pegar'], ['Sit', 'Sentar']]) {
   const b = document.createElement('button'); b.className = 'op'; b.textContent = rot; b.dataset.v = v; b.onclick = () => tocar(v); $('barra').appendChild(b);
 }
 const giro = document.createElement('button'); giro.className = 'op'; giro.textContent = '⟳ Girar'; giro.onclick = () => { controls.autoRotate = !controls.autoRotate; giro.classList.toggle('on', controls.autoRotate); };
@@ -1692,13 +2252,14 @@ function sincronizar() {
   marcar('racas', racaAtual); marcar('altura', cfg.altura); marcar('largura', cfg.largura); marcar('busto', cfg.busto || 'medio');
   $('bustoBox').style.display = cfg.seios ? '' : 'none'; marcar('cabelo', cfg.cabelo);
   marcar('olhos', cfg.olhos); marcar('boca', cfg.boca); marcar('acessorios', cfg.acessorios);
+  marcar('cicatriz', cfg.cicatriz || 'nenhuma'); marcar('pinturaFacial', cfg.pinturaFacial || 'nenhuma');
   marcar('expressao', cfg.expressao || 'neutro'); marcar('sobrancelha', cfg.sobrancelha || 'fina');
   for (const k of ['superior', 'inferior', 'sapatos', 'luvas', 'cabeca', 'conjunto']) marcar(k, cfg[k]);
-  for (const k of ['pele', 'corCabelo', 'corOlhos', 'corAcessorio', 'corSuperior1', 'corSuperior2', 'corInferior1', 'corInferior2', 'corSapatos', 'corLuvas', 'corCabeca1', 'corCabeca2']) {
+  for (const k of ['pele', 'corCabelo', 'corOlhos', 'corPintura', 'corAcessorio', 'corSuperior1', 'corSuperior2', 'corInferior1', 'corInferior2', 'corSapatos', 'corLuvas', 'corCabeca1', 'corCabeca2']) {
     document.querySelectorAll('#' + k + ' .amostra').forEach(a => a.classList.toggle('on', a.dataset.v.toUpperCase() === String(cfg[k]).toUpperCase()));
     const inp = document.querySelector('#' + k + ' input'); if (inp) inp.value = '#' + cfg[k];
   }
-  $('seios').checked = !!cfg.seios; $('rubor').checked = !!cfg.rubor; $('nome').value = cfg.nome || '';
+  $('seios').checked = !!cfg.seios; $('rubor').checked = !!cfg.rubor; $('sardas').checked = !!cfg.sardas; $('nome').value = cfg.nome || '';
 }
 
 // ---------- salvar / abrir / exportar ----------
@@ -1725,6 +2286,7 @@ const relogio = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = relogio.getDelta();
   if (mixer) mixer.update(dt);
+  if (vida) vida.atualizar(dt);
   controls.update(); renderer.render(scene, camera);
 });
 sincronizar(); reconstruir();

@@ -4,7 +4,8 @@
 //   const p = criarPersonagem({ ...PADRAO, ...RACAS.elfo.config, cabelo: 'longo' });
 //   cena.add(p.grupo);
 //   const mixer = new THREE.AnimationMixer(p.grupo);
-//   mixer.clipAction(p.clipes.Walk).play();     // Idle, Walk, Run, Attack
+//   mixer.clipAction(p.clipes.Walk).play();     // Idle, Walk, Run, Attack, Jump, Roll, Hit, Death, Interact, Sit
+//   const vida = p.criarVida({ semente: 7 });   // piscar e fala; chame vida.atualizar(dt) a cada quadro
 //
 // O personagem olha para +Z, mede ~1,2 m (baixa), ~1,5 m (média) ou ~1,7 m (alta) e é montado em ossos:
 // Quadril > Tronco > Cabeca / BracoD > AntebracoD / BracoE > AntebracoE, Quadril > PernaD / PernaE,
@@ -16,6 +17,8 @@ import { normalizar } from './opcoes.js';
 import { geometriaCabeca, montarRosto } from './rosto.js';
 import { contexto, malhasTronco, parteCapa, partePerna, parteBraco, parteCabeca, partesAsas, parteRabo } from './partes.js';
 import { criarClipes } from './animacoes/base.js';
+import './animacoes/acoes.js';   // registra Jump, Roll, Hit, Death, Interact e Sit
+import { criarVida } from './vida.js';
 
 /** Cria um osso (THREE.Group) com posição em voxels e o pendura no pai. */
 function osso(nome, pai, x, y, z) {
@@ -39,6 +42,8 @@ function montarParte(desc, pai) {
  * @property {object} medidas medidas do corpo em voxels
  * @property {number} alturaMetros altura total aproximada
  * @property {(nome: string) => void} mudarExpressao troca só o rosto (rápido)
+ * @property {(opcoes?: { semente?: number, preaquecer?: boolean, piscarAuto?: boolean }) => import('./vida.js').Vida} criarVida
+ *   liga piscar automático e fala ao rosto (uma vez por personagem; chamar de novo devolve a mesma)
  */
 
 /**
@@ -68,10 +73,14 @@ export function criarPersonagem(cfgEntrada = {}, { assar = 0 } = {}) {
   const clipes = criarClipes(raiz, m, cfg);
   const mc = cabeca.getObjectByName('Rosto');
   // troca só o rosto (rápido) — use no jogo para emoções e diálogos
+  /** @type {import('./vida.js').Vida | null} */ let vida = null;
   const mudarExpressao = (nome) => {
     cfg.expressao = nome;
+    if (vida) { vida.mudarExpressao(nome); return; }
     const g = geometriaCabeca(montarRosto(cfg), ctx.pele, assar);
     mc.geometry.dispose(); mc.geometry = g;
   };
-  return { grupo: raiz, clipes, config: cfg, medidas: m, alturaMetros: (m.perna + tL + 2 + 16) * S, mudarExpressao };
+  // criada só quando pedida: NPCs distantes não pagam pelas 12 geometrias do rosto
+  const ligarVida = (opcoes = {}) => (vida ??= criarVida(mc, cfg, { pele: ctx.pele, assar, ...opcoes }));
+  return { grupo: raiz, clipes, config: cfg, medidas: m, alturaMetros: (m.perna + tL + 2 + 16) * S, mudarExpressao, criarVida: ligarVida };
 }

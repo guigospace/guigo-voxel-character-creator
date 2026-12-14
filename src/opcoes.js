@@ -78,6 +78,8 @@ export const PADRAO = {
   nome: 'Personagem', altura: 'media', largura: 'media', seios: true, busto: 'medio', pele: 'F6D2BC',
   cabelo: 'rabo', corCabelo: 'B5482A', expressao: 'neutro', olhos: 'anime', corOlhos: '4E8F4F', sobrancelha: 'fina',
   boca: 'pequena', rubor: true, corAcessorio: '3A2A3A',
+  // detalhes de rosto (desligados por padrão)
+  sardas: false, cicatriz: 'nenhuma', pinturaFacial: 'nenhuma', corPintura: 'B53A2E',
   ...comConjunto('aventureira'),
 };
 

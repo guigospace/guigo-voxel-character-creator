@@ -9,7 +9,7 @@
 import { geometriasRosto, geometriaCabeca, montarRosto } from './rosto.js';
 
 /** Gerador pseudoaleatório determinístico (mulberry32). */
-function aleatorio(semente) {
+function aleatorioVida(semente) {
   let a = (Math.floor(Number(semente) || 0) ^ 0x9e3779b9) >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -59,7 +59,7 @@ export function formasDoTexto(texto) {
  * @returns {Vida}
  */
 export function criarVida(malha, cfg, { pele, assar = 0, semente = 1, preaquecer = true, piscarAuto = true } = {}) {
-  const rnd = aleatorio(semente);
+  const rnd = aleatorioVida(semente);
   const c = { ...cfg };
   let cache = geometriasRosto(c, pele, assar);
   const usarGeometria = () => {
