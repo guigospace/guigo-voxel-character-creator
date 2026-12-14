@@ -1,5 +1,35 @@
 export function geometriaCabeca(rosto: any, pele: any, assar: any): THREE.BufferGeometry<THREE.NormalBufferAttributes>;
-export function montarRosto(cfg: any): Map<any, any>;
+/** Normaliza o estado: piscar 0|1|2 (olhos que já são fechados ignoram) e boca em FORMAS_BOCA. */
+export function normalizarEstado(cfg: any, estado?: {}): {
+    piscar: number;
+    boca: any;
+};
+/**
+ * Monta o mapa "x,y" → cor do rosto (pixels pintados na frente plana, grade 16×16, rosto em x -8..7).
+ * @param {object} cfg configuração normalizada
+ * @param {{ piscar?: 0|1|2, boca?: 'fechada'|'entreaberta'|'aberta'|'o' }} [estado] vida do rosto; vazio = rosto parado
+ */
+export function montarRosto(cfg: object, estado?: {
+    piscar?: 0 | 1 | 2;
+    boca?: "fechada" | "entreaberta" | "aberta" | "o";
+}): Map<any, any>;
+/**
+ * Cache das geometrias da cabeça por estado (piscar × boca) para uma configuração fixa.
+ * Trocar `malha.geometry = cache.obter(estado)` não aloca nada depois que a geometria existe.
+ * @param {object} cfg configuração normalizada (copiada: mudou a expressão/olhos? crie outro cache)
+ * @param {THREE.ColorRepresentation|number[]} pele cor da pele do contexto (o mesmo que geometriaCabeca recebe)
+ * @param {number} [assar]
+ */
+export function geometriasRosto(cfg: object, pele: THREE.ColorRepresentation | number[], assar?: number): {
+    /** Geometria do estado (criada na primeira vez). */
+    obter(estado?: {}): THREE.BufferGeometry<THREE.NormalBufferAttributes>;
+    /** Gera já todas as combinações (piscar × boca) para não haver pausa depois. */
+    preparar(): /*elided*/ any;
+    /** Quantas geometrias existem agora. */
+    readonly tamanho: number;
+    /** Libera todas as geometrias (GPU). */
+    dispose(): void;
+};
 export const HW: 8;
 export const HC: 8;
 export const CH: 3;
@@ -124,4 +154,9 @@ export namespace EXPRESSOES {
         export { sob_3 as sob };
     }
 }
+/** Formas da boca durante a fala (além de 'fechada', que é a boca da config/expressão). */
+export const FORMAS_BOCA: string[];
+export const CICATRIZES: string[];
+export const PINTURAS: string[];
+export function estiloOlho(cfg: any): any;
 import * as THREE from 'three';
