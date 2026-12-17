@@ -10,6 +10,11 @@
  *   liga piscar automático e fala ao rosto (uma vez por personagem; chamar de novo devolve a mesma)
  * @property {() => void} dispose tira da cena e libera as geometrias (as do cache voltam a ele; as próprias são descartadas)
  * @property {import('./characterCache.js').CharacterCache | null} cache cache usado (null = sem cache)
+ * @property {(clip: THREE.AnimationClip) => THREE.AnimationClip} addClip
+ *   acrescenta (ou substitui, pelo nome) um clipe em `clips`. Sobrevive a `equipWeapons`, que refaz os clipes do pacote.
+ *   Marque `clip.userData.loop = false` nos clipes que tocam uma vez só.
+ * @property {(name: string) => boolean} removeClip remove o clipe de `clips` (mesmo um do pacote); devolve se existia
+ * @property {(name: string) => boolean} hasClip diz se há um clipe com esse nome em `clips`
  */
 /**
  * @typedef {object} CharacterOptions
@@ -68,6 +73,19 @@ export type Character = {
      * cache usado (null = sem cache)
      */
     cache: import("./characterCache.js").CharacterCache | null;
+    /**
+     *   acrescenta (ou substitui, pelo nome) um clipe em `clips`. Sobrevive a `equipWeapons`, que refaz os clipes do pacote.
+     *   Marque `clip.userData.loop = false` nos clipes que tocam uma vez só.
+     */
+    addClip: (clip: THREE.AnimationClip) => THREE.AnimationClip;
+    /**
+     * remove o clipe de `clips` (mesmo um do pacote); devolve se existia
+     */
+    removeClip: (name: string) => boolean;
+    /**
+     * diz se há um clipe com esse nome em `clips`
+     */
+    hasClip: (name: string) => boolean;
 };
 export type CharacterOptions = {
     /**

@@ -27,6 +27,7 @@
     "testar:compat": "node testes/compatibilidade.mjs",
     "testar:multidao": "node testes/multidao.mjs",
     "montar:multidao": "node ferramentas/montar-multidao.mjs",
+    "testar:animacoes": "node testes/animacoes_custom.mjs",
     "testar:acoes": "node testes/acoes.mjs && node testes/colisao_acoes.mjs",
     "montar": "node ferramentas/montar-criador.mjs"
   },

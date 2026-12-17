@@ -572,7 +572,7 @@ registerClips((ctx) => {
   // diagnóstico: custo dos alvos (≈ voxels² de erro da mão + desalinhamento da arma)
   for (const c of Object.values(out)) c.userData.targets = diag;
   return out;
-});
+}, { name: 'weapons', priority: 100 });
 
 /** Poses (alvos) de cada arquétipo, para consulta. */
 export { POSES as WEAPON_POSES };

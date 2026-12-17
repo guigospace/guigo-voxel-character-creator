@@ -53,6 +53,11 @@ function buildPart(desc, parent) {
  *   liga piscar automático e fala ao rosto (uma vez por personagem; chamar de novo devolve a mesma)
  * @property {() => void} dispose tira da cena e libera as geometrias (as do cache voltam a ele; as próprias são descartadas)
  * @property {import('./characterCache.js').CharacterCache | null} cache cache usado (null = sem cache)
+ * @property {(clip: THREE.AnimationClip) => THREE.AnimationClip} addClip
+ *   acrescenta (ou substitui, pelo nome) um clipe em `clips`. Sobrevive a `equipWeapons`, que refaz os clipes do pacote.
+ *   Marque `clip.userData.loop = false` nos clipes que tocam uma vez só.
+ * @property {(name: string) => boolean} removeClip remove o clipe de `clips` (mesmo um do pacote); devolve se existia
+ * @property {(name: string) => boolean} hasClip diz se há um clipe com esse nome em `clips`
  */
 
 /**
@@ -91,11 +96,14 @@ export function createCharacter(input = {}, { bake = 0, cache = null, sources = 
   buildPart(tailPart(ctx), hips);
 
   attachWeapons(root, cfg, { bake });            // ossos ArmaD/ArmaE (precisam existir antes dos clipes)
+  // clipes acrescentados/removidos com addClip/removeClip: valem também quando `clips` é refeito (equipWeapons)
+  const edits = new Map();   // nome → AnimationClip (acrescentado) | null (removido)
+  const applyEdits = (c) => { for (const [n, v] of edits) { if (v) c[n] = v; else delete c[n]; } return c; };
   let clips, clipsKey = null;
-  if (cc) {   // clipes compartilhados: uma cópia rasa do registro, os AnimationClip são os mesmos
+  if (cc) {   // clipes compartilhados: cópia rasa do registro (addClip/removeClip só mexem na cópia deste personagem)
     const shared = cc.acquireClips(root, m, cfg, () => createClips(root, m, cfg));
-    clipsKey = shared.key; clips = { ...shared.clips };
-  } else clips = createClips(root, m, cfg);
+    clipsKey = shared.key; clips = applyEdits({ ...shared.clips });
+  } else clips = applyEdits(createClips(root, m, cfg));
   const mc = headBone.getObjectByName('Rosto');
   // troca só o rosto (rápido) — use no jogo para emoções e diálogos
   /** @type {import('./faceLife.js').FaceLife | null} */ let life = null;
@@ -127,5 +135,19 @@ export function createCharacter(input = {}, { bake = 0, cache = null, sources = 
     });
     if (clipsKey) cc.releaseClips(clipsKey);
   };
-  return { group: root, clips, config: cfg, measurements: m, heightMeters: (m.leg + tL + 2 + 16) * S, setExpression, createFaceLife: enableFaceLife, dispose, cache: cc };
+  const character = {
+    group: root, config: cfg, measurements: m, heightMeters: (m.leg + tL + 2 + 16) * S, setExpression, createFaceLife: enableFaceLife, dispose, cache: cc,
+    get clips() { return clips; },
+    set clips(c) { clips = applyEdits(c); },
+    addClip(clip) {
+      if (!clip || !clip.name) throw new TypeError('addClip: o clipe precisa de um nome');
+      edits.set(clip.name, clip); clips[clip.name] = clip; return clip;
+    },
+    removeClip(name) {
+      const had = name in clips;
+      edits.set(name, null); delete clips[name]; return had;
+    },
+    hasClip: (name) => Object.prototype.hasOwnProperty.call(clips, name),
+  };
+  return character;
 }

@@ -1,7 +1,7 @@
 // Confere que um projeto em TypeScript enxerga os tipos do criador e do motor.
 import * as THREE from 'three';
-import { createCharacter, DEFAULT_CONFIG, RACES, normalize, randomNpc, portrait, equipWeapons, WEAPON_KEYS, type Character } from 'guigo-voxel-character-creator';
 import { characterCache, createCharacterLOD, crowd, type CharacterCache, type CharacterWithLOD } from 'guigo-voxel-character-creator';
+import { createCharacter, DEFAULT_CONFIG, RACES, normalize, randomNpc, portrait, equipWeapons, WEAPON_KEYS, registerClips, unregisterClips, listClipFactories, validateAnimation, loadClipsFromGLB, type Character, type ClipContext, type ClipFactoryInfo, type ValidationResult } from 'guigo-voxel-character-creator';
 import { Voxels, PIXEL, defineObject } from 'guigo-voxel-engine';
 
 const p: Character = createCharacter({ ...DEFAULT_CONFIG, ...RACES.elf.config, hair: 'ponytail', rightWeapon: 'sword1H' });
@@ -23,4 +23,13 @@ const nivel: number = multidao[0].lod.update(new THREE.Vector3(0, 2, 20));
 const comCache: Character = createCharacter(npc, { cache });
 const entradas: number = cache.stats().geometries.entries;
 comCache.dispose(); for (const p of multidao) p.dispose();
+// animações customizadas: registro com opções, validação e leitura de GLB
+registerClips((ctx: ClipContext) => ({ Dance: ctx.clip('Dance', 1, [{ t: 0, p: {} }, { t: 1, p: { Tronco: [5, 0, 0] } }]) }), { name: 'jogo/danca', priority: 1000, when: (ctx) => ctx.has('AsaD') });
+const fabricas: ClipFactoryInfo[] = listClipFactories();
+unregisterClips('jogo/danca');
+p.addClip(new THREE.AnimationClip('Nada', 1, []));
+const tem: boolean = p.hasClip('Nada') && p.removeClip('Nada');
+const relatorio: ValidationResult = validateAnimation(p, andar, { step: 1 / 30 });
+const doGlb: Promise<Record<string, THREE.AnimationClip>> = loadClipsFromGLB(new ArrayBuffer(0), { character: p });
+console.log(fabricas, tem, relatorio.minGroundDistance, relatorio.problems[0]?.kind, doGlb);
 console.log(g, andar, altura, cfg, malha, retrato, nivel, entradas);
