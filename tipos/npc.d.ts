@@ -1,29 +1,29 @@
 /**
  * Gera uma configuração de NPC coerente com a raça (e o papel). Mesma raça + semente + opções → mesma configuração.
- * @param {string} [raca] 'humano' | 'elfo' | 'fada' | 'orc' | 'felino' | 'anao' | 'demonio' (se omitida, é sorteada)
+ * @param {string} [race] 'human' | 'elf' | 'fairy' | 'orc' | 'feline' | 'dwarf' | 'demon' (se omitida, é sorteada; os ids antigos em português também valem)
  * @param {number | string} [seed] semente do sorteio (se omitida, aleatória)
- * @param {{ papel?: string, idade?: 'jovem' | 'adulto' | 'idoso', genero?: 'feminino' | 'masculino', expressao?: string }} [options]
- *   papel: 'guarda' | 'campones' | 'mago' | 'mercador' | 'nobre' | 'ladino' | 'clerigo' | 'cacador' | 'barbaro' (com ou sem acento);
- *   idade e genero forçam o valor (genero 'feminino' = corpo com seios); expressao força a expressão inicial.
- * @returns {Record<string, any>} configuração completa, aceita por criarPersonagem()
+ * @param {{ role?: string, age?: 'young' | 'adult' | 'elder', gender?: 'female' | 'male', expression?: string }} [options]
+ *   role: 'guard' | 'peasant' | 'mage' | 'merchant' | 'noble' | 'rogue' | 'cleric' | 'hunter' | 'barbarian' (os ids antigos também valem);
+ *   age e gender forçam o valor (gender 'female' = corpo com seios); expression força a expressão inicial.
+ * @returns {Record<string, any>} configuração completa, aceita por createCharacter()
  */
-export function randomNpc(raca?: string, seed?: number | string, options?: {
-    papel?: string;
-    idade?: "jovem" | "adulto" | "idoso";
-    genero?: "feminino" | "masculino";
-    expressao?: string;
+export function randomNpc(race?: string, seed?: number | string, options?: {
+    role?: string;
+    age?: "young" | "adult" | "elder";
+    gender?: "female" | "male";
+    expression?: string;
 }): Record<string, any>;
 /**
  * Gera uma multidão variada (mesma semente → mesma multidão).
  * @param {number} n quantidade
  * @param {number | string} [seed]
- * @param {{ racas?: string[], papeis?: string[], raceWeights?: Record<string, number> }} [options]
- *   racas: raças permitidas (padrão: todas; humanos entram com peso maior); papeis: papéis permitidos (padrão: o mais comum de cada raça).
+ * @param {{ races?: string[], roles?: string[], raceWeights?: Record<string, number> }} [options]
+ *   races: raças permitidas (padrão: todas; humanos entram com peso maior); roles: papéis permitidos (padrão: o mais comum de cada raça).
  * @returns {Record<string, any>[]} lista de configurações
  */
-export function crowd(n: number, seed?: number | string, { racas, papeis, raceWeights }?: {
-    racas?: string[];
-    papeis?: string[];
+export function crowd(n: number, seed?: number | string, { races, roles, raceWeights }?: {
+    races?: string[];
+    roles?: string[];
     raceWeights?: Record<string, number>;
 }): Record<string, any>[];
 export const NPC_ROLES: string[];
@@ -32,87 +32,87 @@ export type RaceTable = {
     /**
      * tons de pele [cor, peso]
      */
-    pele: any[];
+    skin: any[];
     /**
      * [valor, peso]
      */
-    altura: any[];
+    height: any[];
     /**
      * [valor, peso]
      */
-    largura: any[];
+    width: any[];
     /**
      * chance de seios (corpo feminino)
      */
-    seios: number;
+    breasts: number;
     /**
      * [estilo, peso] masculino e feminino
      */
-    cabelos: any[];
+    hair: any[];
     /**
      * [cor, peso]
      */
-    corCabelo: any[];
+    hairColor: any[];
     /**
      * estilos de olho [estilo, peso]
      */
-    olhos: any[];
-    corOlhos: any[];
-    sobrancelha: any[];
+    eyes: any[];
+    eyeColor: any[];
+    brows: any[];
     /**
      * [estilo, peso]
      */
-    bocas: any[];
+    mouths: any[];
     /**
      * acessórios sempre presentes
      */
-    fixos: string[];
+    fixed: string[];
     /**
      * acessórios com chance [nome, chance]
      */
-    opcionais: any[];
+    optional: any[];
     /**
      * chapéus que combinam com a anatomia (chifres e orelhas de gato não cabem sob chapéus)
      */
-    cabecasOk: string[];
-    corAcessorio: string[];
+    headwearOk: string[];
+    accessoryColor: string[];
     /**
      * [idade, peso]
      */
-    idades: any[];
+    ages: any[];
     /**
      * [papel, peso] papéis mais comuns da raça
      */
-    papeis: any[];
+    roles: any[];
     /**
      * chance de rubor
      */
-    rubor: number;
+    blush: number;
     /**
      * [expressão, peso]
      */
-    expressoes: any[];
+    expressions: any[];
 };
 export type RoleTable = {
     /**
      * [conjunto, peso]; 'vestido' só vale para corpos com seios
      */
-    conjuntos: any[];
+    outfits: any[];
     /**
      * pares [P, Q] para o conjunto
      */
-    cores: string[][];
+    colors: string[][];
     /**
      * [chapéu, peso]
      */
-    cabecas: any[];
+    headwear: any[];
     /**
      * [acessório, chance]
      */
-    acessorios: any[];
+    accessories: any[];
     /**
      * estilos preferidos (se vazio, o da raça)
      */
-    cabelos?: string[];
-    luvas?: string;
+    hair?: string[];
+    gloves?: string;
 };

@@ -54,6 +54,7 @@ const $ = (id) => document.getElementById(id);
 for (const [v, n] of OPTIONS.expressions) $('expr').add(new Option(n, v));
 $('expr').value = 'neutral';
 const nomeRaca = { human: 'Humano', elf: 'Elfo', fairy: 'Fada', orc: 'Orc', feline: 'Felino', dwarf: 'Anão', demon: 'Demônio' };
+const nomeIdade = { young: 'jovem', adult: 'adulto', elder: 'idoso' };
 const nomePapel = { guard: 'Guarda', peasant: 'Camponês', mage: 'Mago', merchant: 'Mercador', noble: 'Nobre', rogue: 'Ladino', cleric: 'Clérigo', hunter: 'Caçador', barbarian: 'Bárbaro' };
 
 function opcoes() {
@@ -76,14 +77,14 @@ function gerar() {
     const tr = grade.insertRow(); tr.insertCell().outerHTML = `<th class="raca">${nomeRaca[r]}</th>`;
     NPC_ROLES.forEach((p, j) => {
       const cfg = cfgs[i * NPC_ROLES.length + j], c = cs[i * NPC_ROLES.length + j];
-      c.title = `${cfg.name} — ${nomeRaca[r]} ${nomePapel[p]} (${cfg.age})`;
+      c.title = `${cfg.name} — ${nomeRaca[r]} ${nomePapel[p]} (${nomeIdade[cfg.age]})`;
       c.onclick = () => baixar(c, `${cfg.name}-${r}-${p}`);
       tr.insertCell().appendChild(c);
     });
   });
   const dt1 = performance.now() - t0;
   const m = crowd(40, sem), cm = portraitBatch(m, { ...o, framing: 'bust' });
-  $('multidao').replaceChildren(...cm.map((c, i) => { c.title = `${m[i].name} — ${m[i].race} ${m[i].role}`; c.onclick = () => baixar(c, m[i].name); return c; }));
+  $('multidao').replaceChildren(...cm.map((c, i) => { c.title = `${m[i].name} — ${nomeRaca[m[i].race]} ${nomePapel[m[i].role]}`; c.onclick = () => baixar(c, m[i].name); return c; }));
   $('estado').textContent = `${cs.length + cm.length} retratos em ${(performance.now() - t0).toFixed(0)} ms (grade: ${dt1.toFixed(0)} ms)`;
 }
 

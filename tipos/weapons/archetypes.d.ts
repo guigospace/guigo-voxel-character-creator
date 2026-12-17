@@ -25,13 +25,13 @@ export type Archetype = {
     /**
      * texto da interface
      */
-    nome: string;
+    name: string;
     /**
-     * mão padrão; 'duas' = presa na direita, a esquerda segura a pegadaSecundaria
+     * mão padrão; 'both' = presa na direita, a esquerda segura a secondaryGrip
      */
     hands: "right" | "left" | "both";
     /**
-     * em quais mãos a arma pode ir (arma de duas mãos: só 'direita')
+     * em quais mãos a arma pode ir (arma de duas mãos: só 'right')
      */
     allowedHands: Array<"right" | "left">;
     /**
@@ -63,7 +63,7 @@ export type Archetype = {
     /**
      * pontos nomeados padrão (voxels): ponta, laminaInicio, laminaFim, disparo, efeito, centro…
      */
-    pontos: Record<string, Vec3>;
+    points: Record<string, Vec3>;
     /**
      * clipes que o arquétipo substitui ou acrescenta (veja animations/weapons.js)
      */

@@ -17,7 +17,7 @@ export function portrait(character: import("./character.js").Character | object,
 export function portraitPNG(character: import("./character.js").Character | object, options?: PortraitOptions): Promise<Blob>;
 /**
  * Tira vários retratos com um só renderer (e um só alvo de render).
- * Cada item é um personagem ou uma configuração (por exemplo de npcAleatorio()).
+ * Cada item é um personagem ou uma configuração (por exemplo de randomNpc()).
  * @param {Array<import('./character.js').Character | object>} list
  * @param {PortraitOptions} [options] valem para todos
  * @returns {Array<HTMLCanvasElement | OffscreenCanvas>}
@@ -61,7 +61,7 @@ export type PortraitOptions = {
     /**
      * expressão do retrato, sem mudar a do personagem (padrão: a atual dele)
      */
-    expressao?: string;
+    expression?: string;
     /**
      * 'face' (cabeça inteira, padrão) ou 'bust' (cabeça e ombros)
      */

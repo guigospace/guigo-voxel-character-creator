@@ -15,4 +15,4 @@ node ferramentas/montar.mjs --modelo <modelo.src.html> --saida <arquivo.html> --
 - A ordem dos `--lib` é a ordem de colagem (dependências primeiro).
 - `--colado <pacote>`: imports desse pacote também somem (os módulos dele foram colados).
 - Avisa quando dois módulos declaram o mesmo nome de topo.
-- O app usa direto, sem `import`, os nomes exportados (`PADRAO`, `RACAS`, `OPCOES`, `criarPersonagem`…): eles são contrato com o modelo.
+- O app usa direto, sem `import`, os nomes exportados (`DEFAULT_CONFIG`, `RACES`, `OPTIONS`, `createCharacter`…): eles são contrato com o modelo.

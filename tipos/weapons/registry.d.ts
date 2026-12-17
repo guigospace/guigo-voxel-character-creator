@@ -22,11 +22,11 @@ export function registerWeapon(def: WeaponDefinition): WeaponDefinition;
 /**
  * Armas registradas (todas ou de um arquétipo), na ordem de registro.
  * @param {string} [archetypeId]
- * @returns {Array<{ id: string, nome: string, archetype: string, hands: string }>}
+ * @returns {Array<{ id: string, name: string, archetype: string, hands: string }>}
  */
 export function listWeapons(archetypeId?: string): Array<{
     id: string;
-    nome: string;
+    name: string;
     archetype: string;
     hands: string;
 }>;
@@ -41,25 +41,25 @@ export function weaponDefinition(id: string): WeaponDefinition | undefined;
  * A malha está no sistema de encaixe (origem no centro da pegada, 1 voxel = 2,5 cm).
  * @param {string} id
  * @param {WeaponBuildOptions} [options]
- * @returns {{ mesh: THREE.Mesh, pontos: Record<string, THREE.Vector3> }} pontos em metros, locais à malha
+ * @returns {{ mesh: THREE.Mesh, points: Record<string, THREE.Vector3> }} pontos em metros, locais à malha
  */
 export function createWeapon(id: string, options?: WeaponBuildOptions): {
     mesh: THREE.Mesh;
-    pontos: Record<string, THREE.Vector3>;
+    points: Record<string, THREE.Vector3>;
 };
 /**
  * Completa os campos de arma de uma configuração e aplica o fallback: arma personalizada não
- * registrada → a arma básica do mesmo arquétipo (o arquétipo vai salvo em arquetipoD/E), com aviso.
+ * registrada → a arma básica do mesmo arquétipo (o arquétipo vai salvo em rightArchetype / leftArchetype), com aviso.
  * O arquétipo salvo é atualizado a partir da arma registrada. Não altera a entrada.
  * @param {object} cfg configuração (pode ser antiga, sem campos de arma)
  * @param {string[]} [warnings] se dado, recebe os avisos (senão eles vão para console.warn)
- * @returns {object} cópia de cfg com armaD, armaE, arquetipoD, arquetipoE, corArmaD1/2, corArmaE1/2
+ * @returns {object} cópia de cfg com rightWeapon, leftWeapon, rightArchetype, leftArchetype, rightWeaponColor1/2, leftWeaponColor1/2
  */
 export function normalizeWeapons(cfg?: object, warnings?: string[]): object;
 /**
- * Decide o que vai em cada mão: { D: { def, arquetipo } | null, E: … }. Arma de duas mãos vai na
+ * Decide o que vai em cada mão: { D: { def, archetype } | null, E: … }. Arma de duas mãos vai na
  * direita e a outra arma é ignorada; o arco vai na esquerda e também ocupa a direita (que puxa a corda). Uma arma posta na mão errada (ex.: escudo em
- * armaD) passa para a mão permitida se ela estiver livre; senão é ignorada, com aviso.
+ * rightWeapon) passa para a mão permitida se ela estiver livre; senão é ignorada, com aviso.
  * @param {object} cfg
  * @param {string[]} [warnings]
  * @returns {{ D: { def: WeaponDefinition, archetype: Archetype } | null, E: { def: WeaponDefinition, archetype: Archetype } | null }}
@@ -91,7 +91,7 @@ export function mountQuaternion(a: Archetype, side: "right" | "left"): THREE.Qua
  * Prende as armas da configuração nos antebraços (sem refazer os clipes). Tira as armas anteriores.
  * Use antes de criarClipes (é o que a montagem do personagem deve fazer).
  * @param {THREE.Object3D} group raiz do personagem
- * @param {object} cfg configuração com armaD/armaE…
+ * @param {object} cfg configuração com rightWeapon/leftWeapon…
  * @param {{ bake?: number, warnings?: string[] }} [options]
  * @returns {{ D: THREE.Mesh | null, E: THREE.Mesh | null }} malhas presas
  */
@@ -125,15 +125,33 @@ export function equipWeapons<P extends {
         E: THREE.Mesh | null;
     };
 };
+export namespace WEAPON_KEYS {
+    namespace D {
+        let weapon: string;
+        let archetype: string;
+        let color1: string;
+        let color2: string;
+    }
+    namespace E {
+        let weapon_1: string;
+        export { weapon_1 as weapon };
+        let archetype_1: string;
+        export { archetype_1 as archetype };
+        let color1_1: string;
+        export { color1_1 as color1 };
+        let color2_1: string;
+        export { color2_1 as color2 };
+    }
+}
 export namespace WEAPON_DEFAULTS {
-    let armaD: string;
-    let armaE: string;
-    let arquetipoD: string;
-    let arquetipoE: string;
-    let corArmaD1: string;
-    let corArmaD2: string;
-    let corArmaE1: string;
-    let corArmaE2: string;
+    let rightWeapon: string;
+    let leftWeapon: string;
+    let rightArchetype: string;
+    let leftArchetype: string;
+    let rightWeaponColor1: string;
+    let rightWeaponColor2: string;
+    let leftWeaponColor1: string;
+    let leftWeaponColor2: string;
 }
 export type Archetype = import("./archetypes.js").Archetype;
 export type Vec3 = [number, number, number];
@@ -161,13 +179,13 @@ export type WeaponDefinition = {
      */
     id: string;
     /**
-     * ex.: 'espada2M' (define encaixe, mãos, envelope e animações)
+     * ex.: 'sword2H' (define encaixe, mãos, envelope e animações)
      */
     archetype: string;
     /**
      * texto da interface
      */
-    nome: string;
+    name: string;
     /**
      * voxels no sistema de encaixe
      */
@@ -181,11 +199,11 @@ export type WeaponDefinition = {
     /**
      * cores padrão [cor1, cor2]
      */
-    cores?: [string, string];
+    colors?: [string, string];
     /**
      * sobrescreve/acrescenta pontos do arquétipo (voxels)
      */
-    pontos?: Record<string, Vec3>;
+    points?: Record<string, Vec3>;
     /**
      * ex.: userData para efeitos do jogo
      */

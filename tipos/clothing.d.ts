@@ -1,273 +1,274 @@
-export function resolve(nome: any, cfg: any): number[];
+export function resolve(name: any, cfg: any): number[];
 export namespace BASE {
     let C: string;
     let Cd: string;
     let M: string;
     let Md: string;
     let O: string;
-    let escuro: string;
-    let branco: string;
-    let pelo: string;
-    let preto: string;
-    let cinzaClaro: string;
-    let costura: string;
+    let dark: string;
+    let white: string;
+    let fur: string;
+    let black: string;
+    let lightGray: string;
+    let stitch: string;
 }
 export namespace TOPS {
-    export namespace tunica {
-        let camisa: string;
-        let colete: string;
-        let gola: string;
-        let mangas: string;
-        let manga: string;
-        let ombreiras: (string | number)[];
+    export namespace tunic {
+        let shirt: string;
+        let vest: string;
+        let collar: string;
+        let sleeves: string;
+        let sleeve: string;
+        let pauldrons: (string | number)[];
     }
-    export namespace camisa_1 {
-        let camisa_2: string;
-        export { camisa_2 as camisa };
-        let mangas_1: string;
-        export { mangas_1 as mangas };
-        let manga_1: string;
-        export { manga_1 as manga };
-        let gola_1: string;
-        export { gola_1 as gola };
+    export namespace shirt_1 {
+        let shirt_2: string;
+        export { shirt_2 as shirt };
+        let sleeves_1: string;
+        export { sleeves_1 as sleeves };
+        let sleeve_1: string;
+        export { sleeve_1 as sleeve };
+        let collar_1: string;
+        export { collar_1 as collar };
     }
-    export { camisa_1 as camisa };
-    export namespace regata {
-        let camisa_3: string;
-        export { camisa_3 as camisa };
-        let mangas_2: string;
-        export { mangas_2 as mangas };
-        export let decote: boolean;
+    export { shirt_1 as shirt };
+    export namespace tankTop {
+        let shirt_3: string;
+        export { shirt_3 as shirt };
+        let sleeves_2: string;
+        export { sleeves_2 as sleeves };
+        export let neckline: boolean;
     }
-    export namespace armadura {
-        let camisa_4: string;
-        export { camisa_4 as camisa };
-        export let peitoral: boolean;
-        export let tabardo: string;
-        export let emblema: string;
-        let mangas_3: string;
-        export { mangas_3 as mangas };
-        let manga_2: string;
-        export { manga_2 as manga };
-        let ombreiras_1: (string | number)[];
-        export { ombreiras_1 as ombreiras };
+    export namespace armor {
+        let shirt_4: string;
+        export { shirt_4 as shirt };
+        export let breastplate: boolean;
+        export let tabard: string;
+        export let emblem: string;
+        let sleeves_3: string;
+        export { sleeves_3 as sleeves };
+        let sleeve_2: string;
+        export { sleeve_2 as sleeve };
+        let pauldrons_1: (string | number)[];
+        export { pauldrons_1 as pauldrons };
     }
     export namespace robe {
-        let camisa_5: string;
-        export { camisa_5 as camisa };
-        let gola_2: string;
-        export { gola_2 as gola };
-        let mangas_4: string;
-        export { mangas_4 as mangas };
-        let manga_3: string;
-        export { manga_3 as manga };
-        export let punho: string;
-        export let mangaLarga: boolean;
+        let shirt_5: string;
+        export { shirt_5 as shirt };
+        let collar_2: string;
+        export { collar_2 as collar };
+        let sleeves_4: string;
+        export { sleeves_4 as sleeves };
+        let sleeve_3: string;
+        export { sleeve_3 as sleeve };
+        export let cuff: string;
+        export let wideSleeve: boolean;
     }
-    export namespace gibao {
-        let camisa_6: string;
-        export { camisa_6 as camisa };
-        export let alcas: string;
-        let mangas_5: string;
-        export { mangas_5 as mangas };
-        let manga_4: string;
-        export { manga_4 as manga };
-        export let cachecol: string;
+    export namespace doublet {
+        let shirt_6: string;
+        export { shirt_6 as shirt };
+        export let straps: string;
+        let sleeves_5: string;
+        export { sleeves_5 as sleeves };
+        let sleeve_4: string;
+        export { sleeve_4 as sleeve };
+        export let scarf: string;
     }
-    export namespace espartilho {
-        let camisa_7: string;
-        export { camisa_7 as camisa };
-        export let corset: string;
-        let mangas_6: string;
-        export { mangas_6 as mangas };
-        let manga_5: string;
-        export { manga_5 as manga };
-        export let bufante: boolean;
+    export namespace corset {
+        let shirt_7: string;
+        export { shirt_7 as shirt };
+        let corset_1: string;
+        export { corset_1 as corset };
+        let sleeves_6: string;
+        export { sleeves_6 as sleeves };
+        let sleeve_5: string;
+        export { sleeve_5 as sleeve };
+        export let puffed: boolean;
     }
-    export namespace peles {
-        let camisa_8: string;
-        export { camisa_8 as camisa };
-        export let faixaSeios: string;
-        let mangas_7: string;
-        export { mangas_7 as mangas };
-        let ombreiras_2: (string | number | boolean)[];
-        export { ombreiras_2 as ombreiras };
+    export namespace furs {
+        let shirt_8: string;
+        export { shirt_8 as shirt };
+        export let chestWrap: string;
+        let sleeves_7: string;
+        export { sleeves_7 as sleeves };
+        let pauldrons_2: (string | number | boolean)[];
+        export { pauldrons_2 as pauldrons };
     }
-    export namespace tabardo_1 {
-        let camisa_9: string;
-        export { camisa_9 as camisa };
-        let tabardo_2: string;
-        export { tabardo_2 as tabardo };
-        let emblema_1: string;
-        export { emblema_1 as emblema };
-        let mangas_8: string;
-        export { mangas_8 as mangas };
-        let manga_6: string;
-        export { manga_6 as manga };
+    export namespace tabard_1 {
+        let shirt_9: string;
+        export { shirt_9 as shirt };
+        let tabard_2: string;
+        export { tabard_2 as tabard };
+        let emblem_1: string;
+        export { emblem_1 as emblem };
+        let sleeves_8: string;
+        export { sleeves_8 as sleeves };
+        let sleeve_6: string;
+        export { sleeve_6 as sleeve };
     }
-    export { tabardo_1 as tabardo };
-    export namespace nobre {
-        let camisa_10: string;
-        export { camisa_10 as camisa };
-        export let botoes: string;
-        let mangas_9: string;
-        export { mangas_9 as mangas };
-        let manga_7: string;
-        export { manga_7 as manga };
-        export let listras: string;
-        export let golaAlta: string;
+    export { tabard_1 as tabard };
+    export namespace noble {
+        let shirt_10: string;
+        export { shirt_10 as shirt };
+        export let buttons: string;
+        let sleeves_9: string;
+        export { sleeves_9 as sleeves };
+        let sleeve_7: string;
+        export { sleeve_7 as sleeve };
+        export let stripes: string;
+        export let highCollar: string;
     }
-    export namespace manto {
-        let camisa_11: string;
-        export { camisa_11 as camisa };
-        let manto_1: string;
-        export { manto_1 as manto };
-        let mangas_10: string;
-        export { mangas_10 as mangas };
-        let manga_8: string;
-        export { manga_8 as manga };
+    export namespace mantle {
+        let shirt_11: string;
+        export { shirt_11 as shirt };
+        let mantle_1: string;
+        export { mantle_1 as mantle };
+        let sleeves_10: string;
+        export { sleeves_10 as sleeves };
+        let sleeve_8: string;
+        export { sleeve_8 as sleeve };
     }
-    export namespace gotico {
-        let camisa_12: string;
-        export { camisa_12 as camisa };
-        export let blusa: string;
-        export let cinta: string;
-        export let cruz: string;
-        export let laco: string;
-        export let sino: string;
-        let golaAlta_1: string;
-        export { golaAlta_1 as golaAlta };
-        export let costuras: string;
-        let mangas_11: string;
-        export { mangas_11 as mangas };
-        let manga_9: string;
-        export { manga_9 as manga };
-        let bufante_1: boolean;
-        export { bufante_1 as bufante };
-        let punho_1: string;
-        export { punho_1 as punho };
-        export let punhoGrande: boolean;
+    export namespace gothic {
+        let shirt_12: string;
+        export { shirt_12 as shirt };
+        export let blouse: string;
+        export let sash: string;
+        export let cross: string;
+        export let neckBow: string;
+        export let bell: string;
+        let highCollar_1: string;
+        export { highCollar_1 as highCollar };
+        export let seams: string;
+        let sleeves_11: string;
+        export { sleeves_11 as sleeves };
+        let sleeve_9: string;
+        export { sleeve_9 as sleeve };
+        let puffed_1: boolean;
+        export { puffed_1 as puffed };
+        let cuff_1: string;
+        export { cuff_1 as cuff };
+        export let bigCuff: boolean;
     }
 }
 export namespace BOTTOMS {
-    export namespace calca {
-        let calca_1: string;
-        export { calca_1 as calca };
-        export let cinto: string;
-        export let fivela: string;
+    export namespace pants {
+        let pants_1: string;
+        export { pants_1 as pants };
+        export let belt: string;
+        export let buckle: string;
     }
-    export namespace bermuda {
-        let calca_2: string;
-        export { calca_2 as calca };
-        export let calcaAte: number;
-        let cinto_1: string;
-        export { cinto_1 as cinto };
-        let fivela_1: string;
-        export { fivela_1 as fivela };
+    export namespace shorts {
+        let pants_2: string;
+        export { pants_2 as pants };
+        export let pantsLength: number;
+        let belt_1: string;
+        export { belt_1 as belt };
+        let buckle_1: string;
+        export { buckle_1 as buckle };
     }
-    export namespace saiaCurta {
-        let calca_3: string;
-        export { calca_3 as calca };
-        export let saia: (string | number)[];
-        let cinto_2: string;
-        export { cinto_2 as cinto };
-        let fivela_2: string;
-        export { fivela_2 as fivela };
+    export namespace shortSkirt {
+        let pants_3: string;
+        export { pants_3 as pants };
+        export let skirt: (string | number)[];
+        let belt_2: string;
+        export { belt_2 as belt };
+        let buckle_2: string;
+        export { buckle_2 as buckle };
     }
-    export namespace saiaLonga {
-        let calca_4: string;
-        export { calca_4 as calca };
-        let saia_1: (string | number)[];
-        export { saia_1 as saia };
-        let cinto_3: string;
-        export { cinto_3 as cinto };
+    export namespace longSkirt {
+        let pants_4: string;
+        export { pants_4 as pants };
+        let skirt_1: (string | number)[];
+        export { skirt_1 as skirt };
+        let belt_3: string;
+        export { belt_3 as belt };
     }
-    export namespace tanga {
-        let calca_5: string;
-        export { calca_5 as calca };
-        let saia_2: (string | number)[];
-        export { saia_2 as saia };
-        let cinto_4: string;
-        export { cinto_4 as cinto };
-        let fivela_3: string;
-        export { fivela_3 as fivela };
-        export let fivelaGrande: boolean;
+    export namespace loincloth {
+        let pants_5: string;
+        export { pants_5 as pants };
+        let skirt_2: (string | number)[];
+        export { skirt_2 as skirt };
+        let belt_4: string;
+        export { belt_4 as belt };
+        let buckle_3: string;
+        export { buckle_3 as buckle };
+        export let bigBuckle: boolean;
     }
-    export namespace armadura_1 {
-        let calca_6: string;
-        export { calca_6 as calca };
-        let saia_3: (string | number)[];
-        export { saia_3 as saia };
-        let cinto_5: string;
-        export { cinto_5 as cinto };
-        let fivela_4: string;
-        export { fivela_4 as fivela };
+    export namespace armor_1 {
+        let pants_6: string;
+        export { pants_6 as pants };
+        let skirt_3: (string | number)[];
+        export { skirt_3 as skirt };
+        let belt_5: string;
+        export { belt_5 as belt };
+        let buckle_4: string;
+        export { buckle_4 as buckle };
     }
-    export { armadura_1 as armadura };
-    export namespace babados {
-        let calca_7: string;
-        export { calca_7 as calca };
-        export let meiaAte: number;
-        export let canela: string;
-        export let canelaAte: number;
-        export let costuraPerna: string;
-        let saia_4: (string | number)[];
-        export { saia_4 as saia };
-        export let saiaRodada: boolean;
-        export let avental: string;
+    export { armor_1 as armor };
+    export namespace ruffledSkirt {
+        let pants_7: string;
+        export { pants_7 as pants };
+        export let stockingLength: number;
+        export let shin: string;
+        export let shinLength: number;
+        export let legSeam: string;
+        let skirt_4: (string | number)[];
+        export { skirt_4 as skirt };
+        export let fullSkirt: boolean;
+        export let apron: string;
     }
 }
 export namespace SHOES {
-    namespace botas {
-        let botas_1: (string | number)[];
-        export { botas_1 as botas };
+    namespace boots {
+        let boots_1: (string | number)[];
+        export { boots_1 as boots };
     }
-    namespace botasAltas {
-        let botas_2: (string | number)[];
-        export { botas_2 as botas };
+    namespace tallBoots {
+        let boots_2: (string | number)[];
+        export { boots_2 as boots };
     }
-    namespace sapatos {
-        let botas_3: (string | number)[];
-        export { botas_3 as botas };
+    namespace shoes {
+        let boots_3: (string | number)[];
+        export { boots_3 as boots };
     }
-    namespace botasMetal {
-        let botas_4: (string | number)[];
-        export { botas_4 as botas };
+    namespace metalBoots {
+        let boots_4: (string | number)[];
+        export { boots_4 as boots };
     }
-    namespace botasPelo {
-        let botas_5: (string | number)[];
-        export { botas_5 as botas };
+    namespace furBoots {
+        let boots_5: (string | number)[];
+        export { boots_5 as boots };
     }
-    namespace descalco {
-        let descalco_1: boolean;
-        export { descalco_1 as descalco };
+    namespace barefoot {
+        let barefoot_1: boolean;
+        export { barefoot_1 as barefoot };
     }
-    namespace salto {
-        let botas_6: (string | number)[];
-        export { botas_6 as botas };
-        let salto_1: boolean;
-        export { salto_1 as salto };
+    namespace heels {
+        let boots_6: (string | number)[];
+        export { boots_6 as boots };
+        let heels_1: boolean;
+        export { heels_1 as heels };
     }
 }
 export namespace GLOVES {
-    let nenhuma: {};
-    namespace couro {
-        let luvas: string;
-        let punhoLuva: boolean;
+    let none: {};
+    namespace leather {
+        let gloves: string;
+        let gloveCuff: boolean;
     }
     namespace metal {
-        let luvas_1: string;
-        export { luvas_1 as luvas };
-        let punhoLuva_1: boolean;
-        export { punhoLuva_1 as punhoLuva };
-        export let luvaGrande: boolean;
+        let gloves_1: string;
+        export { gloves_1 as gloves };
+        let gloveCuff_1: boolean;
+        export { gloveCuff_1 as gloveCuff };
+        export let bigGlove: boolean;
     }
-    namespace bracadeiras {
-        let bracadeira: string;
+    namespace bracers {
+        let bracer: string;
     }
-    namespace longas {
-        let luvas_2: string;
-        export { luvas_2 as luvas };
-        export let luvaLonga: boolean;
+    namespace long {
+        let gloves_2: string;
+        export { gloves_2 as gloves };
+        export let longGlove: boolean;
     }
 }

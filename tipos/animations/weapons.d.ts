@@ -1,6 +1,6 @@
 export { POSES as WEAPON_POSES };
 declare namespace POSES {
-    namespace espada1M {
+    namespace sword1H {
         namespace hold {
             namespace D {
                 let hand: number[];
@@ -90,7 +90,7 @@ declare namespace POSES {
             })[];
         }
     }
-    namespace espada2M {
+    namespace sword2H {
         export namespace hold_1 {
             export namespace D_2 {
                 let hand_2: number[];
@@ -184,7 +184,7 @@ declare namespace POSES {
         }
         export { attack_1 as attack };
     }
-    namespace machado2M {
+    namespace axe2H {
         export namespace hold_2 {
             export namespace D_4 {
                 let hand_4: number[];
@@ -280,7 +280,7 @@ declare namespace POSES {
         }
         export { attack_2 as attack };
     }
-    namespace lanca {
+    namespace spear {
         export namespace hold_3 {
             export namespace D_6 {
                 let hand_6: number[];
@@ -359,7 +359,7 @@ declare namespace POSES {
         }
         export { attack_3 as attack };
     }
-    namespace adaga {
+    namespace dagger {
         export namespace hold_4 {
             export namespace D_8 {
                 let hand_8: number[];
@@ -435,7 +435,7 @@ declare namespace POSES {
         }
         export { attack_4 as attack };
     }
-    namespace varinha {
+    namespace wand {
         export namespace hold_5 {
             export namespace D_10 {
                 let hand_10: number[];
@@ -514,7 +514,7 @@ declare namespace POSES {
         }
         export { attack_5 as attack };
     }
-    namespace cajado {
+    namespace staff {
         export namespace hold_6 {
             export namespace D_12 {
                 let hand_12: number[];
@@ -585,7 +585,7 @@ declare namespace POSES {
         }
         export { attack_6 as attack };
     }
-    namespace besta {
+    namespace crossbow {
         export namespace hold_7 {
             export namespace D_14 {
                 let hand_14: number[];
@@ -670,7 +670,7 @@ declare namespace POSES {
         }
         export { attack_7 as attack };
     }
-    namespace escudo {
+    namespace shield {
         export namespace hold_8 {
             namespace E {
                 let hand_17: number[];
@@ -784,7 +784,7 @@ declare namespace POSES {
         }
         export { attack_8 as attack };
     }
-    namespace arco {
+    namespace bow {
         export namespace hold_9 {
             export namespace E_3 {
                 let hand_21: number[];

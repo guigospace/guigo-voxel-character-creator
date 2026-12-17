@@ -4,10 +4,13 @@ Gravados a partir do código original (antes da divisão em módulos) para prova
 
 | Comando | O que faz |
 |---|---|
-| `npm run testar` | confere os 648 instantâneos (585 de personagem, 63 de animação) e gera todas as combinações sem erro/NaN |
+| `npm run testar` | confere os 800 instantâneos (737 de personagem, 63 de animação) e gera todas as combinações sem erro/NaN |
 | `npm run gravar` | regrava os instantâneos: **só** quando a mudança visual for intencional (e aprovada) |
 | `npm run colisao` | mede a menor distância entre partes do corpo em cada quadro (60 quadros/s) e falha se piorar em relação a `colisao_base.json` |
 | `npm run testar:acoes` | confere Jump, Roll, Hit, Death, Interact e Sit (7 raças × 3 alturas: sem NaN, sem atravessar o chão, Death/Sit apoiados no chão) e mede a colisão deles contra o pior caso da base |
+| `npm run testar:compat` | abre as 893 configs no formato antigo (chaves e valores em português) de `configs_antigas.json`, gravadas com o código anterior à tradução, e confere a mesma geometria, os mesmos clipes e os mesmos avisos; confere também que elas normalizam igual às configs novas equivalentes |
+| `npm run testar:npc` / `npm run testar:rosto` | NPCs aleatórios (7000) e rosto/vida no rosto |
+| `npm run colisao:armas` | envelope de cada arquétipo contra cabeça, tronco e pernas em todos os clipes (relatório; demora) |
 | `npm run testar:ts` | compila `consumo-ts/` para garantir que um projeto em TypeScript enxerga os tipos |
 
 ## Opções
@@ -18,6 +21,10 @@ Gravados a partir do código original (antes da divisão em módulos) para prova
 - `colisao.mjs`: `--limite <voxels>`, `--informativo` (só imprime), `--base <json>` (falha só se piorar), `--clipe Walk,Run`. Novos grupos e pares: `registrarGrupo(nome, predicado)` e `registrarPar(a, b)`, exportados pelo módulo.
 
 ## Observações
+
+- Os ids dos casos, as chaves de `colisao_base.json` e os rótulos dos relatórios usam os valores antigos da configuração
+  (`personagem:cabelo:rabo:…`, `raca:humano`), para não mudarem com a tradução; `ant(campo, valor)` e `novo(campo, valor)`, em
+  `comum.mjs`, convertem entre os dois. Os argumentos `--raca`, `--altura` e `--largura` aceitam os dois formatos.
 
 - A comparação é bit a bit: mudar a ordem dos vértices, das malhas ou dos ossos aparece como diferença.
 - O `three` dos testes e o do código precisam ser o mesmo pacote (uma única cópia em `node_modules`).

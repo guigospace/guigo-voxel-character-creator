@@ -1,2 +1,2 @@
 export const S: 0.025;
-export function faixa(w: any): any[];
+export function span(w: any): any[];

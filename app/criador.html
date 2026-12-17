@@ -782,8 +782,8 @@ registerClips(({ clip, wings, tail, isFairy }) => {
  * @typedef {object} Archetype
  * @property {string} id
  * @property {string} name texto da interface
- * @property {'right' | 'left' | 'both'} hands mão padrão; 'duas' = presa na direita, a esquerda segura a pegadaSecundaria
- * @property {Array<'right' | 'left'>} allowedHands em quais mãos a arma pode ir (arma de duas mãos: só 'direita')
+ * @property {'right' | 'left' | 'both'} hands mão padrão; 'both' = presa na direita, a esquerda segura a secondaryGrip
+ * @property {Array<'right' | 'left'>} allowedHands em quais mãos a arma pode ir (arma de duas mãos: só 'right')
  * @property {{ x: Vec3, y: Vec3, z: Vec3 }} mount eixos da arma no sistema do antebraço (do lado de `maos`)
  * @property {{ min: Vec3, max: Vec3 }} grip região (voxels) onde a mão fecha: precisa ter ao menos um voxel
  * @property {Vec3 | null} secondaryGrip onde a outra mão segura (voxels, posição fixa: as poses dependem dela)
@@ -901,14 +901,14 @@ function mountForSide(a, side) {
 // e encaixe nas mãos de um personagem já criado.
 //
 //   import { registerWeapon, createWeapon, equipWeapons } from './weapons/index.js';
-//   registerWeapon({ id: 'minhaEspada', arquetipo: 'espada1M', nome: 'Minha espada',
-//                   construir: ({ cor1, cor2 }) => ({ voxels }) });
+//   registerWeapon({ id: 'minhaEspada', archetype: 'sword1H', name: 'Minha espada',
+//                   build: ({ color1, color2 }) => ({ voxels }) });
 //   const p = equipWeapons(createCharacter(cfg), { ...cfg, rightWeapon: 'minhaEspada' });
 //
 // Na mão, a arma fica num osso próprio ('ArmaD' / 'ArmaE', filho do antebraço, no centro do punho).
 // As animações de arma giram esse osso (o "pulso"); com a rotação zero, a arma segue o encaixe do
 // arquétipo. A malha da arma é filha desse osso e leva em userData:
-//   { arma, arquetipo, lado, pontos: { nome: THREE.Vector3 (metros, local à malha) }, envelope }
+//   { weapon, archetype, side, points: { nome: THREE.Vector3 (metros, local à malha) }, envelope }
 // O arco tem ainda a corda ('CordaSup', 'CordaInf') e a flecha ('Flecha'), animadas pelos clipes.
 
 
@@ -926,7 +926,7 @@ function mountForSide(a, side) {
 /**
  * @typedef {object} WeaponDefinition
  * @property {string} id ex.: 'espadaFlamejante'
- * @property {string} archetype ex.: 'espada2M' (define encaixe, mãos, envelope e animações)
+ * @property {string} archetype ex.: 'sword2H' (define encaixe, mãos, envelope e animações)
  * @property {string} name texto da interface
  * @property {(options: { color1: string, color2: string, seed: number }) => { voxels: Voxels }} build voxels no sistema de encaixe
  * @property {[string, string]} [colors] cores padrão [cor1, cor2]
@@ -2716,12 +2716,12 @@ registerClips(({ root, m, baseY, clip, wings, tail, isFairy }) => {
 // troca o Attack pela variante do arquétipo e acrescenta
 // Block (escudo) e Aim (arco e besta). Sem arma, não devolve nada: os clipes ficam como na base.
 //
-//  - espada1M: corte diagonal de uma mão          - espada2M: golpe por cima, pela direita
-//  - machado2M: golpe pesado de cima, com pausa   - lanca: estocada com avanço
-//  - adaga: estocada rápida (dupla)               - arco: puxar e soltar a flecha (Aim: puxar e segurar)
-//  - besta: mirar, disparar com coice (Aim: mirar e segurar)
-//  - cajado: magia (erguer e apontar a gema)      - varinha: floreio e apontar
-//  - escudo: Block (erguer, sem loop: a defesa fica no fim) e, sozinho, um empurrão no Attack
+//  - sword1H: corte diagonal de uma mão           - sword2H: golpe por cima, pela direita
+//  - axe2H: golpe pesado de cima, com pausa       - spear: estocada com avanço
+//  - dagger: estocada rápida (dupla)              - bow: puxar e soltar a flecha (Aim: puxar e segurar)
+//  - crossbow: mirar, disparar com coice (Aim: mirar e segurar)
+//  - staff: magia (erguer e apontar a gema)       - wand: floreio e apontar
+//  - shield: Block (erguer, sem loop: a defesa fica no fim) e, sozinho, um empurrão no Attack
 //
 // As poses do braço armado são escritas como ALVOS no sistema do tronco: onde fica a mão (em frações
 // do comprimento do braço, a partir do ombro: x para a esquerda do personagem, y para cima, z para a
@@ -3732,7 +3732,7 @@ function tailPart(ctx) {
 // character.js — montagem do personagem a partir das partes.
 //
 //   import { createCharacter, RACES, DEFAULT_CONFIG } from 'guigo-voxel-character-creator';
-//   const p = createCharacter({ ...DEFAULT_CONFIG, ...RACES.elf.config, cabelo: 'longo' });
+//   const p = createCharacter({ ...DEFAULT_CONFIG, ...RACES.elf.config, hair: 'long' });
 //   cena.add(p.group);
 //   const mixer = new THREE.AnimationMixer(p.group);
 //   mixer.clipAction(p.clips.Walk).play();     // Idle, Walk, Run, Attack, Jump, Roll, Hit, Death, Interact, Sit

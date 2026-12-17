@@ -20,7 +20,7 @@ export function context(cfg: object, { bake }?: {
         bd: number;
     };
     R: any;
-    pele: number[];
+    skin: number[];
     hc: (x: any, y: any, z: any, strand?: number, tip?: boolean) => number[];
     acc: Set<any>;
     rr: (n: any) => number[];
@@ -35,21 +35,21 @@ export function context(cfg: object, { bake }?: {
 };
 export function torsoMeshes(ctx: any): any[];
 export function capePart(ctx: any): {
-    nome: string;
+    name: string;
     pos: any[];
     meshes: any[];
 };
 export function legPart(ctx: any, s: any): {
-    nome: string;
+    name: string;
     pos: number[];
     meshes: any[];
 };
 export function armPart(ctx: any, s: any): {
-    nome: string;
+    name: string;
     pos: any[];
     meshes: any[];
     children: {
-        nome: string;
+        name: string;
         pos: number[];
         meshes: any[];
         hand: number[];
@@ -58,17 +58,17 @@ export function armPart(ctx: any, s: any): {
 export function faceMesh(ctx: any): THREE.Mesh<THREE.BufferGeometry<THREE.NormalBufferAttributes>, any, THREE.Object3DEventMap>;
 export function hairMesh(ctx: any): any;
 export function headPart(ctx: any): {
-    nome: string;
+    name: string;
     pos: any[];
     meshes: any[];
 };
 export function wingParts(ctx: any): {
-    nome: string;
+    name: string;
     pos: any[];
     meshes: any[];
 }[];
 export function tailPart(ctx: any): {
-    nome: string;
+    name: string;
     pos: any[];
     meshes: any[];
 };

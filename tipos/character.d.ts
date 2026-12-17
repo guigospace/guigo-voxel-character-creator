@@ -5,7 +5,7 @@
  * @property {object} config configuração normalizada usada
  * @property {object} measurements medidas do corpo em voxels
  * @property {number} heightMeters altura total aproximada
- * @property {(nome: string) => void} setExpression troca só o rosto (rápido)
+ * @property {(name: string) => void} setExpression troca só o rosto (rápido)
  * @property {(options?: { seed?: number, prewarm?: boolean, autoBlink?: boolean }) => import('./faceLife.js').FaceLife} createFaceLife
  *   liga piscar automático e fala ao rosto (uma vez por personagem; chamar de novo devolve a mesma)
  */
@@ -42,7 +42,7 @@ export type Character = {
     /**
      * troca só o rosto (rápido)
      */
-    setExpression: (nome: string) => void;
+    setExpression: (name: string) => void;
     /**
      *   liga piscar automático e fala ao rosto (uma vez por personagem; chamar de novo devolve a mesma)
      */

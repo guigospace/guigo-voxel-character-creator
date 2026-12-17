@@ -1,8 +1,8 @@
 export const BASIC_WEAPONS: {
     id: string;
     archetype: string;
-    nome: string;
-    cores: string[];
+    name: string;
+    colors: string[];
     build({ color1, color2 }: {
         color1: any;
         color2: any;
