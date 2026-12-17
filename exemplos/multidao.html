@@ -884,8 +884,8 @@ registerClips(({ clip, wings, tail, isFairy }) => {
 // Na outra mão, o encaixe é espelhado (X → -X).
 //
 // O `envelope` é a caixa máxima (min incluso, max excluso) que a arma pode ocupar. As animações do
-// arquétipo são testadas com o envelope inteiro (testes/colisao_armas.mjs): qualquer arma que caiba
-// nele não atravessa cabeça, cabelo, chapéu, tronco nem pernas em nenhum quadro.
+// arquétipo são testadas (testes/colisao_armas.mjs) com a arma básica desenhada, que deve ficar a
+// ≥ 1 voxel de cabeça, cabelo, chapéu, tronco e pernas; o envelope inteiro é medido só como aviso.
 
 /** @typedef {[number, number, number]} Vec3 */
 
@@ -955,7 +955,7 @@ const ARCHETYPES = {
   },
   crossbow: {
     id: 'crossbow', name: 'Besta', hands: 'both', allowedHands: ['right'],
-    mount: { x: [-1, 0, 0], y: [0, -1, 0], z: [0, 0, 1] }, grip: GRIP, secondaryGrip: [0, 5, -1],
+    mount: { x: [-1, 0, 0], y: [0, -1, 0], z: [0, 0, 1] }, grip: GRIP, secondaryGrip: [0, 4, -1],
     envelope: { min: [-6, -2, -3], max: [6, 18, 4] },
     points: { fire: [0, 17, 2] },
     clips: [...BASIC_CLIPS, 'Aim'],
@@ -2823,7 +2823,7 @@ registerClips(({ root, m, baseY, clip, wings, tail, isFairy }) => {
 // animations/weapons.js — animações de uso de cada arquétipo de arma (registerClips).
 //
 // Com arma equipada na configuração (rightWeapon / leftWeapon), substitui Idle, Walk e Run pela pose de segurar
-// a arma (as de duas mãos vão de lado, na mão principal; as duas mãos só se juntam na besta, no Aim),
+// a arma (as de duas mãos — espada, machado e besta — ficam com as duas mãos na arma em todos os clipes),
 // troca o Attack pela variante do arquétipo e acrescenta
 // Block (escudo) e Aim (arco e besta). Sem arma, não devolve nada: os clipes ficam como na base.
 //
@@ -2849,8 +2849,8 @@ registerClips(({ root, m, baseY, clip, wings, tail, isFairy }) => {
 
 const SAMPLES_PER_SECOND = 30;
 // braço (ombro → centro do punho) abaixo disto = corpo de braço curto (as alturas baixas, ex.: anão):
-// usa a variante `short` dos alvos, quando houver. Nesses corpos as duas mãos não se encontram à
-// frente do peito, então as armas de duas mãos ficam de lado e a mão secundária pode soltar (livre).
+// usa a variante `short` dos alvos, quando houver (a pega fica mais à direita e mais baixa: o braço
+// esquerdo curto não alcança o meio do peito).
 const SHORT_ARM = 12;
 const D2R = Math.PI / 180;
 
@@ -2863,10 +2863,53 @@ const D2R = Math.PI / 180;
 // e D / E (alvo do braço armado). 'segurar' numa chave = repete a pose de segurar.
 // Num alvo: meio = x medido do meio do peito (não do ombro); livre = a mão secundária (armas de duas
 // mãos) solta da arma; short = { ... } substitui campos do alvo nos corpos de braço curto (SHORT_ARM).
-// As armas de duas mãos ficam de lado, só na mão principal, no Idle/Walk/Run: com o envelope inteiro,
-// não há lugar à frente do peito que as duas mãos alcancem sem a arma tocar tronco, barba ou chapéu.
-// As poses foram ajustadas (com testes/colisao_armas.mjs) para o envelope ficar a ≥ 1 voxel do corpo.
+// As poses foram ajustadas (com testes/colisao_armas.mjs) para a arma básica desenhada ficar a ≥ 1 voxel
+// do corpo; o envelope inteiro é só aviso (uma arma maior pode encostar em alguns quadros).
 const FREE_ARM = { BracoE: [0, 0, 4], AntebracoE: [-12, 0, 0] };
+// armas de duas mãos (espada e machado): as duas mãos só se encontram perto do meio do corpo e pouco à
+// frente da barriga (braços curtos, ombros largos), então o cabo fica atravessado à frente do corpo, com a
+// cabeça da arma para a direita. mid = x a partir do meio do peito.
+const GUARD_2H = { hand: [-0.2, -0.62, 0.6], mid: true, tip: [-0.92, -0.3, 0.1], edge: [-0.3, 0.92, 0],
+  short: { hand: [-0.2, -0.45, 0.7], tip: [-0.98, 0, -0.05], edge: [0, -1, 0] } };
+const GUARD_2H_RUN = { hand: [-0.2, -0.55, 0.62], mid: true, tip: [-0.95, 0.15, 0], edge: [0.15, 0.95, 0],
+  short: { hand: [-0.2, -0.45, 0.7], tip: [-0.97, 0.15, -0.05], edge: [-0.15, -0.97, 0] } };
+// golpe de duas mãos (as mãos ficam a no máximo ~0,93 do braço a partir do ombro: mais longe, o solucionador
+// não alcança e a mão recua para o corpo): erguer, em cima (as mãos à frente do peito, a lâmina erguida pela
+// direita), no meio do corte, embaixo (as mãos à frente da barriga, a lâmina para baixo e para a esquerda) e a
+// volta, com a ponta para o chão. A face da lâmina fica sempre de frente (o fio no plano do corpo, a guarda e
+// o pomo sem pontas para trás) e o fio segue o corte. Nos corpos de braço curto o cabo fica sempre à direita
+// do meio, quase deitado (com a ponta para a frente, o pomo bateria na barriga; para a esquerda, a mão
+// esquerda não alcança): o corte desce pela direita.
+const SWING_2H = {
+  lift: { hand: [-0.1, -0.45, 0.72], mid: true, tip: [-0.75, 0.3, 0.6], edge: [0.3, 0.75, 0],
+    short: { hand: [-0.2, -0.42, 0.62], tip: [-0.9, 0.35, 0.15], edge: [0.35, 0.9, 0] } },
+  up: { hand: [-0.1, -0.15, 0.75], mid: true, tip: [-0.75, 0.5, 0.45], edge: [0.5, 0.75, 0],
+    short: { hand: [-0.2, -0.38, 0.62], tip: [-0.75, 0.62, 0.1], edge: [0.62, 0.75, 0] } },
+  mid: { hand: [-0.05, -0.35, 0.72], mid: true, tip: [0.55, -0.55, 0.6], edge: [-0.55, -0.55, 0],
+    short: { hand: [-0.2, -0.46, 0.58], tip: [-0.85, -0.45, 0.25], edge: [-0.45, 0.85, 0] } },
+  down: { hand: [-0.05, -0.5, 0.6], mid: true, tip: [0.6, -0.75, 0.25], edge: [-0.75, -0.6, 0],
+    short: { hand: [-0.2, -0.5, 0.55], tip: [-0.6, -0.78, 0.2], edge: [-0.78, 0.6, 0] } },
+  back: { hand: [-0.1, -0.5, 0.62], mid: true, tip: [-0.2, -0.95, 0.25], edge: [-0.95, 0.2, 0],
+    short: { hand: [-0.2, -0.46, 0.58], tip: [-0.8, -0.55, 0.1], edge: [-0.55, 0.8, 0] } },
+};
+// alvo intermediário entre dois alvos (u ∈ [0, 1]): mão em linha reta, direções interpoladas; serve para pôr
+// chaves no meio de um movimento longo (o solucionador parte da chave anterior e não troca de solução no caminho)
+function mixTarget(a, b, u) {
+  const L = (x, y) => x && y && x.map((v, i) => v + (y[i] - v) * u);
+  const out = { ...a, hand: L(a.hand, b.hand), tip: L(a.tip, b.tip) };
+  if (a.edge && b.edge) out.edge = L(a.edge, b.edge); else delete out.edge;
+  if (a.short || b.short) out.short = mixTarget({ ...a, ...(a.short || {}), short: undefined }, { ...b, ...(b.short || {}), short: undefined }, u);
+  return out;
+}
+// o mesmo alvo com o fio (+Z da arma) invertido, se k = -1 (no curto também)
+function flipEdge(a, k) {
+  if (k === 1) return a;
+  const out = { ...a, edge: a.edge && a.edge.map((v) => -v) };
+  if (a.short) out.short = { ...a.short, edge: a.short.edge && a.short.edge.map((v) => -v) };
+  return out;
+}
+const EDGE_AXE = { hold: -1, swing: -1 };   // lado do fio do machado (a lâmina sai 9 voxels para o lado do fio)
+const HEAD_UP = { Cabeca: [-10, 0, 0] };   // corpos de braço curto: a barba e o cabelo da frente longe do cabo
 const POSES = {
   sword1H: {
     hold: { D: { hand: [-0.35, -0.75, 0.42], tip: [-0.15, 0.3, 1] } },
@@ -2888,45 +2931,46 @@ const POSES = {
     ] },
   },
   sword2H: {
-    hold: { D: { hand: [-0.5, -0.9, 0.2], tip: [0, -0.35, -0.93], edge: [0, 1, -0.3], free: true } },
-    run: { D: { hand: [-0.5, -0.85, 0.25], tip: [0, -0.3, -0.95], edge: [0, 1, -0.3], free: true } },
-    swing: 0.15,
+    // guarda baixa com as duas mãos: o cabo atravessado à frente da barriga (a direita junto da guarda, a
+    // esquerda na pegada secundária) e a lâmina para a direita e para baixo, à vista de frente. Nos corpos de
+    // braço curto o cabo fica mais baixo e na horizontal, e a cabeça um pouco erguida (a barba e o cabelo
+    // da frente descem até perto das mãos)
+    hold: { D: GUARD_2H, shortBody: HEAD_UP },
+    run: { D: GUARD_2H_RUN, shortBody: HEAD_UP },
+    swing: 0.05,
     attack: { dur: 1.2, keys: [
       { t: 0, hold: true },
-      // ergue a espada pela direita, por trás do ombro (de lado, na mão direita, pelo mesmo motivo do machado)
-      { t: 0.22, p: { Tronco: [-4, -6, 0], Cabeca: [0, 6, 0] },
-        D: { hand: [-0.997, -0.168, 0.389], tip: [-0.517, 0.762, 0.867], edge: [-0.009, 0.857, -0.675], free: true } },
-      { t: 0.42, y: 0.006, p: { Tronco: [-8, -10, 0], Cabeca: [-4, 10, 0], PernaD: [8, 0, 0], PernaE: [-8, 0, 0] },
-        D: { hand: [-0.635, 0.341, 0.283], tip: [-0.179, 0.532, -0.833], edge: [-0.079, 0.558, 0.498], free: true } },
-      // golpe para baixo e à frente, com o peso do corpo
-      { t: 0.58, y: -0.035, p: { Tronco: [18, 4, 0], Cabeca: [-14, -4, 0], PernaD: [-26, 0, 0], PernaE: [16, 0, 0], Capa: [20, 0, 0] },
-        D: { hand: [-0.535, -0.326, 0.633], tip: [-0.076, -0.481, 0.957], edge: [0.06, -0.838, -0.656], free: true } },
-      { t: 0.8, y: -0.035, p: { Tronco: [20, 4, 0], Cabeca: [-14, -4, 0], PernaD: [-26, 0, 0], PernaE: [16, 0, 0], Capa: [16, 0, 0] },
-        D: { hand: [-0.425, -0.596, 0.624], tip: [0.022, -0.716, 0.669], edge: [0.039, -0.67, -0.518], free: true } },
+      // ergue a espada pela direita, à frente do peito (as mãos não passam por cima da cabeça)
+      { t: 0.14, p: { Tronco: [-2, -8, 0], Cabeca: [0, 6, 0] }, shortP: { Cabeca: [-10, 6, 0] }, D: SWING_2H.lift },
+      { t: 0.3, p: { Tronco: [-4, -16, 0], Cabeca: [0, 12, 0], PernaD: [6, 0, 0], PernaE: [-6, 0, 0] }, shortP: { Cabeca: [-10, 12, 0] }, D: SWING_2H.up },
+      { t: 0.42, y: 0.006, p: { Tronco: [-6, -20, 0], Cabeca: [-2, 14, 0], PernaD: [8, 0, 0], PernaE: [-8, 0, 0] }, shortP: { Cabeca: [-12, 14, 0] }, D: SWING_2H.up },
+      // corte em diagonal, de cima à direita para baixo à esquerda, com o peso do corpo
+      { t: 0.56, y: -0.025, p: { Tronco: [10, 2, 0], Cabeca: [-8, -2, 0], PernaD: [-20, 0, 0], PernaE: [12, 0, 0], Capa: [16, 0, 0] }, shortP: { Cabeca: [-18, -2, 0] }, D: SWING_2H.mid },
+      { t: 0.7, y: -0.035, p: { Tronco: [14, 12, 0], Cabeca: [-10, -10, 0], PernaD: [-26, 0, 0], PernaE: [16, 0, 0], Capa: [20, 0, 0] }, shortP: { Cabeca: [-20, -10, 0] }, D: SWING_2H.down },
+      { t: 0.86, y: -0.035, p: { Tronco: [14, 12, 0], Cabeca: [-10, -10, 0], PernaD: [-26, 0, 0], PernaE: [16, 0, 0], Capa: [14, 0, 0] }, shortP: { Cabeca: [-20, -10, 0] }, D: SWING_2H.down },
+      { t: 0.94, y: -0.025, p: { Tronco: [10, 8, 0], Cabeca: [-7, -7, 0], PernaD: [-18, 0, 0], PernaE: [11, 0, 0] }, shortP: { Cabeca: [-17, -7, 0] }, D: mixTarget(SWING_2H.down, SWING_2H.back, 0.5) },
+      { t: 1.02, y: -0.015, p: { Tronco: [6, 4, 0], Cabeca: [-4, -4, 0], PernaD: [-10, 0, 0], PernaE: [6, 0, 0] }, shortP: { Cabeca: [-14, -4, 0] }, D: SWING_2H.back },
+      { t: 1.11, y: -0.006, p: { Tronco: [3, 2, 0], Cabeca: [-2, -2, 0], PernaD: [-5, 0, 0], PernaE: [3, 0, 0] }, shortP: { Cabeca: [-12, -2, 0] }, D: mixTarget(SWING_2H.back, GUARD_2H, 0.5) },
       { t: 1.2, hold: true },
     ] },
   },
   axe2H: {
-    hold: { D: { hand: [-0.5, -0.9, 0.2], tip: [0, -0.35, -0.93], edge: [0, -0.93, 0.35], free: true } },
-    run: { D: { hand: [-0.5, -0.85, 0.25], tip: [0, -0.3, -0.95], edge: [0, -0.95, 0.3], free: true } },
-    swing: 0.15,
+    // como a espada de duas mãos: o cabo atravessado à frente do corpo, a cabeça do machado à direita
+    hold: { D: flipEdge(GUARD_2H, EDGE_AXE.hold), shortBody: HEAD_UP },
+    run: { D: flipEdge(GUARD_2H_RUN, EDGE_AXE.hold), shortBody: HEAD_UP },
+    swing: 0.05,
     attack: { dur: 1.4, keys: [
       { t: 0, hold: true },
-      // ergue o machado pela direita, por trás do ombro, pausa e desce com todo o peso (de lado, na mão
-      // direita: à frente do peito a lâmina e o cabo tocariam tronco, barba ou chapéu)
-      { t: 0.25, p: { Tronco: [-4, -8, 0], Cabeca: [0, 8, 0] },
-        D: { hand: [-0.688, -0.533, 0.738], tip: [-0.397, 0.653, 0.702], edge: [-0.145, 0.808, -0.647], free: true } },
-      { t: 0.5, y: 0.008, p: { Tronco: [-8, -14, 0], Cabeca: [-4, 12, 0], PernaD: [10, 0, 0], PernaE: [-10, 0, 0] },
-        D: { hand: [-0.824, 0.319, 0.398], tip: [0.04, 0.593, -0.536], edge: [-0.077, 0.877, 0.525], free: true } },
-      { t: 0.62, y: 0.008, p: { Tronco: [-8, -16, 0], Cabeca: [-4, 14, 0], PernaD: [10, 0, 0], PernaE: [-10, 0, 0] },
-        D: { hand: [-0.824, 0.319, 0.398], tip: [0.04, 0.593, -0.536], edge: [-0.077, 0.877, 0.525], free: true } },
-      { t: 0.78, y: -0.05, p: { Tronco: [24, 6, 0], Cabeca: [-18, -4, 0], PernaD: [-30, 0, 0], PernaE: [20, 0, 0], Capa: [24, 0, 0] },
-        D: { hand: [-0.795, -0.519, 0.895], tip: [-0.27, -0.505, 0.663], edge: [-0.214, -0.849, -0.406], free: true } },
-      { t: 1.04, y: -0.05, p: { Tronco: [24, 6, 0], Cabeca: [-18, -4, 0], PernaD: [-30, 0, 0], PernaE: [20, 0, 0], Capa: [18, 0, 0] },
-        D: { hand: [-0.795, -0.519, 0.895], tip: [-0.27, -0.505, 0.663], edge: [-0.214, -0.849, -0.406], free: true } },
-      // volta pela direita, com o machado de cabeça para baixo
-      { t: 1.2, p: { Tronco: [6, 0, 0], Cabeca: [-4, 0, 0] },
-        D: { hand: [-0.596, -0.724, 0.47], tip: [-0.201, -0.822, 0.371], edge: [-0.008, 0.269, 1.02], free: true } },
+      // ergue o machado pela direita, pausa e desce com todo o peso, em diagonal para a esquerda
+      { t: 0.16, p: { Tronco: [-2, -8, 0], Cabeca: [0, 6, 0] }, shortP: { Cabeca: [-10, 6, 0] }, D: flipEdge(SWING_2H.lift, EDGE_AXE.swing) },
+      { t: 0.36, p: { Tronco: [-4, -16, 0], Cabeca: [0, 12, 0], PernaD: [8, 0, 0], PernaE: [-8, 0, 0] }, shortP: { Cabeca: [-10, 12, 0] }, D: flipEdge(SWING_2H.up, EDGE_AXE.swing) },
+      { t: 0.56, y: 0.008, p: { Tronco: [-6, -20, 0], Cabeca: [-2, 14, 0], PernaD: [10, 0, 0], PernaE: [-10, 0, 0] }, shortP: { Cabeca: [-12, 14, 0] }, D: flipEdge(SWING_2H.up, EDGE_AXE.swing) },
+      { t: 0.68, y: -0.03, p: { Tronco: [12, 2, 0], Cabeca: [-9, -2, 0], PernaD: [-24, 0, 0], PernaE: [14, 0, 0], Capa: [18, 0, 0] }, shortP: { Cabeca: [-19, -2, 0] }, D: flipEdge(SWING_2H.mid, EDGE_AXE.swing) },
+      { t: 0.8, y: -0.05, p: { Tronco: [18, 12, 0], Cabeca: [-12, -10, 0], PernaD: [-30, 0, 0], PernaE: [20, 0, 0], Capa: [24, 0, 0] }, shortP: { Cabeca: [-22, -10, 0] }, D: flipEdge(SWING_2H.down, EDGE_AXE.swing) },
+      { t: 1.04, y: -0.05, p: { Tronco: [18, 12, 0], Cabeca: [-12, -10, 0], PernaD: [-30, 0, 0], PernaE: [20, 0, 0], Capa: [18, 0, 0] }, shortP: { Cabeca: [-22, -10, 0] }, D: flipEdge(SWING_2H.down, EDGE_AXE.swing) },
+      { t: 1.12, y: -0.035, p: { Tronco: [12, 8, 0], Cabeca: [-8, -7, 0], PernaD: [-20, 0, 0], PernaE: [12, 0, 0] }, shortP: { Cabeca: [-18, -7, 0] }, D: flipEdge(mixTarget(SWING_2H.down, SWING_2H.back, 0.5), EDGE_AXE.swing) },
+      { t: 1.2, y: -0.015, p: { Tronco: [6, 4, 0], Cabeca: [-4, -4, 0], PernaD: [-10, 0, 0], PernaE: [6, 0, 0] }, shortP: { Cabeca: [-14, -4, 0] }, D: flipEdge(SWING_2H.back, EDGE_AXE.swing) },
+      { t: 1.3, y: -0.006, p: { Tronco: [3, 2, 0], Cabeca: [-2, -2, 0], PernaD: [-5, 0, 0], PernaE: [3, 0, 0] }, shortP: { Cabeca: [-12, -2, 0] }, D: flipEdge(mixTarget(SWING_2H.back, GUARD_2H, 0.5), EDGE_AXE.swing) },
       { t: 1.4, hold: true },
     ] },
   },
@@ -2993,16 +3037,20 @@ const POSES = {
     ] },
   },
   crossbow: {
-    hold: { D: { hand: [-0.6, -0.85, 0.2], tip: [0, -0.7, 0.7], edge: [-1, 0, 0], free: true } },
-    run: { D: { hand: [-0.72, -0.8, 0.25], tip: [0, -0.6, 0.8], edge: [-1, 0, 0], free: true } },
-    aim: { D: { hand: [-0.45, -0.602, 0.663], tip: [0.002, -0.06, 0.988], edge: [-0.071, 0.991, 0.012], free: true }, body: { Tronco: [0.389, -2.26, -0.837], Cabeca: [0, 10, 0] } },
-    swing: 0.15,
+    // as duas mãos na besta o tempo todo: a direita na empunhadura, a esquerda na pega da frente. Com os braços
+    // curtos, a esquerda só alcança a pega com a besta à frente do peito e o tronco de lado (o ombro esquerdo
+    // para o alvo): o tronco gira para a direita e a besta aponta para a esquerda do tronco, isto é, para a frente.
+    hold: { D: { hand: [0.08, -0.42, 0.6], mid: true, tip: [0.62, -0.42, 0.62], edge: [0.3, 0.9, 0.3], short: { hand: [-0.05, -0.3, 0.62], tip: [0.8, -0.4, 0.45], edge: [0.35, 0.9, 0.2] } }, body: { Tronco: [0, -38, 0], Cabeca: [0, 32, 0] }, shortBody: { Tronco: [0, -60, 0], Cabeca: [-6, 52, 0] } },
+    run: { D: { hand: [0.08, -0.42, 0.6], mid: true, tip: [0.55, -0.6, 0.55], edge: [0.4, 0.8, 0.4], short: { hand: [-0.05, -0.3, 0.62], tip: [0.75, -0.5, 0.42], edge: [0.45, 0.85, 0.2] } }, body: { Tronco: [0, -30, 0], Cabeca: [0, 26, 0] }, shortBody: { Tronco: [0, -55, 0], Cabeca: [-6, 48, 0] } },
+    aim: { D: { hand: [0.08, -0.34, 0.62], mid: true, tip: [0.7, 0, 0.7], edge: [0, 1, 0], short: { hand: [-0.05, -0.2, 0.62], tip: [0.87, 0, 0.5], edge: [0, 1, 0] } }, body: { Tronco: [0, -45, 0], Cabeca: [-4, 28, 0] }, shortBody: { Tronco: [0, -60, 0], Cabeca: [-6, 55, 0] } },
+    swing: 0.05,
     attack: { dur: 1.0, keys: [
       { t: 0, hold: true },
       { t: 0.3, aim: true },
       { t: 0.5, aim: true },
-      { t: 0.55, linear: true, p: { Tronco: [-3, -2, 0], Cabeca: [-4, 10, 0] },
-        D: { hand: [-0.459, -0.552, 0.626], tip: [0.008, 0.248, 0.973], edge: [-0.07, 0.959, -0.251], free: true } },
+      // disparo: o coice levanta a besta
+      { t: 0.55, linear: true, p: { Tronco: [-3, -45, 0], Cabeca: [-8, 28, 0] },
+        D: { hand: [0.08, -0.32, 0.6], mid: true, tip: [0.68, 0.18, 0.68], edge: [-0.13, 0.98, -0.13] } },
       { t: 0.72, aim: true },
       { t: 1.0, hold: true },
     ] },
@@ -3021,10 +3069,14 @@ const POSES = {
     ] },
   },
   bow: {
-    hold: { E: { hand: [0.47, -0.85, 0.22], tip: [-0.12, 0.35, 1.06], edge: [0.18, -1.02, 0.18] } },
-    run: { E: { hand: [0.59, -0.8, 0.15], tip: [0, 0.28, 0.92], edge: [0.3, -1.02, 0.35] } },
-    // mirar: tronco de lado (o ombro esquerdo para o alvo), braço esquerdo estendido; a mão direita vai à corda
-    aim: { E: { hand: [0.544, -0.371, 0.919], tip: [-0.296, 0.797, 0.669], edge: [1.006, -0.216, 0.426], short: { hand: [0.557, -0.801, 0.779], tip: [-0.273, -0.138, 0.588], edge: [1.299, -0.085, 0.644] } }, body: { Tronco: [-1.258, -58.994, 0.56], Cabeca: [-1.621, 48.607, 2.719] } },
+    // carregado ao lado do corpo, na mão esquerda, inclinado para a frente
+    hold: { E: { hand: [0.3, -0.85, 0.1], tip: [0, 0.45, 0.89], edge: [0, -0.89, 0.45] } },
+    run: { E: { hand: [0.3, -0.82, 0.15], tip: [0, 0.35, 0.94], edge: [0, -0.94, 0.35] } },
+    // mirar: tronco de lado (o ombro esquerdo para o alvo), braço esquerdo estendido com o arco na vertical;
+    // a mão direita puxa a corda até à frente do rosto
+    aim: { E: { hand: [0.7, -0.25, 0.55], tip: [0, 1, 0], edge: [0.79, 0, 0.62], short: { hand: [0.65, -0.65, 0.45], tip: [0.3, 0.95, 0] } }, body: { Tronco: [0, -70, 0], Cabeca: [0, 60, 0] } },
+    lift: { hand: [0.5, -0.45, 0.6], tip: [0.2, 0.75, 0.6], edge: [0.5, -0.6, 0.6] },
+    draw: 2, shortDraw: 1,
     swing: 0.3,
   },
 };
@@ -3206,7 +3258,7 @@ registerClips((ctx) => {
   const poseDef = (a, side, name) => {
     const P = POSES[a.id], d = P[name] || P.hold;
     if (side === defaultSideOf(a)) return d;
-    return { [side]: mirrorTarget(d[defaultSideOf(a)]), body: d.body && mirrorPose(d.body) };
+    return { [side]: mirrorTarget(d[defaultSideOf(a)]), body: d.body && mirrorPose(d.body), shortBody: d.shortBody && mirrorPose(d.shortBody) };
   };
   // resolve uma definição { D|E: alvo } → ângulos do braço, do antebraço e do pulso daquele lado
   const resolve = (side, d, guess) => {
@@ -3224,6 +3276,8 @@ registerClips((ctx) => {
   const cD = armChain(root, 'D'), drawScale = cD ? cD.len / 14.5 : 1;   // 14,5 = braço da altura média
   const short = cD ? cD.len < SHORT_ARM : false;
   // peso da mão secundária para uma definição (0 = solta: alvo.free, ou alvo.short.free num corpo de braço curto)
+  // ângulos do corpo de uma definição (shortBody substitui body nos corpos de braço curto)
+  const bodyOf = (d) => (short && d.shortBody) || d.body || {};
   const secFor = (d, L) => { const al = d && d[L]; return al && (al.free || (short && al.short && al.short.free)) ? 0 : 1; };
 
   // amostra uma função de pose em [0, dur], com a mão secundária posta a cada amostra
@@ -3288,7 +3342,7 @@ registerClips((ctx) => {
     const ds = poseDef(a, L, 'hold'), dc = poseDef(a, L, 'run');
     const rs = resolve(L, ds);
     hold[L] = rs.p; run[L] = resolve(L, dc, rs.x).p;
-    if (L === 'D' || !aD) { Object.assign(holdBody, ds.body || {}); Object.assign(runBody, dc.body || {}); }
+    if (L === 'D' || !aD) { Object.assign(holdBody, bodyOf(ds)); Object.assign(runBody, bodyOf(dc)); }
   }
   const secHold = aD ? secFor(poseDef(aD, 'D', 'hold'), 'D') : 1, secRun = aD ? secFor(poseDef(aD, 'D', 'run'), 'D') : 1;
   const swingScale = { D: aD ? POSES[aD.id].swing : 1, E: aE ? POSES[aE.id].swing : 1 };
@@ -3334,9 +3388,10 @@ registerClips((ctx) => {
     let guess = resolve(side, poseDef(a, side, 'hold')).x;
     return list.map((k0) => {
       const pk = mirror ? mirrorPose(k0.p || {}) : { ...(k0.p || {}) };
+      if (short && k0.shortP) Object.assign(pk, mirror ? mirrorPose(k0.shortP) : k0.shortP);
       const k = { ...k0, p: {} };
       let def = k0[defaultSideOf(a)] ? { [side]: mirror ? mirrorTarget(k0[defaultSideOf(a)]) : k0[defaultSideOf(a)] } : null;
-      for (const name of ['hold', 'aim', 'block']) if (k0[name]) { def = poseDef(a, side, name); Object.assign(k.p, def.body || {}); }
+      for (const name of ['hold', 'aim', 'block']) if (k0[name]) { def = poseDef(a, side, name); Object.assign(k.p, bodyOf(def)); }
       Object.assign(k.p, pk);
       if (def) { const r = resolve(side, def, guess); Object.assign(k.p, r.p); guess = r.x; if (!('sec' in k0)) k.sec = secFor(def, side); }
       if (hold[other]) Object.assign(k.p, hold[other]);
@@ -3372,14 +3427,17 @@ registerClips((ctx) => {
   function bowAttack(aimOnly) {
     const sg = keysFor(aE, 'E', [{ t: 0, hold: true }])[0].p;
     const mi = keysFor(aE, 'E', [{ t: 0, aim: true }])[0].p;
+    // passagem: o arco sobe à frente do corpo antes de virar para o alvo (a ponta de baixo não raspa a perna)
+    const up = keysFor(aE, 'E', [{ t: 0, E: POSES.bow.lift, p: { Tronco: [0, -35, 0], Cabeca: [0, 30, 0] } }])[0].p;
     const release = { ...mi, BracoE: addVec(mi.BracoE, [-4, 0, 0]), ArmaE: addVec(mi.ArmaE, [6, 0, 0]) };
     const free = { BracoD: [0, 0, -4], AntebracoD: [-15, 0, 0] };
+    const D = (short && POSES.bow.shortDraw) || POSES.bow.draw;   // quanto a corda é puxada (voxels)
     const k = aimOnly
-      ? [{ t: 0, p: { ...sg, ...free }, bowstring: 0, hand: 0, w: 0 }, { t: 0.35, p: mi, bowstring: 0, hand: 0, w: 1 }, { t: 0.8, p: mi, bowstring: 16, hand: 16, w: 1 }]
-      : [{ t: 0, p: { ...sg, ...free }, bowstring: 0, hand: 0, w: 0 }, { t: 0.3, p: mi, bowstring: 0, hand: 0, w: 1 }, { t: 0.65, p: mi, bowstring: 16, hand: 16, w: 1 },
-         { t: 0.8, p: mi, bowstring: 16, hand: 16, w: 1 }, { t: 0.83, linear: true, p: release, bowstring: 0, hand: 18, w: 1 },
-         { t: 1.0, p: mi, bowstring: 0, hand: 14, w: 1 }, { t: 1.3, p: { ...sg, ...free }, bowstring: 0, hand: 0, w: 0 }];
-    const tArrow = k[1].t - 0.06, tRelease = aimOnly ? Infinity : 0.815;
+      ? [{ t: 0, p: { ...sg, ...free }, bowstring: 0, hand: 0, w: 0 }, { t: 0.17, p: up, bowstring: 0, hand: 0, w: 0.5 }, { t: 0.35, p: mi, bowstring: 0, hand: 0, w: 1 }, { t: 0.8, p: mi, bowstring: D, hand: D, w: 1 }]
+      : [{ t: 0, p: { ...sg, ...free }, bowstring: 0, hand: 0, w: 0 }, { t: 0.15, p: up, bowstring: 0, hand: 0, w: 0.5 }, { t: 0.3, p: mi, bowstring: 0, hand: 0, w: 1 }, { t: 0.65, p: mi, bowstring: D, hand: D, w: 1 },
+         { t: 0.8, p: mi, bowstring: D, hand: D, w: 1 }, { t: 0.83, linear: true, p: release, bowstring: 0, hand: D + 2, w: 1 },
+         { t: 1.0, p: mi, bowstring: 0, hand: Math.max(0, D - 2), w: 1 }, { t: 1.15, p: up, bowstring: 0, hand: 0, w: 0.5 }, { t: 1.3, p: { ...sg, ...free }, bowstring: 0, hand: 0, w: 0 }];
+    const tArrow = k[2].t - 0.06, tRelease = aimOnly ? Infinity : 0.815;
     return (t) => {
       const pose = sampleKeys(k, t);
       pose.arrow = t >= tArrow && t < tRelease;
