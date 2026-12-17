@@ -70,5 +70,65 @@ def cena(arq):
     bpy.ops.render.render(write_still=True)
     print('[previa]', d['saida'])
 
+def grade(d):
+    """Painéis já deslocados no plano da imagem (previa_armas.mjs): câmera ortográfica de frente, um pouco de cima."""
+    from mathutils import Vector
+    limpar()
+    for c in list(bpy.data.curves): bpy.data.curves.remove(c)
+    mat = material()
+    verts, faces, cols = [], [], []
+    for m in d['malhas']:
+        base = len(verts)
+        p, c, idx = m['p'], m['c'], m['i']
+        for j in range(0, len(p), 3):
+            verts.append((p[j], -p[j + 2], p[j + 1]))
+            cols.append((c[j], c[j + 1], c[j + 2]))
+        for j in range(0, len(idx), 3):
+            faces.append((base + idx[j], base + idx[j + 1], base + idx[j + 2]))
+    me = bpy.data.meshes.new('paineis')
+    me.from_pydata(verts, [], faces)
+    ca = me.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT')
+    for i, cc in enumerate(cols): ca.data[i].color = (cc[0], cc[1], cc[2], 1.0)
+    me.materials.append(mat)
+    ob = bpy.data.objects.new('paineis', me); bpy.context.scene.collection.objects.link(ob)
+    xs = [r['x'] for r in d['rotulos']]; ys = sorted(set(r['y'] for r in d['rotulos']))
+    m = d.get('margem', 0.85)
+    x0, x1 = min(xs) - m, max(xs) + m
+    y0, y1 = min(ys) - 0.15, max(ys) + 2.15
+    # chão de cada linha e rótulos
+    for y in ys:   # linha do chão de cada fileira
+        bpy.ops.mesh.primitive_cube_add(size=1, location=((x0 + x1) / 2, 0, y - 0.012))
+        pl = bpy.context.active_object; pl.scale = (x1 - x0, 0.9, 0.02)
+    for r in (d['rotulos'] if d.get('textos', True) else []):
+        cu = bpy.data.curves.new('t', type='FONT'); cu.body = r['texto']; cu.size = 0.085; cu.align_x = 'CENTER'
+        t = bpy.data.objects.new('t', cu); bpy.context.scene.collection.objects.link(t)
+        t.location = (r['x'], -0.9, r['y'] + 2.02); t.rotation_euler = (math.radians(90), 0, 0)
+    sc = bpy.context.scene
+    if sc.world is None: sc.world = bpy.data.worlds.new('mundo')
+    sc.render.engine = 'BLENDER_WORKBENCH'
+    sh = sc.display.shading
+    sh.light = 'STUDIO'; sh.color_type = 'VERTEX'; sh.show_shadows = False
+    sh.show_cavity = True; sh.cavity_type = 'BOTH'
+    try: sc.view_settings.view_transform = 'Standard'
+    except TypeError: pass
+    sc.display.light_direction = (-0.4, -0.5, 0.75)
+    sh.background_type = 'VIEWPORT'; sh.background_color = (0.93, 0.94, 0.96)
+    cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam
+    cam.data.type = 'ORTHO'
+    w, h = x1 - x0, y1 - y0
+    cam.data.ortho_scale = max(w, h)
+    elev = math.radians(6)
+    alvo = Vector(((x0 + x1) / 2, 0, (y0 + y1) / 2))
+    cam.location = alvo + Vector((0, -30 * math.cos(elev), 30 * math.sin(elev)))
+    cam.rotation_euler = (alvo - cam.location).to_track_quat('-Z', 'Y').to_euler()
+    ppm = 230
+    sc.render.resolution_x = int(w * ppm); sc.render.resolution_y = int(h * ppm)
+    sc.render.filepath = d['saida']
+    bpy.ops.render.render(write_still=True)
+    print('[previa]', d['saida'])
+
 argv = sys.argv[sys.argv.index('--') + 1:]
-for a in argv: cena(a)
+for a in argv:
+    d = json.load(open(a, encoding='utf8'))
+    if d.get('grade'): grade(d)
+    else: cena(a)

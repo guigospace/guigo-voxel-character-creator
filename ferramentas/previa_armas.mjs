@@ -2,9 +2,12 @@
 // personagem em alguns quadros e manda o Blender (sem janela) renderizar.
 //
 //   node ferramentas/previa_armas.mjs [--arma espada1M,arco] [--saida previas/armas] [--so-json]
-//        [--blender "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe"]
+//        [--racas human,dwarf,elf] [--blender "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe"]
 //
-// Uma imagem por arma: pose parada (Idle) + quadros do Attack (+ Block / Aim, quando houver).
+// Uma imagem por arma: uma linha por raça (humano; anão, baixo e largo, de elmo viking; elfo, alto, de
+// cabelo longo) e, nas colunas, a pose parada (Idle) e os dois quadros mais extremos do ataque (o
+// preparo e o golpe; no arco e na besta, a mira e o disparo), cada um de frente e de lado (o lado da
+// arma: o direito, ou o esquerdo no arco e no escudo).
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -21,58 +24,69 @@ await import(pathToFileURL(path.join(RAIZ, 'exemplos/espada_flamejante.js')).hre
 const saida = path.resolve(RAIZ, args.saida || 'previas/armas');
 fs.mkdirSync(saida, { recursive: true });
 const BLENDER = args.blender || 'C:\\Program Files\\Blender Foundation\\Blender 5.3\\blender.exe';
+const RACAS = args.racas ? String(args.racas).split(',') : ['human', 'dwarf', 'elf'];
+const NOME_RACA = { human: 'humano', dwarf: 'anão', elf: 'elfo', orc: 'orc', feline: 'felino', fairy: 'fada', demon: 'demônio' };
 
-// personagem de cada prévia (variando raça/conjunto para mostrar mais combinações)
+// arquivo (nome antigo) → configuração e quadros do ataque (frações da duração: preparo e golpe)
 const CENAS = {
-  sword1H:      { race: 'human', cfg: { rightWeapon: 'sword1H' } },
-  sword2H:      { race: 'orc', cfg: { rightWeapon: 'sword2H' } },
-  shield:       { race: 'dwarf', cfg: { rightWeapon: 'sword1H', leftWeapon: 'shield' }, extra: ['Block'] },
-  spear:        { race: 'elf', cfg: { rightWeapon: 'spear' } },
-  axe2H:        { race: 'dwarf', cfg: { rightWeapon: 'axe2H' } },
-  bow:          { race: 'elf', cfg: { leftWeapon: 'bow' }, extra: ['Aim'] },
-  crossbow:     { race: 'human', cfg: { rightWeapon: 'crossbow', outfit: 'hunter' }, extra: ['Aim'] },
-  staff:        { race: 'human', cfg: { rightWeapon: 'staff', ...P.outfit('mage') } },
-  dagger:       { race: 'feline', cfg: { rightWeapon: 'dagger', leftWeapon: 'dagger' } },
-  wand:         { race: 'fairy', cfg: { rightWeapon: 'wand' } },
-  flamingSword: { race: 'demon', cfg: { rightWeapon: 'flamingSword' } },
+  espada1M:         { cfg: { rightWeapon: 'sword1H' }, quadros: [['Attack', 0.29], ['Attack', 0.6]] },
+  espada2M:         { cfg: { rightWeapon: 'sword2H' }, quadros: [['Attack', 0.3], ['Attack', 0.62]] },
+  escudo:           { cfg: { rightWeapon: 'sword1H', leftWeapon: 'shield' }, lado: 'E', quadros: [['Attack', 0.5], ['Block', 1]] },
+  lanca:            { cfg: { rightWeapon: 'spear' }, quadros: [['Attack', 0.35], ['Attack', 0.6]] },
+  machado2M:        { cfg: { rightWeapon: 'axe2H' }, quadros: [['Attack', 0.4], ['Attack', 0.65]] },
+  arco:             { cfg: { leftWeapon: 'bow' }, lado: 'E', quadros: [['Aim', 1], ['Attack', 0.66]] },
+  besta:            { cfg: { rightWeapon: 'crossbow' }, quadros: [['Aim', 1], ['Attack', 0.56]] },
+  cajado:           { cfg: { rightWeapon: 'staff' }, quadros: [['Attack', 0.35], ['Attack', 0.65]] },
+  adaga:            { cfg: { rightWeapon: 'dagger', leftWeapon: 'dagger' }, quadros: [['Attack', 0.2], ['Attack', 0.6]] },
+  varinha:          { cfg: { rightWeapon: 'wand' }, quadros: [['Attack', 0.3], ['Attack', 0.65]] },
+  espadaFlamejante: { cfg: { rightWeapon: 'flamingSword' }, quadros: [['Attack', 0.35], ['Attack', 0.6]] },
 };
 
 function visivel(o) { for (let x = o; x; x = x.parent) if (!x.visible) return false; return true; }
-function assar(grupo, k) {
+// assa as malhas visíveis no mundo, girando o personagem (giro em Y) e deslocando (dx, dy) no plano da imagem
+function assar(grupo, k, giro, dx, dy) {
   grupo.updateMatrixWorld(true);
+  const R = new THREE.Matrix4().makeRotationY(giro), T = new THREE.Matrix4().makeTranslation(dx, dy, 0).multiply(R);
   const out = [];
   grupo.traverse((m) => {
     if (!m.isMesh || !visivel(m)) return;
     const g = m.geometry, pos = g.getAttribute('position'), col = g.getAttribute('color'), idx = g.index.array;
+    const M = new THREE.Matrix4().multiplyMatrices(T, m.matrixWorld);
     const v = new THREE.Vector3(), p = [], c = [];
-    for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld); p.push(+v.x.toFixed(4), +v.y.toFixed(4), +v.z.toFixed(4)); c.push(+col.getX(i).toFixed(3), +col.getY(i).toFixed(3), +col.getZ(i).toFixed(3)); }
-    const brilho = g.groups[1] ? g.groups[1].start : idx.length;
-    out.push({ p, c, i: Array.from(idx), brilho, k });
+    for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(M); p.push(+v.x.toFixed(4), +v.y.toFixed(4), +v.z.toFixed(4)); c.push(+col.getX(i).toFixed(3), +col.getY(i).toFixed(3), +col.getZ(i).toFixed(3)); }
+    out.push({ p, c, i: Array.from(idx), k });
   });
   return out;
 }
 
 const lista = args.arma ? String(args.arma).split(',') : Object.keys(CENAS);
 const tarefas = [];
+const COL = 1.9, LIN = 2.3;   // tamanho de cada painel (metros)
 for (const nome of lista) {
   const cena = CENAS[nome];
   if (!cena) { console.error('sem cena para', nome); continue; }
-  const cfg = { ...P.DEFAULT_CONFIG, ...P.RACES[cena.race].config, ...cena.cfg };
-  const p = A.equipWeapons(P.createCharacter(cfg), cfg);
-  const atk = p.clips.Attack;
-  const quadros = [['Idle', 0.5], ['Attack', 0.12 * atk.duration], ['Attack', 0.35 * atk.duration], ['Attack', 0.55 * atk.duration], ['Attack', 0.8 * atk.duration]];
-  for (const e of cena.extra || []) quadros.push([e, p.clips[e].duration]);
-  if (args.quadros) quadros.splice(0, quadros.length, ...String(args.quadros).split(',').map((s) => { const [c, t] = s.split('@'); return [c, Number(t)]; }));
   const malhas = [], rotulos = [];
-  quadros.forEach(([clipe, t], k) => {
-    const mixer = new THREE.AnimationMixer(p.group);
-    mixer.clipAction(p.clips[clipe]).play(); mixer.setTime(Math.min(t, p.clips[clipe].duration - 1e-4));
-    malhas.push(...assar(p.group, k));
-    rotulos.push(`${clipe} ${t.toFixed(2)}s`);
-    mixer.stopAllAction(); mixer.uncacheRoot(p.group);
+  let k = 0;
+  RACAS.forEach((race, lin) => {
+    const cfg = { ...P.DEFAULT_CONFIG, ...P.RACES[race].config, ...cena.cfg };
+    const p = A.equipWeapons(P.createCharacter(cfg), cfg, { warnings: [] });
+    const quadros = [['Idle', 0.25], ...cena.quadros];
+    const giroLado = cena.lado === 'E' ? -Math.PI / 2 : Math.PI / 2;
+    let col = 0;
+    for (const [clipe, f] of quadros) {
+      const c = p.clips[clipe], t = Math.min(f * c.duration, c.duration - 1e-4);
+      const mixer = new THREE.AnimationMixer(p.group);
+      mixer.clipAction(c).play(); mixer.setTime(t);
+      for (const [giro, vista] of [[0, 'frente'], [giroLado, 'lado']]) {
+        malhas.push(...assar(p.group, k++, giro, col * COL, -lin * LIN));
+        rotulos.push({ texto: `${NOME_RACA[race] || race} · ${clipe} ${t.toFixed(2)}s · ${vista}`, x: col * COL, y: -lin * LIN });
+        col++;
+      }
+      mixer.stopAllAction(); mixer.uncacheRoot(p.group);
+    }
   });
   const arq = path.join(os.tmpdir(), `previa_${nome}.json`);
-  fs.writeFileSync(arq, JSON.stringify({ malhas, n: quadros.length, rotulos, saida: path.join(saida, `${nome}${args.sufixo || ""}.png`), vista: args.vista || 'frente' }));
+  fs.writeFileSync(arq, JSON.stringify({ grade: true, margem: COL / 2, malhas, rotulos, saida: path.join(saida, `${nome}${args.sufixo || ''}.png`) }));
   tarefas.push(arq);
   console.log(nome, '→', arq);
 }

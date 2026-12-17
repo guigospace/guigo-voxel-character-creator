@@ -10,7 +10,7 @@ Gravados a partir do código original (antes da divisão em módulos) para prova
 | `npm run testar:acoes` | confere Jump, Roll, Hit, Death, Interact e Sit (7 raças × 3 alturas: sem NaN, sem atravessar o chão, Death/Sit apoiados no chão) e mede a colisão deles contra o pior caso da base |
 | `npm run testar:compat` | abre as 893 configs no formato antigo (chaves e valores em português) de `configs_antigas.json`, gravadas com o código anterior à tradução, e confere a mesma geometria, os mesmos clipes e os mesmos avisos; confere também que elas normalizam igual às configs novas equivalentes |
 | `npm run testar:npc` / `npm run testar:rosto` | NPCs aleatórios (7000) e rosto/vida no rosto |
-| `npm run colisao:armas` | envelope de cada arquétipo contra cabeça, tronco e pernas em todos os clipes (relatório; demora) |
+| `npm run colisao:armas` | arma básica desenhada de cada arquétipo contra cabeça, tronco e pernas nos clipes de arma (critério ≥ 1 voxel), por raça; distância mão esquerda × pega nas armas de duas mãos; envelope máximo só como aviso (demora) |
 | `npm run testar:ts` | compila `consumo-ts/` para garantir que um projeto em TypeScript enxerga os tipos |
 
 ## Opções
