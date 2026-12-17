@@ -97,6 +97,8 @@ export const OLHOS = {
   felino:    { y: 8, l: ['LLLL', 'GGPG', 'MGPG', 'MMPM', '.LL.'], cilio: true },
   feliz:     { y: 7, l: ['.LL.', 'L..L'] },
   sereno:    { y: 7, l: ['LLLL', 'SDMD', 'SMGM', '.bb.'] },
+  cruz:      { y: 8, l: ['LLLL', 'DMHD', 'MHHH', 'DMHD', '.DD.'], cilio: true },
+  arregalado: { y: 8, l: ['LLLL', 'SSSS', 'SSMS', 'SSSS', '.LL.'] },
 };
 // sobrancelhas: [coluna (0 = fora … 3 = dentro), linha acima da base]
 export const SOBRANCELHAS = {
@@ -119,6 +121,11 @@ export const BOCAS = {
   risada:  [[-2, 2, 'e'], [-1, 2, 'e'], [0, 2, 'e'], [1, 2, 'e'], [-2, 1, 'e'], [-1, 1, 'l'], [0, 1, 'l'], [1, 1, 'e'], [-1, 0, 'e'], [0, 0, 'e']],
   bravo:   [[-2, 2, 'm'], [-1, 2, 'm'], [0, 2, 'm'], [1, 2, 'm'], [-2, 1, 'd'], [-1, 1, 'd'], [0, 1, 'd'], [1, 1, 'd']],
   oh:      [[-1, 2, 'e'], [0, 2, 'e'], [-1, 1, 'e'], [0, 1, 'e']],
+  // 'g' = gosma escura dentro da boca, escorrendo pelo queixo
+  baba:    [[-2, 3, 'm'], [-1, 3, 'm'], [0, 3, 'm'], [1, 3, 'm'], [-2, 2, 'g'], [-1, 2, 'g'], [0, 2, 'g'], [1, 2, 'g'], [-1, 1, 'g'], [0, 1, 'g'], [-1, 0, 'g']],
+  sorrisoBaba: [[-3, 2, 'm'], [-2, 1, 'm'], [-1, 1, 'm'], [0, 1, 'm'], [1, 1, 'm'], [2, 2, 'm'], [-2, 0, 'g'], [1, 0, 'g']],
+  gritoBaba: [[-3, 3, 'm'], [-2, 3, 'm'], [-1, 3, 'm'], [0, 3, 'm'], [1, 3, 'm'], [2, 3, 'm'], [-3, 2, 'g'], [-2, 2, 'g'], [-1, 2, 'g'], [0, 2, 'g'], [1, 2, 'g'], [2, 2, 'g'],
+    [-2, 1, 'g'], [-1, 1, 'g'], [0, 1, 'g'], [1, 1, 'g'], [-2, 0, 'g'], [1, 0, 'g']],
 };
 // Como cada expressão altera o rosto
 export const EXPRESSOES = {
@@ -128,6 +135,11 @@ export const EXPRESSOES = {
   raiva:    { boca: (b) => (b === 'presas' ? 'presas' : 'bravo'), olhos: 'bravos', sob: (c) => (c >= 2 ? -1 : 0) },
   rindo:    { boca: () => 'risada', trocaOlhos: 'feliz', sob: () => 1 },
   surpreso: { boca: () => 'oh', sob: () => 1 },
+  // palpebra: quanto o olho fica fechado parado (1 = meio fechado); corar: rubor forte
+  babando:  { boca: () => 'baba', sob: () => 1, corar: true },
+  malicia:  { boca: () => 'sorrisoBaba', palpebra: 1, sob: (c) => (c >= 2 ? -1 : 0), corar: true },
+  tedio:    { boca: () => 'pequena', palpebra: 1 },
+  loucura:  { boca: () => 'gritoBaba', trocaOlhos: 'arregalado', sob: () => 1, corar: true },
 };
 // ---------------- vida no rosto: piscar, fala e detalhes ----------------
 /** Formas da boca durante a fala (além de 'fechada', que é a boca da config/expressão). */
@@ -180,10 +192,12 @@ export function montarRosto(cfg, estado = {}) {
   const { piscar, boca: formaBoca } = normalizarEstado(cfg, estado);
   const r = new Map(), pele = cor(cfg.pele), iris = cor(cfg.corOlhos), cab = cor(cfg.corCabelo);
   const ex = EXPRESSOES[cfg.expressao] || EXPRESSOES.neutro;
-  const pal = {
+  const paleta = (c) => ({
     L: [0.025, 0.012, 0.008], H: [1, 1, 1], S: [0.88, 0.89, 0.92], P: [0.01, 0.01, 0.01],
-    D: escurecer(iris, 0.45), M: iris, G: misturar(iris, 'FFFFFF', 0.45), b: escurecer(pele, 0.62),
-  };
+    D: escurecer(c, 0.45), M: c, G: misturar(c, 'FFFFFF', 0.45), b: escurecer(pele, 0.62),
+  });
+  // corOlhos2 (opcional): heterocromia, pinta o olho esquerdo (x >= 0)
+  const pal = paleta(iris), palE = cfg.corOlhos2 ? paleta(cor(cfg.corOlhos2)) : pal;
   const o = OLHOS[ex.trocaOlhos || cfg.olhos] || OLHOS.anime;
   let linhas = o.l.map(l => [...l]);
   if (linhas.length >= 3) {
@@ -192,11 +206,11 @@ export function montarRosto(cfg, estado = {}) {
     if (ex.olhos === 'tristes') { linhas[0][0] = '.'; linhas[0][1] = '.'; linhas[1][0] = 'L'; linhas[1][1] = 'L'; }
   }
   const olhos = new Set();                   // células ocupadas pelos olhos (detalhes não pintam por cima)
-  const pisc = palpebra(linhas, piscar);
+  const pisc = palpebra(linhas, Math.max(piscar, ex.palpebra || 0));
   for (const { i, linha } of pisc.rows) linha.forEach((ch, j) => {
     if (ch === '.') return;
     const y = o.y - i;
-    r.set((-6 + j) + ',' + y, pal[ch]); r.set((5 - j) + ',' + y, pal[ch]);
+    r.set((-6 + j) + ',' + y, pal[ch]); r.set((5 - j) + ',' + y, palE[ch]);
     olhos.add((-6 + j) + ',' + y); olhos.add((5 - j) + ',' + y);
   });
   if (o.cilio && ex.olhos !== 'bravos' && ex.olhos !== 'tristes') {
@@ -214,6 +228,7 @@ export function montarRosto(cfg, estado = {}) {
   const pinta = (lista, c) => { for (const [x, y] of lista) if (livre(x, y)) r.set(x + ',' + y, c); };
   if (cfg.sardas) pinta([[-7, 3], [-6, 4], [-4, 3], [-5, 2], [-3, 4], [6, 3], [4, 4], [3, 3], [5, 2], [2, 2]], misturar(pele, '8A4B2A', 0.5));
   if (cfg.rubor || cfg.expressao === 'rindo') for (const x of [-6, -5, 4, 5]) r.set(x + ',3', misturar(pele, 'E8737A', 0.45));
+  if (ex.corar) pinta([[-7, 3], [-6, 3], [-5, 3], [-4, 3], [3, 3], [4, 3], [5, 3], [6, 3], [-6, 2], [-5, 2], [4, 2], [5, 2]], misturar(pele, 'E8606A', 0.62));
   // pintura facial (sobre as bochechas, nunca sobre os olhos)
   const pint = cor(cfg.corPintura || 'B53A2E');
   const n = linhas.length, baixo = o.y - n + 1;
@@ -235,7 +250,7 @@ export function montarRosto(cfg, estado = {}) {
   else if (cic === 'bochecha') pinta([[-7, 4], [-6, 3], [-5, 2], [-4, 1]], corCic);
   else if (cic === 'queixo') pinta([[3, 2], [3, 1], [3, 0]], corCic);
   // boca (por último: nunca é coberta por detalhes)
-  const bc = { m: escurecer(misturar(pele, 'A0403C', 0.6), 0.9), e: [0.12, 0.02, 0.02], l: cor('D9666E'), d: [0.95, 0.95, 0.92] };
+  const bc = { m: escurecer(misturar(pele, 'A0403C', 0.6), 0.9), e: [0.12, 0.02, 0.02], l: cor('D9666E'), d: [0.95, 0.95, 0.92], g: [0.05, 0.035, 0.05] };
   const nomeBoca = ex.boca ? ex.boca(cfg.boca) : cfg.boca;
   const base = BOCAS[nomeBoca] || BOCAS.pequena;
   if (formaBoca === 'fechada') { for (const [x, y, t] of base) r.set(x + ',' + y, bc[t]); }

@@ -9,29 +9,31 @@ import { PADRAO_ARMAS, normalizarArmas } from './armas/registro.js';
 export const OPCOES = {
   cabelos: [['careca', 'Careca'], ['curto', 'Curto'], ['espetado', 'Espetado'], ['chanel', 'Chanel'], ['longo', 'Longo liso'],
     ['rabo', 'Rabo de cavalo'], ['chiquinhas', 'Maria-chiquinha'], ['coque', 'Coque'], ['moicano', 'Moicano'],
-    ['cacheado', 'Cacheado volumoso'], ['tranca', 'Trança longa']],
-  expressoes: [['neutro', 'Neutro'], ['feliz', 'Feliz'], ['triste', 'Triste'], ['raiva', 'Com raiva'], ['rindo', 'Rindo'], ['surpreso', 'Surpreso']],
+    ['cacheado', 'Cacheado volumoso'], ['tranca', 'Trança longa'], ['volumoso', 'Longo armado']],
+  expressoes: [['neutro', 'Neutro'], ['feliz', 'Feliz'], ['triste', 'Triste'], ['raiva', 'Com raiva'], ['rindo', 'Rindo'], ['surpreso', 'Surpreso'],
+    ['babando', 'Babando'], ['malicia', 'Maliciosa'], ['tedio', 'Entediada'], ['loucura', 'Descontrolada']],
   olhos: [['neutro', 'Neutro'], ['simples', 'Simples'], ['amendoado', 'Amendoado'], ['pontinho', 'Pontinho'],
-    ['anime', 'Anime'], ['redondo', 'Redondo'], ['felino', 'Felino'], ['feliz', 'Fechados'], ['sereno', 'Sereno']],
+    ['anime', 'Anime'], ['redondo', 'Redondo'], ['felino', 'Felino'], ['feliz', 'Fechados'], ['sereno', 'Sereno'],
+    ['cruz', 'Cruz'], ['arregalado', 'Arregalado']],
   sobrancelhas: [['fina', 'Fina'], ['reta', 'Reta'], ['grossa', 'Grossa'], ['arqueada', 'Arqueada'], ['curta', 'Curta'], ['nenhuma', 'Nenhuma']],
   bocas: [['pequena', 'Pequena'], ['sorriso', 'Sorriso'], ['aberta', 'Aberta'], ['presas', 'Presas'], ['caninos', 'Caninos'],
     ['linha', 'Linha'], ['triste', 'Triste'], ['lingua', 'Língua'], ['dentes', 'Dentes'], ['gato', 'Gato :3']],
   superiores: [['tunica', 'Túnica com colete'], ['camisa', 'Camisa'], ['regata', 'Regata'], ['armadura', 'Armadura'], ['robe', 'Robe'],
-    ['gibao', 'Gibão'], ['espartilho', 'Espartilho'], ['peles', 'Peles'], ['tabardo', 'Tabardo'], ['nobre', 'Nobre'], ['manto', 'Manto']],
-  inferiores: [['calca', 'Calça'], ['bermuda', 'Bermuda'], ['saiaCurta', 'Saia curta'], ['saiaLonga', 'Saia longa'], ['tanga', 'Tanga'], ['armadura', 'Armadura']],
-  sapatos: [['botas', 'Botas'], ['botasAltas', 'Botas altas'], ['sapatos', 'Sapatos'], ['botasMetal', 'Botas de metal'], ['botasPelo', 'Botas de pelo'], ['descalco', 'Descalço']],
+    ['gibao', 'Gibão'], ['espartilho', 'Espartilho'], ['peles', 'Peles'], ['tabardo', 'Tabardo'], ['nobre', 'Nobre'], ['manto', 'Manto'], ['gotico', 'Gótico (maid)']],
+  inferiores: [['calca', 'Calça'], ['bermuda', 'Bermuda'], ['saiaCurta', 'Saia curta'], ['saiaLonga', 'Saia longa'], ['tanga', 'Tanga'], ['armadura', 'Armadura'], ['babados', 'Saia com babados']],
+  sapatos: [['botas', 'Botas'], ['botasAltas', 'Botas altas'], ['sapatos', 'Sapatos'], ['botasMetal', 'Botas de metal'], ['botasPelo', 'Botas de pelo'], ['descalco', 'Descalço'], ['salto', 'Salto']],
   luvas: [['nenhuma', 'Nenhuma'], ['couro', 'Luvas'], ['metal', 'Manoplas'], ['bracadeiras', 'Braçadeiras'], ['longas', 'Luvas longas']],
   cabecas: [['nenhum', 'Nenhum'], ['chapeuMago', 'Chapéu de mago'], ['chapeuCacador', 'Chapéu de caçador'], ['capuz', 'Capuz'],
     ['elmo', 'Elmo'], ['elmoViking', 'Elmo viking'], ['coroa', 'Coroa'], ['bandana', 'Bandana']],
   conjuntos: [['aventureira', 'Aventureira'], ['campones', 'Camponês'], ['cavaleiro', 'Cavaleiro'], ['mago', 'Mago'],
-    ['ladino', 'Ladino'], ['vestido', 'Vestido'], ['barbaro', 'Bárbaro'], ['clerigo', 'Clérigo'], ['nobre', 'Nobre'], ['cacador', 'Caçador']],
+    ['ladino', 'Ladino'], ['vestido', 'Vestido'], ['barbaro', 'Bárbaro'], ['clerigo', 'Clérigo'], ['nobre', 'Nobre'], ['cacador', 'Caçador'], ['gotica', 'Gótica']],
   alturas: [['baixa', 'Baixa'], ['media', 'Média'], ['alta', 'Alta']],
   larguras: [['estreita', 'Estreita'], ['media', 'Média'], ['larga', 'Larga']],
   bustos: [['pequeno', 'Pequeno'], ['medio', 'Médio'], ['grande', 'Grande']],
   acessorios: [['orelhasElficas', 'Orelhas élficas'], ['orelhasFelinas', 'Orelhas felinas'], ['chifres', 'Chifres'],
     ['chifresCarneiro', 'Chifres de carneiro'], ['asasFada', 'Asas de fada'], ['asasMorcego', 'Asas de morcego'],
     ['raboFelino', 'Rabo felino'], ['raboRaposa', 'Rabo de raposa'], ['raboDragao', 'Rabo de dragão'], ['barba', 'Barba'],
-    ['capa', 'Capa'], ['aljava', 'Aljava']],
+    ['capa', 'Capa'], ['aljava', 'Aljava'], ['chifresCurvos', 'Chifres curvos'], ['raboDemonio', 'Rabo demoníaco']],
 };
 /** @type {any} */ (OPCOES).roupas = OPCOES.conjuntos;   // nome antigo (fica fora dos tipos)
 
@@ -54,6 +56,7 @@ export const CONJUNTOS = {
   clerigo:    { P: 'EFE9DC', Q: 'C9A227', superior: ['tabardo', 'P', 'Q'], inferior: ['saiaLonga', 'P', 'Q'], sapatos: ['sapatos', '8B5A2B'], luvas: ['nenhuma'], cabeca: ['nenhum'] },
   nobre:      { P: '7A1A1F', Q: 'C9A227', superior: ['nobre', 'P', 'Q'], inferior: ['calca', 'Q', 'Q'], sapatos: ['botasAltas', '2A2422'], luvas: ['nenhuma'], cabeca: ['nenhum'] },
   cacador:    { P: '3F6F3A', Q: '6B4A2E', superior: ['manto', 'P', 'Q'], inferior: ['calca', 'Q', 'Q'], sapatos: ['botas', '8B5A2B'], luvas: ['bracadeiras', '8B5A2B'], cabeca: ['chapeuCacador', 'P', 'C0392B'], aljava: true },
+  gotica:     { P: '47474E', Q: 'B9B9C0', superior: ['gotico', 'P', 'Q'], inferior: ['babados', '3E3E45', '56565E'], sapatos: ['salto', '222226'], luvas: ['couro', 'ECECEF'], cabeca: ['nenhum'] },
 };
 // Devolve os campos de roupa de um conjunto. P e Q opcionais trocam as duas cores principais.
 export function conjunto(nome, P, Q) {
@@ -122,11 +125,26 @@ export function medidas(cfg) {
   };
 }
 
+// opções novas que ficam fora dos sorteios (aleatorioConfig, NPCs): sementes já usadas continuam dando o mesmo personagem
+export const FORA_DO_SORTEIO = new Set(['volumoso', 'cruz', 'arregalado', 'gotica']);
+
+// Personagens prontos (configs completas, como um JSON salvo)
+export const PERSONAGENS = {
+  femmeSoule: { nome: 'Femme Soule', config: {
+    ...PADRAO, nome: 'Femme Soule', altura: 'media', largura: 'estreita', seios: true, busto: 'grande', pele: 'FBE9E6',
+    cabelo: 'volumoso', corCabelo: 'F8D3DD', corCabelo2: 'E47A9C', corMecha: 'C9C9D2',
+    expressao: 'feliz', olhos: 'cruz', corOlhos: '2A2A30', corOlhos2: 'E2344F', sobrancelha: 'fina', boca: 'sorriso', rubor: true,
+    corAcessorio: '34343A', corAcessorio2: 'A9A9B1',
+    ...comConjunto('gotica', undefined, undefined, { acessorios: ['chifresCurvos', 'raboDemonio'] }),
+  } },
+};
+
 // Personagem aleatório (útil para NPCs)
 export function aleatorioConfig(semente = Math.random() * 1e9) {
   let s = Math.floor(semente) >>> 0 || 1;
   const r = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; };
-  const um = (l) => l[Math.floor(r() * l.length)];
+  // sorteia só do catálogo clássico: as opções mais novas não mudam os NPCs das sementes já usadas
+  const um = (l) => { l = l.filter((o) => !FORA_DO_SORTEIO.has(Array.isArray(o) ? o[0] : o)); return l[Math.floor(r() * l.length)]; };
   const racas = Object.values(RACAS);
   const base = um(racas).config;
   return { ...PADRAO, ...base, nome: 'NPC', seios: r() < 0.5, busto: um(OPCOES.bustos)[0],

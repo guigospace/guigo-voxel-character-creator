@@ -211,6 +211,22 @@ export namespace CONJUNTOS {
         export { cabeca_9 as cabeca };
         export let aljava: boolean;
     }
+    namespace gotica {
+        let P_10: string;
+        export { P_10 as P };
+        let Q_10: string;
+        export { Q_10 as Q };
+        let superior_10: string[];
+        export { superior_10 as superior };
+        let inferior_10: string[];
+        export { inferior_10 as inferior };
+        let sapatos_11: string[];
+        export { sapatos_11 as sapatos };
+        let luvas_11: string[];
+        export { luvas_11 as luvas };
+        let cabeca_10: string[];
+        export { cabeca_10 as cabeca };
+    }
 }
 export const PADRAO: {
     acessorios: any[];
@@ -265,22 +281,22 @@ export namespace RACAS {
             let acessorios_1: any[];
             export { acessorios_1 as acessorios };
             export { nome as conjunto };
-            let superior_10: any;
-            export { superior_10 as superior };
+            let superior_11: any;
+            export { superior_11 as superior };
             export let corSuperior1: any;
             export let corSuperior2: any;
-            let inferior_10: any;
-            export { inferior_10 as inferior };
+            let inferior_11: any;
+            export { inferior_11 as inferior };
             export let corInferior1: any;
             export let corInferior2: any;
-            let sapatos_11: any;
-            export { sapatos_11 as sapatos };
+            let sapatos_12: any;
+            export { sapatos_12 as sapatos };
             export let corSapatos: any;
-            let luvas_11: any;
-            export { luvas_11 as luvas };
+            let luvas_12: any;
+            export { luvas_12 as luvas };
             export let corLuvas: any;
-            let cabeca_10: any;
-            export { cabeca_10 as cabeca };
+            let cabeca_11: any;
+            export { cabeca_11 as cabeca };
             export let corCabeca1: any;
             export let corCabeca2: any;
             export let _capa: boolean;
@@ -443,3 +459,61 @@ export namespace RACAS {
     }
 }
 export function IDX(lista: any, v: any): number;
+export const FORA_DO_SORTEIO: Set<string>;
+export namespace PERSONAGENS {
+    namespace femmeSoule {
+        let nome_7: string;
+        export { nome_7 as nome };
+        let config_7: {
+            acessorios: any[];
+            conjunto: any;
+            superior: any;
+            corSuperior1: any;
+            corSuperior2: any;
+            inferior: any;
+            corInferior1: any;
+            corInferior2: any;
+            sapatos: any;
+            corSapatos: any;
+            luvas: any;
+            corLuvas: any;
+            cabeca: any;
+            corCabeca1: any;
+            corCabeca2: any;
+            _capa: boolean;
+            _aljava: boolean;
+            nome: string;
+            altura: string;
+            largura: string;
+            seios: boolean;
+            busto: string;
+            pele: string;
+            cabelo: string;
+            corCabelo: string;
+            corCabelo2: string;
+            corMecha: string;
+            expressao: string;
+            olhos: string;
+            corOlhos: string;
+            corOlhos2: string;
+            sobrancelha: string;
+            boca: string;
+            rubor: boolean;
+            corAcessorio: string;
+            corAcessorio2: string;
+            armaD: string;
+            armaE: string;
+            arquetipoD: string;
+            arquetipoE: string;
+            corArmaD1: string;
+            corArmaD2: string;
+            corArmaE1: string;
+            corArmaE2: string;
+            sardas: boolean;
+            cicatriz: string;
+            pinturaFacial: string;
+            corPintura: string;
+        };
+        export { config_7 as config };
+    }
+}

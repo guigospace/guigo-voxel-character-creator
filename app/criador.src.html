@@ -21,6 +21,7 @@
   .cores{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
   .amostra{width:22px;height:22px;border-radius:5px;border:2px solid #0006;cursor:pointer}
   .amostra.on{outline:2px solid var(--ouro);outline-offset:1px}
+  .amostra.nenhuma{background:repeating-linear-gradient(45deg,#2a221b 0 4px,#4a3c2e 4px 8px)!important}
   input[type=color]{width:34px;height:26px;border:1px solid var(--borda);border-radius:6px;background:none;padding:0;cursor:pointer}
   input[type=text]{width:100%;background:#2a221b;border:1px solid var(--borda);color:var(--txt);border-radius:6px;padding:7px}
   label.chk{display:flex;gap:6px;align-items:center;cursor:pointer;margin-top:6px}
@@ -39,6 +40,7 @@
     <h1>Criador de Personagens</h1>
     <div class="sub">Estilo voxel da Aventureira · arraste para girar, roda para zoom</div>
     <div class="rot">Nome</div><input type="text" id="nome" value="Personagem">
+    <details open><summary>Personagens prontos</summary><div class="sec"><div class="grade" id="prontos"></div></div></details>
     <details open><summary>Raça</summary><div class="sec"><div class="grade" id="racas"></div>
       <div class="sub" style="margin-top:8px">A raça é só um ponto de partida: depois ajuste tudo livremente.</div></div></details>
     <details open><summary>Corpo</summary><div class="sec">
@@ -49,11 +51,14 @@
       <div class="rot">Cor da pele</div><div class="cores" id="pele"></div>
     </div></details>
     <details open><summary>Cabelo</summary><div class="sec"><div class="grade" id="cabelo"></div>
-      <div class="rot">Cor</div><div class="cores" id="corCabelo"></div></div></details>
+      <div class="rot">Cor</div><div class="cores" id="corCabelo"></div>
+      <div class="rot">Cor das pontas (degradê)</div><div class="cores" id="corCabelo2"></div>
+      <div class="rot">Mecha na franja</div><div class="cores" id="corMecha"></div></div></details>
     <details open><summary>Rosto</summary><div class="sec">
       <div class="rot">Expressão</div><div class="grade" id="expressao"></div>
       <div class="rot">Olhos</div><div class="grade" id="olhos"></div>
       <div class="rot">Cor dos olhos</div><div class="cores" id="corOlhos"></div>
+      <div class="rot">Olho esquerdo (heterocromia)</div><div class="cores" id="corOlhos2"></div>
       <div class="rot">Sobrancelhas</div><div class="grade" id="sobrancelha"></div>
       <div class="rot">Boca</div><div class="grade" id="boca"></div>
       <label class="chk"><input type="checkbox" id="rubor"> Bochechas rosadas</label>
@@ -91,7 +96,8 @@
       <div class="sub" id="avisoArmas" style="margin-top:8px"></div>
     </div></details>
     <details><summary>Acessórios</summary><div class="sec"><div class="grade" id="acessorios"></div>
-      <div class="rot">Cor (chifres, asas)</div><div class="cores" id="corAcessorio"></div></div></details>
+      <div class="rot">Cor (chifres, asas)</div><div class="cores" id="corAcessorio"></div>
+      <div class="rot">Segunda cor (chifre esquerdo dos chifres curvos)</div><div class="cores" id="corAcessorio2"></div></div></details>
   </div>
   <div id="vista">
     <div id="barra"></div>
@@ -183,8 +189,14 @@ function grupoOpcoes(id, lista, chave, multi = false) {
     el.appendChild(b);
   }
 }
-function grupoCores(id, paleta, chave) {
+// opcional: primeira amostra "nenhuma" (cor vazia = recurso desligado)
+function grupoCores(id, paleta, chave, opcional = false) {
   const el = $(id); el.innerHTML = '';
+  if (opcional) {
+    const a = document.createElement('div'); a.className = 'amostra nenhuma'; a.title = 'Nenhuma'; a.dataset.v = '';
+    a.onclick = () => { cfg[chave] = ''; sincronizar(); reconstruir(); };
+    el.appendChild(a);
+  }
   for (const c of paleta) {
     const a = document.createElement('div'); a.className = 'amostra'; a.style.background = '#' + c; a.dataset.v = c;
     a.onclick = () => { cfg[chave] = c; sincronizar(); reconstruir(); };
@@ -194,6 +206,12 @@ function grupoCores(id, paleta, chave) {
   inp.oninput = () => { cfg[chave] = inp.value.slice(1).toUpperCase(); sincronizar(); reconstruir(); };
   el.appendChild(inp);
 }
+grupoOpcoes('prontos', Object.entries(PERSONAGENS).map(([k, r]) => [k, r.nome]), '_pronto');
+document.querySelectorAll('#prontos .op').forEach(b => b.onclick = () => {
+  const pr = PERSONAGENS[b.dataset.v].config;
+  racaAtual = ''; cfg = normalizar({ ...pr, acessorios: [...pr.acessorios] });
+  sincronizar(); reconstruir();
+});
 grupoOpcoes('racas', Object.entries(RACAS).map(([k, r]) => [k, r.nome]), '_raca');
 document.querySelectorAll('#racas .op').forEach(b => b.onclick = () => {
   racaAtual = b.dataset.v;
@@ -241,9 +259,13 @@ for (const k of ['corArmaD1', 'corArmaD2', 'corArmaE1', 'corArmaE2']) grupoCores
 grupoCores('pele', PALETAS.pele, 'pele');
 grupoCores('corCabelo', PALETAS.cabelo, 'corCabelo');
 grupoCores('corOlhos', PALETAS.olhos, 'corOlhos');
+grupoCores('corOlhos2', PALETAS.olhos, 'corOlhos2', true);
+grupoCores('corCabelo2', PALETAS.cabelo, 'corCabelo2', true);
+grupoCores('corMecha', ['E8E8EE', 'C9C9D2', '2B1E1A', 'D84A8A', '4A7BD8', 'C9A15A'], 'corMecha', true);
 grupoCores('corPintura', ['B53A2E', '1E1E24', 'E8E2D0', '2F4F8F', '3F7D3A', 'C9A227', '6E2C8A', 'D86A2A'], 'corPintura');
 for (const k of ['corSuperior1', 'corSuperior2', 'corInferior1', 'corInferior2', 'corSapatos', 'corLuvas', 'corCabeca1', 'corCabeca2']) grupoCores(k, PALETAS.roupa, k);
 grupoCores('corAcessorio', ['3A2A3A', '2B1E2A', 'E8D8C0', 'A8E6FF', 'F2B8E6', 'C8F0A0', '7A1A1F', '4A4A5A'], 'corAcessorio');
+grupoCores('corAcessorio2', ['A9A9B1', '3A2A3A', 'E8D8C0', '7A1A1F', '4A4A5A'], 'corAcessorio2', true);
 $('seios').onchange = (e) => { cfg.seios = e.target.checked; sincronizar(); reconstruir(); };
 $('rubor').onchange = (e) => { cfg.rubor = e.target.checked; reconstruir(); };
 $('sardas').onchange = (e) => { cfg.sardas = e.target.checked; reconstruir(); };
@@ -270,9 +292,10 @@ function sincronizar() {
   // Defender só com escudo; Mirar só com arco ou besta
   const tem = (id) => [cfg.armaD, cfg.armaE].some(x => x && definicaoArma(x)?.arquetipo === id);
   for (const [v, ok] of [['Block', tem('escudo')], ['Aim', tem('arco') || tem('besta')]]) { const b = document.querySelector(`#barra .op[data-v="${v}"]`); if (b) b.style.display = ok ? '' : 'none'; }
-  for (const k of ['pele', 'corCabelo', 'corOlhos', 'corPintura', 'corAcessorio', 'corSuperior1', 'corSuperior2', 'corInferior1', 'corInferior2', 'corSapatos', 'corLuvas', 'corCabeca1', 'corCabeca2', 'corArmaD1', 'corArmaD2', 'corArmaE1', 'corArmaE2']) {
-    document.querySelectorAll('#' + k + ' .amostra').forEach(a => a.classList.toggle('on', a.dataset.v.toUpperCase() === String(cfg[k]).toUpperCase()));
-    const inp = document.querySelector('#' + k + ' input'); if (inp) inp.value = '#' + cfg[k];
+  for (const k of ['pele', 'corCabelo', 'corCabelo2', 'corMecha', 'corOlhos', 'corOlhos2', 'corPintura', 'corAcessorio', 'corAcessorio2', 'corSuperior1', 'corSuperior2', 'corInferior1', 'corInferior2', 'corSapatos', 'corLuvas', 'corCabeca1', 'corCabeca2', 'corArmaD1', 'corArmaD2', 'corArmaE1', 'corArmaE2']) {
+    const v = String(cfg[k] || '').toUpperCase();
+    document.querySelectorAll('#' + k + ' .amostra').forEach(a => a.classList.toggle('on', a.dataset.v.toUpperCase() === v));
+    const inp = document.querySelector('#' + k + ' input'); if (inp) inp.value = '#' + (v || '000000');
   }
   $('seios').checked = !!cfg.seios; $('rubor').checked = !!cfg.rubor; $('sardas').checked = !!cfg.sardas; $('nome').value = cfg.nome || '';
 }

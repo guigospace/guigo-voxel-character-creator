@@ -8,6 +8,9 @@ export namespace BASE {
     let escuro: string;
     let branco: string;
     let pelo: string;
+    let preto: string;
+    let cinzaClaro: string;
+    let costura: string;
 }
 export namespace SUPERIORES {
     export namespace tunica {
@@ -124,6 +127,27 @@ export namespace SUPERIORES {
         let manga_8: string;
         export { manga_8 as manga };
     }
+    export namespace gotico {
+        let camisa_12: string;
+        export { camisa_12 as camisa };
+        export let blusa: string;
+        export let cinta: string;
+        export let cruz: string;
+        export let laco: string;
+        export let sino: string;
+        let golaAlta_1: string;
+        export { golaAlta_1 as golaAlta };
+        export let costuras: string;
+        let mangas_11: string;
+        export { mangas_11 as mangas };
+        let manga_9: string;
+        export { manga_9 as manga };
+        let bufante_1: boolean;
+        export { bufante_1 as bufante };
+        let punho_1: string;
+        export { punho_1 as punho };
+        export let punhoGrande: boolean;
+    }
 }
 export namespace INFERIORES {
     export namespace calca {
@@ -180,6 +204,18 @@ export namespace INFERIORES {
         export { fivela_4 as fivela };
     }
     export { armadura_1 as armadura };
+    export namespace babados {
+        let calca_7: string;
+        export { calca_7 as calca };
+        export let meiaAte: number;
+        export let canela: string;
+        export let canelaAte: number;
+        export let costuraPerna: string;
+        let saia_4: (string | number)[];
+        export { saia_4 as saia };
+        export let saiaRodada: boolean;
+        export let avental: string;
+    }
 }
 export namespace SAPATOS {
     namespace botas {
@@ -205,6 +241,12 @@ export namespace SAPATOS {
     namespace descalco {
         let descalco_1: boolean;
         export { descalco_1 as descalco };
+    }
+    namespace salto {
+        let botas_6: (string | number)[];
+        export { botas_6 as botas };
+        let salto_1: boolean;
+        export { salto_1 as salto };
     }
 }
 export namespace LUVAS {

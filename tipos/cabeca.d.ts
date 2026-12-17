@@ -1,5 +1,6 @@
 export function sdfCab(x: any, y: any, z: any, hx: any, hy: any, hz: any, r: any): number;
-export function corDeCabelo(base: any): (x: any, y: any, z: any, fio?: number, ponta?: boolean) => number[];
+export function corDeCabelo(base: any, base2: any): (x: any, y: any, z: any, fio?: number, ponta?: boolean) => number[];
+export function mechaCabelo(H: any, cfg: any): void;
 export function acessoriosCabeca(H: any, cfg: any, hc: any): void;
 export function cortar(H: any, yMin: any, manter: any): void;
 export function encosta(x: any, y: any, z: any): boolean;
@@ -14,6 +15,7 @@ export namespace CABELOS {
     function coque(H: any, hc: any, cfg: any): void;
     function moicano(H: any, hc: any): void;
     function cacheado(H: any, hc: any): void;
+    function volumoso(H: any, hc: any, cfg: any): void;
     function tranca(H: any, hc: any, cfg: any): void;
 }
 export function naFranja(x: any, y: any, z: any): boolean;

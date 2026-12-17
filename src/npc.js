@@ -8,7 +8,7 @@
 // A configuração devolvida é completa (PADRAO + raça + papel) e aceita por criarPersonagem().
 // Além dos campos do criador ela traz `raca`, `papel` e `idade` (informativos; o criador os ignora).
 
-import { OPCOES, PALETAS, PADRAO, RACAS, conjunto } from './opcoes.js';
+import { OPCOES, PALETAS, PADRAO, RACAS, conjunto, FORA_DO_SORTEIO } from './opcoes.js';
 
 // ======================================================================================
 // Sorteio determinístico
@@ -47,7 +47,7 @@ const semAcento = (t) => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLo
 const GRISALHOS = ['E8E8EE', 'D2D2DA', 'B8B8C4', '9A9AA6'];
 const PELO_NATURAL = [['2B1E1A', 5], ['5A3A22', 5], ['B5482A', 2], ['C9A15A', 3], ['EEE0B8', 1.5], ['3B3B4A', 1]];
 const PELO_FANTASIA = ['D84A8A', '4A7BD8', '5FBF7A', '8E44AD', 'D63A2F'];
-const TODOS_CABELOS = OPCOES.cabelos.map((c) => c[0]);
+const TODOS_CABELOS = OPCOES.cabelos.map((c) => c[0]).filter((c) => !FORA_DO_SORTEIO.has(c));
 
 /**
  * @typedef {object} TabelaRaca
