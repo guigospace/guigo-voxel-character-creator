@@ -8,6 +8,11 @@
  * @property {(name: string) => void} setExpression troca só o rosto (rápido)
  * @property {(options?: { seed?: number, prewarm?: boolean, autoBlink?: boolean }) => import('./faceLife.js').FaceLife} createFaceLife
  *   liga piscar automático e fala ao rosto (uma vez por personagem; chamar de novo devolve a mesma)
+ * @property {(clip: THREE.AnimationClip) => THREE.AnimationClip} addClip
+ *   acrescenta (ou substitui, pelo nome) um clipe em `clips`. Sobrevive a `equipWeapons`, que refaz os clipes do pacote.
+ *   Marque `clip.userData.loop = false` nos clipes que tocam uma vez só.
+ * @property {(name: string) => boolean} removeClip remove o clipe de `clips` (mesmo um do pacote); devolve se existia
+ * @property {(name: string) => boolean} hasClip diz se há um clipe com esse nome em `clips`
  */
 /**
  * Cria um personagem voxel a partir de uma configuração (JSON). Configurações antigas são normalizadas.
@@ -51,5 +56,18 @@ export type Character = {
         prewarm?: boolean;
         autoBlink?: boolean;
     }) => import("./faceLife.js").FaceLife;
+    /**
+     *   acrescenta (ou substitui, pelo nome) um clipe em `clips`. Sobrevive a `equipWeapons`, que refaz os clipes do pacote.
+     *   Marque `clip.userData.loop = false` nos clipes que tocam uma vez só.
+     */
+    addClip: (clip: THREE.AnimationClip) => THREE.AnimationClip;
+    /**
+     * remove o clipe de `clips` (mesmo um do pacote); devolve se existia
+     */
+    removeClip: (name: string) => boolean;
+    /**
+     * diz se há um clipe com esse nome em `clips`
+     */
+    hasClip: (name: string) => boolean;
 };
 import * as THREE from 'three';

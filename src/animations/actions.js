@@ -262,4 +262,4 @@ registerClips(({ root, m, baseY, clip, wings, tail, isFairy }) => {
     Interact: mk('Interact', DUR_INTERACT, interact),
     Sit: mk('Sit', DUR_SIT, sit),
   };
-});
+}, { name: 'actions', priority: 10 });

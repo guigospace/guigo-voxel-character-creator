@@ -12,7 +12,8 @@
 
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { lerArgs, carregar, malhasDe, RAIZ, formatarTempo, ant, novo } from './comum.mjs';
+import { lowestPoint, hasNaN } from '../src/validation.js';
+import { lerArgs, carregar, RAIZ, formatarTempo, ant, novo } from './comum.mjs';
 
 const VOXEL = 0.025, FPS = 60;
 export const NOVOS = ['Jump', 'Roll', 'Hit', 'Death', 'Interact', 'Sit'];
@@ -31,24 +32,6 @@ const t0 = performance.now();
 const falhas = [];
 const linhas = [];
 
-function minimoY(p) {
-  p.group.updateMatrixWorld(true);
-  let ymin = Infinity;
-  for (const m of malhasDe(p.group)) {
-    const pos = m.geometry.getAttribute('position').array, e = m.matrixWorld.elements;
-    for (let i = 0; i < pos.length; i += 3) {
-      const y = e[1] * pos[i] + e[5] * pos[i + 1] + e[9] * pos[i + 2] + e[13];
-      if (y < ymin) ymin = y;
-    }
-  }
-  return ymin;
-}
-function temNaN(grupo) {
-  let ruim = false;
-  grupo.traverse((o) => { for (const v of [...o.position.toArray(), ...o.quaternion.toArray()]) if (!Number.isFinite(v)) ruim = true; });
-  return ruim;
-}
-
 for (const raca of racas) for (const altura of alturas) {
   const id = `${ant('race', raca)}/${ant('height', altura)}`;
   const p = P.createCharacter({ ...P.DEFAULT_CONFIG, ...P.RACES[raca].config, height: altura });
@@ -66,8 +49,8 @@ for (const raca of racas) for (const altura of alturas) {
     let pior = Infinity, quadroPior = 0, nan = false, ultimo = 0;
     for (let f = 0; f <= n; f++) {
       mixer.setTime(Math.min(f / FPS, c.duration));
-      if (temNaN(p.group)) nan = true;
-      const y = minimoY(p);
+      if (hasNaN(p.group)) nan = true;
+      const y = lowestPoint(p);
       if (y < pior) { pior = y; quadroPior = f; }
       ultimo = y;
     }

@@ -46,6 +46,11 @@ function buildPart(desc, parent) {
  * @property {(name: string) => void} setExpression troca só o rosto (rápido)
  * @property {(options?: { seed?: number, prewarm?: boolean, autoBlink?: boolean }) => import('./faceLife.js').FaceLife} createFaceLife
  *   liga piscar automático e fala ao rosto (uma vez por personagem; chamar de novo devolve a mesma)
+ * @property {(clip: THREE.AnimationClip) => THREE.AnimationClip} addClip
+ *   acrescenta (ou substitui, pelo nome) um clipe em `clips`. Sobrevive a `equipWeapons`, que refaz os clipes do pacote.
+ *   Marque `clip.userData.loop = false` nos clipes que tocam uma vez só.
+ * @property {(name: string) => boolean} removeClip remove o clipe de `clips` (mesmo um do pacote); devolve se existia
+ * @property {(name: string) => boolean} hasClip diz se há um clipe com esse nome em `clips`
  */
 
 /**
@@ -73,7 +78,10 @@ export function createCharacter(input = {}, { bake = 0 } = {}) {
   buildPart(tailPart(ctx), hips);
 
   attachWeapons(root, cfg, { bake });            // ossos ArmaD/ArmaE (precisam existir antes dos clipes)
-  const clips = createClips(root, m, cfg);
+  // clipes acrescentados/removidos com addClip/removeClip: valem também quando `clips` é refeito (equipWeapons)
+  const edits = new Map();   // nome → AnimationClip (acrescentado) | null (removido)
+  const applyEdits = (c) => { for (const [n, v] of edits) { if (v) c[n] = v; else delete c[n]; } return c; };
+  let clips = applyEdits(createClips(root, m, cfg));
   const mc = headBone.getObjectByName('Rosto');
   // troca só o rosto (rápido) — use no jogo para emoções e diálogos
   /** @type {import('./faceLife.js').FaceLife | null} */ let life = null;
@@ -86,5 +94,19 @@ export function createCharacter(input = {}, { bake = 0 } = {}) {
   };
   // criada só quando pedida: NPCs distantes não pagam pelas 12 geometrias do rosto
   const enableFaceLife = (options = {}) => (life ??= createFaceLife(mc, cfg, { skin: ctx.skin, bake, ...options }));
-  return { group: root, clips, config: cfg, measurements: m, heightMeters: (m.leg + tL + 2 + 16) * S, setExpression, createFaceLife: enableFaceLife };
+  const character = {
+    group: root, config: cfg, measurements: m, heightMeters: (m.leg + tL + 2 + 16) * S, setExpression, createFaceLife: enableFaceLife,
+    get clips() { return clips; },
+    set clips(c) { clips = applyEdits(c); },
+    addClip(clip) {
+      if (!clip || !clip.name) throw new TypeError('addClip: o clipe precisa de um nome');
+      edits.set(clip.name, clip); clips[clip.name] = clip; return clip;
+    },
+    removeClip(name) {
+      const had = name in clips;
+      edits.set(name, null); delete clips[name]; return had;
+    },
+    hasClip: (name) => Object.prototype.hasOwnProperty.call(clips, name),
+  };
+  return character;
 }

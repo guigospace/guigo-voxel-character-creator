@@ -12,19 +12,113 @@ import * as THREE from 'three';
 import { S } from '../common.js';
 
 const CLIP_BONES = ['Quadril', 'Tronco', 'Cabeca', 'BracoD', 'BracoE', 'AntebracoD', 'AntebracoE', 'PernaD', 'PernaE', 'Capa', 'AsaD', 'AsaE', 'Rabo'];
-const FACTORIES = [];
+/** Ossos que a fábrica pode animar (existem conforme o personagem: Capa, Asa*, Rabo e Arma* são opcionais). */
+const ALL_BONES = [...CLIP_BONES, 'ArmaD', 'ArmaE'];
 
 /**
- * Registra uma fábrica de clipes, chamada a cada personagem criado.
- * @param {(ctx: object) => Record<string, THREE.AnimationClip>} factory
+ * Contexto recebido por toda fábrica de clipes (e pela condição `when`), uma vez por personagem criado.
+ *
+ * Convenções de rotação (graus, Euler XYZ local de cada osso): X negativo leva braços e pernas para a
+ * frente; o tronco inclina para a frente com X positivo; braço direito para fora = Z negativo.
+ *
+ * @typedef {object} ClipContext
+ * @property {THREE.Object3D} root Grupo do personagem (a raiz; os ossos são filhos dele, procure com `root.getObjectByName`).
+ * @property {object} m Medidas do corpo em voxels (ex.: `m.leg` = comprimento da perna; 1 voxel = 0,025 m). Mesmo objeto de `character.measurements`.
+ * @property {object} cfg Configuração normalizada do personagem (raça, corpo, armas, asas…). Só leitura.
+ * @property {(boneName: string) => boolean} has Diz se o osso existe neste personagem (ex.: `has('AsaD')`, `has('Capa')`, `has('ArmaD')`).
+ * @property {string[]} bones Nomes dos ossos animáveis que existem neste personagem (Quadril, Tronco, Cabeca, BracoD/E, AntebracoD/E, PernaD/E e, se houver, Capa, AsaD/E, Rabo, ArmaD/E).
+ * @property {number} baseY Altura do Quadril em repouso, em metros (`m.leg * 0.025`). A trilha `Quadril.position` do clipe é `baseY + y`.
+ * @property {ClipBuilder} clip Monta um `THREE.AnimationClip` a partir de chaves (veja `ClipKey`). Ossos que existem e não aparecem nas chaves ficam em repouso (rotação 0).
+ * @property {(t: number, fast?: boolean) => Record<string, number[]>} wings Pose de bater de asas (`AsaD`/`AsaE`) na fase `t` (0..1); `fast` bate rápido (fadas). Inclua com `...wings(f)` em `p`.
+ * @property {(t: number, f?: number) => Record<string, number[]>} tail Pose de balanço do rabo na fase `t` (0..1) com frequência `f`. Inclua com `...tail(f)` em `p`.
+ * @property {boolean} isFairy Verdadeiro se as asas são de fada (batem rápido).
  */
-export function registerClips(factory) { FACTORIES.push(factory); }
+
+/**
+ * Chave de animação passada a `ctx.clip`.
+ * @typedef {object} ClipKey
+ * @property {number} t Tempo da chave em segundos (crescente, de 0 até a duração).
+ * @property {number} [x] Deslocamento lateral do Quadril em metros (somado a 0).
+ * @property {number} [y] Deslocamento vertical do Quadril em metros (somado a `baseY`; negativo agacha).
+ * @property {number} [z] Deslocamento do Quadril para a frente em metros.
+ * @property {Record<string, number[]>} p Pose: `{ Osso: [rx, ry, rz] }` em graus (Euler XYZ local). Ossos omitidos voltam a [0, 0, 0] nesta chave.
+ */
+
+/**
+ * `ctx.clip(nome, duração, chaves, repete = true)`: `repete = false` marca um clipe de uma vez só
+ * (`clip.userData.loop === false`: o jogo deve usar `LoopOnce` + `clampWhenFinished`).
+ * @callback ClipBuilder
+ * @param {string} name
+ * @param {number} duration segundos
+ * @param {ClipKey[]} keys
+ * @param {boolean} [loop]
+ * @returns {THREE.AnimationClip}
+ */
+
+/** @typedef {(ctx: ClipContext) => Record<string, THREE.AnimationClip>} ClipFactory */
+
+/**
+ * @typedef {object} ClipFactoryOptions
+ * @property {string} [name] Nome da fábrica (identifica-a em `unregisterClips`/`listClipFactories`; registrar o mesmo nome de novo a substitui). Padrão: `factory-N`.
+ * @property {(ctx: ClipContext) => boolean} [when] Condição: a fábrica só vale para o personagem quando devolve verdadeiro (ex.: `ctx.has('AsaD')`). Padrão: sempre.
+ * @property {number} [priority] Quem vence quando duas fábricas devolvem o mesmo clipe: a de maior prioridade. Padrão 0. Pacote: base 0, ações 10, armas 100. Empate: vence a registrada por último, com aviso no console.
+ */
+
+/**
+ * @typedef {object} ClipFactoryInfo
+ * @property {string} name
+ * @property {number} priority
+ * @property {boolean} conditional Tem `when`.
+ */
+
+/** @type {{ name: string, factory: ClipFactory, when: ((ctx: ClipContext) => boolean) | null, priority: number, order: number }[]} */
+const FACTORIES = [];
+let registrationOrder = 0;
+const warnedTies = new Set();
+
+/**
+ * Registra uma fábrica de clipes, chamada a cada personagem criado (e em `equipWeapons`).
+ * Sem opções, comporta-se como antes: vale para todos e o último registrado vence um nome repetido.
+ * @param {ClipFactory} factory
+ * @param {ClipFactoryOptions} [options]
+ */
+export function registerClips(factory, { name, when, priority = 0 } = {}) {
+  if (typeof factory !== 'function') throw new TypeError('registerClips: a fábrica deve ser uma função');
+  const order = registrationOrder++;
+  name = name ?? `factory-${order}`;
+  const entry = { name, factory, when: when || null, priority, order };
+  const i = FACTORIES.findIndex((f) => f.name === name);
+  if (i >= 0) FACTORIES.splice(i, 1);          // mesmo nome: substitui (útil em recarga a quente)
+  FACTORIES.push(entry);
+  FACTORIES.sort((a, b) => a.priority - b.priority || a.order - b.order);
+}
+
+/**
+ * Remove uma fábrica registrada. Os personagens já criados não mudam (use `character.removeClip`).
+ * @param {string} name
+ * @returns {boolean} se havia uma fábrica com esse nome
+ */
+export function unregisterClips(name) {
+  const i = FACTORIES.findIndex((f) => f.name === name);
+  if (i < 0) return false;
+  FACTORIES.splice(i, 1);
+  return true;
+}
+
+/**
+ * Lista as fábricas registradas, da menor para a maior prioridade (a última vence).
+ * @returns {ClipFactoryInfo[]}
+ */
+export function listClipFactories() {
+  return FACTORIES.map((f) => ({ name: f.name, priority: f.priority, conditional: !!f.when }));
+}
 
 /**
  * Cria todos os clipes registrados para um personagem.
  * @param {THREE.Object3D} root grupo do personagem (para saber quais ossos existem)
  * @param {object} m medidas do corpo
  * @param {object} [cfg] configuração (ex.: para variar o Attack conforme a arma)
+ * @returns {Record<string, THREE.AnimationClip>}
  */
 export function createClips(root, m, cfg = {}) {
   const has = (n) => !!root.getObjectByName(n);
@@ -54,9 +148,21 @@ export function createClips(root, m, cfg = {}) {
   const wings = (t, fast) => { const a = Math.sin(t * Math.PI * 2 * (fast ? 4 : 1.5)) * (fast ? 28 : 18); return { AsaD: [0, -12 - a, 0], AsaE: [0, 12 + a, 0] }; };
   const tail = (t, f = 1) => ({ Rabo: [8 * Math.sin(t * Math.PI * 2 * f) + 5, 15 * Math.sin(t * Math.PI * 2 * f + 1), 0] });
   const isFairy = has('AsaD') && root.getObjectByName('AsaD').children[0]?.geometry.groups.length > 1;
-  const ctx = { root, m, cfg, has, baseY, clip, wings, tail, isFairy };
-  const out = {};
-  for (const f of FACTORIES) Object.assign(out, f(ctx));
+  const bones = ALL_BONES.filter(has);
+  const ctx = { root, m, cfg, has, bones, baseY, clip, wings, tail, isFairy };
+  const out = {}, owner = {};
+  for (const f of FACTORIES) {
+    if (f.when && !f.when(ctx)) continue;
+    const made = f.factory(ctx) || {};
+    for (const [n, c] of Object.entries(made)) {
+      const prev = owner[n];
+      if (prev && prev.priority === f.priority && prev.name !== f.name) {
+        const key = `${n}|${prev.name}|${f.name}`;
+        if (!warnedTies.has(key)) { warnedTies.add(key); console.warn(`[clips] "${n}" registrado por "${prev.name}" e "${f.name}" com a mesma prioridade (${f.priority}); vence "${f.name}", o último. Dê prioridades diferentes.`); }
+      }
+      out[n] = c; owner[n] = f;
+    }
+  }
   return out;
 }
 
@@ -97,4 +203,4 @@ registerClips(({ clip, wings, tail, isFairy }) => {
     Run: clip('Run', 0.66, step(0.66, 45, 40, 70, 0.035, 10, 34)),
     Attack: clip('Attack', 0.92, atk, false),
   };
-});
+}, { name: 'base', priority: 0 });

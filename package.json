@@ -25,6 +25,7 @@
     "colisao:armas": "node testes/colisao_armas.mjs",
     "testar:npc": "node testes/npc.mjs",
     "testar:compat": "node testes/compatibilidade.mjs",
+    "testar:animacoes": "node testes/animacoes_custom.mjs",
     "testar:acoes": "node testes/acoes.mjs && node testes/colisao_acoes.mjs",
     "montar": "node ferramentas/montar-criador.mjs"
   },

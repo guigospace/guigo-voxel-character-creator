@@ -1,8 +1,17 @@
 export { createCharacter } from "./character.js";
+export { validateAnimation } from "./validation.js";
+export { loadClipsFromGLB } from "./clipsGLB.js";
 export * from "./weapons/index.js";
 export type Character = import("./character.js").Character;
+export type ClipContext = import("./animations/base.js").ClipContext;
+export type ClipKey = import("./animations/base.js").ClipKey;
+export type ClipFactory = import("./animations/base.js").ClipFactory;
+export type ClipFactoryOptions = import("./animations/base.js").ClipFactoryOptions;
+export type ClipFactoryInfo = import("./animations/base.js").ClipFactoryInfo;
+export type ValidationResult = import("./validation.js").ValidationResult;
+export type ValidationProblem = import("./validation.js").ValidationProblem;
 export { OPTIONS, PALETTES, OUTFITS, outfit, DEFAULT_CONFIG, RACES, CHARACTERS, normalize, randomConfig } from "./options.js";
-export { registerClips, createClips } from "./animations/base.js";
+export { registerClips, unregisterClips, listClipFactories, createClips } from "./animations/base.js";
 export { createFaceLife, mouthShapesFromText } from "./faceLife.js";
 export { randomNpc, crowd, NPC_RACES, NPC_ROLES } from "./npc.js";
 export { LEGACY_KEYS, LEGACY_VALUES, fromLegacy, legacyValue } from "./legacyConfig.js";

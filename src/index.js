@@ -1,8 +1,17 @@
 // guigo-voxel-character-creator — API pública.
 /** @typedef {import('./character.js').Character} Character */
+/** @typedef {import('./animations/base.js').ClipContext} ClipContext */
+/** @typedef {import('./animations/base.js').ClipKey} ClipKey */
+/** @typedef {import('./animations/base.js').ClipFactory} ClipFactory */
+/** @typedef {import('./animations/base.js').ClipFactoryOptions} ClipFactoryOptions */
+/** @typedef {import('./animations/base.js').ClipFactoryInfo} ClipFactoryInfo */
+/** @typedef {import('./validation.js').ValidationResult} ValidationResult */
+/** @typedef {import('./validation.js').ValidationProblem} ValidationProblem */
 export { OPTIONS, PALETTES, OUTFITS, outfit, DEFAULT_CONFIG, RACES, CHARACTERS, normalize, randomConfig } from './options.js';
 export { createCharacter } from './character.js';
-export { registerClips, createClips } from './animations/base.js';
+export { registerClips, unregisterClips, listClipFactories, createClips } from './animations/base.js';
+export { validateAnimation } from './validation.js';
+export { loadClipsFromGLB } from './clipsGLB.js';
 export { createFaceLife, mouthShapesFromText } from './faceLife.js';
 export * from './weapons/index.js';
 export { randomNpc, crowd, NPC_RACES, NPC_ROLES } from './npc.js';
