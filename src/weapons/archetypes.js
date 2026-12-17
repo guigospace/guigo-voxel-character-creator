@@ -17,8 +17,8 @@
 // Na outra mão, o encaixe é espelhado (X → -X).
 //
 // O `envelope` é a caixa máxima (min incluso, max excluso) que a arma pode ocupar. As animações do
-// arquétipo são testadas com o envelope inteiro (testes/colisao_armas.mjs): qualquer arma que caiba
-// nele não atravessa cabeça, cabelo, chapéu, tronco nem pernas em nenhum quadro.
+// arquétipo são testadas (testes/colisao_armas.mjs) com a arma básica desenhada, que deve ficar a
+// ≥ 1 voxel de cabeça, cabelo, chapéu, tronco e pernas; o envelope inteiro é medido só como aviso.
 
 /** @typedef {[number, number, number]} Vec3 */
 
@@ -88,7 +88,7 @@ export const ARCHETYPES = {
   },
   crossbow: {
     id: 'crossbow', name: 'Besta', hands: 'both', allowedHands: ['right'],
-    mount: { x: [-1, 0, 0], y: [0, -1, 0], z: [0, 0, 1] }, grip: GRIP, secondaryGrip: [0, 5, -1],
+    mount: { x: [-1, 0, 0], y: [0, -1, 0], z: [0, 0, 1] }, grip: GRIP, secondaryGrip: [0, 4, -1],
     envelope: { min: [-6, -2, -3], max: [6, 18, 4] },
     points: { fire: [0, 17, 2] },
     clips: [...BASIC_CLIPS, 'Aim'],
