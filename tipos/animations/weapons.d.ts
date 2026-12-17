@@ -128,9 +128,11 @@ declare namespace POSES {
                 D: {
                     hand: number[];
                     mid: boolean;
+                    chin: number;
                     tip: number[];
                     edge: number[];
                     short: {
+                        chin: number;
                         hand: number[];
                         tip: number[];
                         edge: number[];
@@ -153,9 +155,11 @@ declare namespace POSES {
                 D: {
                     hand: number[];
                     mid: boolean;
+                    chin: number;
                     tip: number[];
                     edge: number[];
                     short: {
+                        chin: number;
                         hand: number[];
                         tip: number[];
                         edge: number[];
@@ -163,6 +167,33 @@ declare namespace POSES {
                 };
                 hold?: undefined;
                 y?: undefined;
+            } | {
+                t: number;
+                y: number;
+                p: {
+                    Tronco: number[];
+                    Cabeca: number[];
+                    PernaD: number[];
+                    PernaE: number[];
+                    Capa?: undefined;
+                };
+                shortP: {
+                    Cabeca: number[];
+                };
+                D: {
+                    hand: number[];
+                    mid: boolean;
+                    chin: number;
+                    tip: number[];
+                    edge: number[];
+                    short: {
+                        chin: number;
+                        hand: number[];
+                        tip: number[];
+                        edge: number[];
+                    };
+                };
+                hold?: undefined;
             } | {
                 t: number;
                 y: number;
@@ -182,26 +213,12 @@ declare namespace POSES {
                     tip: number[];
                     edge: number[];
                     short: {
+                        chin: number;
                         hand: number[];
                         tip: number[];
                         edge: number[];
                     };
                 };
-                hold?: undefined;
-            } | {
-                t: number;
-                y: number;
-                p: {
-                    Tronco: number[];
-                    Cabeca: number[];
-                    PernaD: number[];
-                    PernaE: number[];
-                    Capa?: undefined;
-                };
-                shortP: {
-                    Cabeca: number[];
-                };
-                D: any;
                 hold?: undefined;
             })[];
             export { keys_1 as keys };
@@ -920,6 +937,14 @@ declare namespace POSES {
             let edge_13: number[];
             export { edge_13 as edge };
         }
+        export namespace pass {
+            let hand_25: number[];
+            export { hand_25 as hand };
+            let tip_25: number[];
+            export { tip_25 as tip };
+            let edge_14: number[];
+            export { edge_14 as edge };
+        }
         export let draw: number;
         export let shortDraw: number;
         let swing_9: number;
@@ -927,21 +952,24 @@ declare namespace POSES {
     }
 }
 declare namespace GUARD_2H {
-    let hand_25: number[];
-    export { hand_25 as hand };
+    let hand_26: number[];
+    export { hand_26 as hand };
     let mid_3: boolean;
     export { mid_3 as mid };
-    let tip_25: number[];
-    export { tip_25 as tip };
-    let edge_14: number[];
-    export { edge_14 as edge };
+    export let chin: number;
+    let tip_26: number[];
+    export { tip_26 as tip };
+    let edge_15: number[];
+    export { edge_15 as edge };
     export namespace short_5 {
-        let hand_26: number[];
-        export { hand_26 as hand };
-        let tip_26: number[];
-        export { tip_26 as tip };
-        let edge_15: number[];
-        export { edge_15 as edge };
+        let hand_27: number[];
+        export { hand_27 as hand };
+        let chin_1: number;
+        export { chin_1 as chin };
+        let tip_27: number[];
+        export { tip_27 as tip };
+        let edge_16: number[];
+        export { edge_16 as edge };
     }
     export { short_5 as short };
 }
@@ -950,21 +978,25 @@ declare namespace HEAD_UP {
     export { Cabeca_8 as Cabeca };
 }
 declare namespace GUARD_2H_RUN {
-    let hand_27: number[];
-    export { hand_27 as hand };
+    let hand_28: number[];
+    export { hand_28 as hand };
     let mid_4: boolean;
     export { mid_4 as mid };
-    let tip_27: number[];
-    export { tip_27 as tip };
-    let edge_16: number[];
-    export { edge_16 as edge };
+    let chin_2: number;
+    export { chin_2 as chin };
+    let tip_28: number[];
+    export { tip_28 as tip };
+    let edge_17: number[];
+    export { edge_17 as edge };
     export namespace short_6 {
-        let hand_28: number[];
-        export { hand_28 as hand };
-        let tip_28: number[];
-        export { tip_28 as tip };
-        let edge_17: number[];
-        export { edge_17 as edge };
+        let hand_29: number[];
+        export { hand_29 as hand };
+        let chin_3: number;
+        export { chin_3 as chin };
+        let tip_29: number[];
+        export { tip_29 as tip };
+        let edge_18: number[];
+        export { edge_18 as edge };
     }
     export { short_6 as short };
 }

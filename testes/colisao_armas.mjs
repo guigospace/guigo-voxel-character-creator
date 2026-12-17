@@ -15,6 +15,8 @@
 // personalizada que ocupe o envelope inteiro pode encostar no corpo nesses quadros.
 // Armas de duas mãos: mede também, em cada quadro, a distância entre o centro do punho esquerdo e a
 // pegada secundária do arquétipo (posta na arma); o máximo vai no relatório (Idle, Walk, Run, Attack, Aim).
+// Chão: em cada quadro, a altura do ponto mais baixo da arma desenhada acima do chão (y = 0, a sola dos pés
+// parados); abaixo de 0 (a arma atravessa o chão) é falha.
 //
 // Corpos: 3 alturas × 3 larguras (cabelo padrão), nas 3 alturas os cabelos/chapéus mais volumosos
 // (cacheado, chapéu de mago, chifres de carneiro, elmo viking, capuz) e as 7 raças prontas (RACES:
@@ -125,7 +127,13 @@ function celulasDe(geo) {
   return { c, min, max, g0, dim, lb, cand };
 }
 const MARGEM = 5;
-const cacheAmostras = new WeakMap(), cacheCelulas = new WeakMap();
+const cacheAmostras = new WeakMap(), cacheCelulas = new WeakMap(), cacheVertices = new WeakMap();
+// vértices distintos de uma malha (para a altura mínima ao chão)
+function verticesDe(geo) {
+  const pos = geo.getAttribute('position').array, vistos = new Set(), out = [];
+  for (let i = 0; i < pos.length; i += 3) { const k = `${pos[i]},${pos[i + 1]},${pos[i + 2]}`; if (!vistos.has(k)) { vistos.add(k); out.push(pos[i], pos[i + 1], pos[i + 2]); } }
+  return Float32Array.from(out);
+}
 const visivel = (o) => { for (let x = o; x; x = x.parent) if (!x.visible) return false; return true; };
 const dentroDeArma = (m) => { for (let x = m; x; x = x.parent) if (x.name === 'ArmaD' || x.name === 'ArmaE') return x.name.slice(-1); return null; };
 
@@ -152,7 +160,18 @@ function medir(p, a2m, clipesSo) {
   const punho = ante ? A.fistCenter(ante) : null;
 
   const inv = new THREE.Matrix4(), M = new THREE.Matrix4(), e3 = new THREE.Vector3(), w1 = new THREE.Vector3(), w2 = new THREE.Vector3();
-  const res = {}, maos = {};
+  const res = {}, maos = {}, chao = {};
+  // altura mínima da arma desenhada acima do chão (m), por clipe
+  const medirChao = (clipe, f) => {
+    let m = Infinity;
+    for (const am of armas) {
+      if (!visivel(am)) continue;
+      if (!cacheVertices.has(am.geometry)) cacheVertices.set(am.geometry, verticesDe(am.geometry));
+      const v = cacheVertices.get(am.geometry), e = am.matrixWorld.elements;
+      for (let i = 0; i < v.length; i += 3) { const y = e[1] * v[i] + e[5] * v[i + 1] + e[9] * v[i + 2] + e[13]; if (y < m) m = y; }
+    }
+    if (m < Infinity && (!chao[clipe] || m < chao[clipe].min)) chao[clipe] = { min: m, quadro: f };
+  };
   const guardar = (clipe, rot, f, d, ponto) => {
     const k = clipe + '|' + rot;
     if (!res[k] || d < res[k].min) res[k] = { clip: clipe, rot, min: d, quadro: f, ponto };
@@ -241,6 +260,7 @@ function medir(p, a2m, clipesSo) {
       raiz.updateMatrixWorld(true);
       if (a2m.envelope) for (const cx of caixas) medirCaixa(nome, f, cx);
       medirArmas(nome, f);
+      medirChao(nome, f);
       if (pegada && punho) {
         w1.copy(pegada).applyMatrix4(malhaD.matrixWorld); w2.copy(punho).applyMatrix4(ante.matrixWorld);
         const d = w1.distanceTo(w2);
@@ -251,12 +271,12 @@ function medir(p, a2m, clipesSo) {
   }
   const clipes = {};
   for (const v of Object.values(res)) (clipes[v.clip] ||= {})[v.rot] = { min: v.min, quadro: v.quadro, ponto: v.ponto };
-  return { clipes, maos };
+  return { clipes, maos, chao };
 }
 
 // ---------- medição ----------
 const t0 = performance.now();
-const resumo = {}, porRaca = {}, maoPegada = {}, falhas = [], avisos = [];
+const resumo = {}, porRaca = {}, maoPegada = {}, chaoArma = {}, chaoRaca = {}, falhas = [], avisos = [];
 // só os clipes de arma (os de animations/weapons.js); as ações (Jump, Death, Sit…) não seguram a arma em pose própria
 const CLIPES_ARMA = ['Idle', 'Walk', 'Run', 'Attack', 'Block', 'Aim'];
 const clipesSo = args.clipe ? String(args.clipe).split(',') : CLIPES_ARMA;
@@ -280,6 +300,13 @@ for (const m of maos) {
         if (v.min < limite) falhas.push(`${m.id} ${c.id} ${clipe} ${rot}: ${fmt(v.min)} voxel (quadro ${v.quadro})`);
       } else if (v.min < limite) avisos.push(`${m.id} ${c.id} ${clipe} ${rot}: ${fmt(v.min)} voxel (quadro ${v.quadro})`);
     }
+    for (const [clipe, v] of Object.entries(r.chao)) {
+      const ca = (chaoArma[m.id] ||= {});
+      if (!ca[clipe] || v.min < ca[clipe].min) ca[clipe] = { min: v.min, body: c.id, quadro: v.quadro };
+      const cr = (chaoRaca[m.id] ||= {});
+      if (!cr[c.race] || v.min < cr[c.race].min) cr[c.race] = { min: v.min, body: c.id, clip: clipe, quadro: v.quadro };
+      if (v.min < 0) falhas.push(`${m.id} ${c.id} ${clipe} chão: ${fmt(v.min)} voxel (quadro ${v.quadro})`);
+    }
     for (const [clipe, v] of Object.entries(r.maos)) {
       const mp = (maoPegada[m.id] ||= {});
       if (!mp[clipe] || v.max > mp[clipe].max) mp[clipe] = { max: v.max, body: c.id, quadro: v.quadro };
@@ -289,6 +316,7 @@ for (const m of maos) {
   console.log(`${m.id.padEnd(17)} arma:     ${linha('arma×').join(args.porClipe ? '\n                            ' : ' | ')}`);
   const le = linha('envelope×');
   if (le.length) console.log(`${''.padEnd(17)} envelope: ${le.join(args.porClipe ? '\n                            ' : ' | ')}`);
+  if (chaoArma[m.id]) console.log(`${''.padEnd(17)} chão (altura mín. da arma): ${Object.entries(chaoArma[m.id]).map(([cl, v]) => `${cl} ${fmt(v.min)}${v.min < 0 ? '!' : ''} (${v.body}@${v.quadro})`).join(' | ')}`);
   if (maoPegada[m.id]) console.log(`${''.padEnd(17)} mão esquerda × pegada (máx.): ${Object.entries(maoPegada[m.id]).map(([cl, v]) => `${cl} ${fmt(v.max)} (${v.body}@${v.quadro})`).join(' | ')}`);
 }
 // tabela por raça (arma desenhada: menor distância a qualquer parte)
@@ -296,9 +324,12 @@ const racasUsadas = RACAS.filter((r) => maos.some((m) => porRaca[m.id][r]));
 console.log('\nArma desenhada, menor distância por raça (voxels):');
 console.log(''.padEnd(17) + racasUsadas.map((r) => ant('race', r).padStart(9)).join(''));
 for (const m of maos) console.log(m.id.padEnd(17) + racasUsadas.map((r) => (porRaca[m.id][r] ? fmt(porRaca[m.id][r].min) + (porRaca[m.id][r].min < limite ? '!' : ' ') : '').padStart(9)).join(''));
-console.log(`\nCritério: arma desenhada a ≥ ${limite / VOXEL} voxel de cabeça, tronco e pernas ('!' = abaixo). Envelope máximo: só aviso.`);
+console.log('\nAltura mínima da arma desenhada acima do chão, por raça (voxels; todos os clipes de arma):');
+console.log(''.padEnd(17) + racasUsadas.map((r) => ant('race', r).padStart(9)).join(''));
+for (const m of maos) console.log(m.id.padEnd(17) + racasUsadas.map((r) => (chaoRaca[m.id]?.[r] ? fmt(chaoRaca[m.id][r].min) + (chaoRaca[m.id][r].min < 0 ? '!' : ' ') : '').padStart(9)).join(''));
+console.log(`\nCritério: arma desenhada a ≥ ${limite / VOXEL} voxel de cabeça, tronco e pernas e acima do chão ('!' = abaixo). Envelope máximo: só aviso.`);
 console.log(`${corpos.length} corpos × ${maos.length} configurações de mão; ${formatarTempo(performance.now() - t0)}`);
-if (args.json) fs.writeFileSync(path.resolve(RAIZ, args.json), JSON.stringify({ limiteVoxels: limite / VOXEL, resumo, porRaca, maoPegada, falhas, avisos }, null, 1) + '\n');
+if (args.json) fs.writeFileSync(path.resolve(RAIZ, args.json), JSON.stringify({ limiteVoxels: limite / VOXEL, resumo, porRaca, maoPegada, chaoArma, chaoRaca, falhas, avisos }, null, 1) + '\n');
 console.log(`${avisos.length} aviso(s) do envelope abaixo de ${limite / VOXEL} voxel${avisos.length && !args.verAvisos ? ' (--verAvisos lista)' : ''}`);
 if (args.verAvisos) avisos.forEach((f) => console.log(' ~', f));
 console.log(`${falhas.length} medição(ões) da arma desenhada abaixo do limite`);

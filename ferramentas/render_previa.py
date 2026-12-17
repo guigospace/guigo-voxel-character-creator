@@ -93,8 +93,11 @@ def grade(d):
     ob = bpy.data.objects.new('paineis', me); bpy.context.scene.collection.objects.link(ob)
     xs = [r['x'] for r in d['rotulos']]; ys = sorted(set(r['y'] for r in d['rotulos']))
     m = d.get('margem', 0.85)
-    x0, x1 = min(xs) - m, max(xs) + m
-    y0, y1 = min(ys) - 0.15, max(ys) + 2.15
+    # a margem cresce até caber tudo o que foi desenhado (uma lâmina comprida de lado sai do painel)
+    vx = [v[0] for v in verts] or [0.0]
+    x0, x1 = min(min(xs) - m, min(vx) - 0.1), max(max(xs) + m, max(vx) + 0.1)
+    vz = [v[2] for v in verts] or [0.0]
+    y0, y1 = min(min(ys) - 0.15, min(vz) - 0.1), max(max(ys) + 2.15, max(vz) + 0.1)
     # chão de cada linha e rótulos
     for y in ys:   # linha do chão de cada fileira
         bpy.ops.mesh.primitive_cube_add(size=1, location=((x0 + x1) / 2, 0, y - 0.012))
