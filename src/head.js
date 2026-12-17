@@ -1,7 +1,8 @@
 // head.js — cabelos, acessórios de cabeça (orelhas, chifres, barba) e chapéus/capacetes.
 // Tudo entra no mesmo modelo de voxels (H); os chapéus cortam o cabelo que ficaria por cima.
+// Os desenhos daqui são registrados como peças em parts/builtin.js; a montagem fica em parts.js (hairMesh).
 import { color, mix, darken, hash, noise } from 'guigo-voxel-engine';
-import { HC, HZ, cellInHead } from './face.js';
+import { HW, HC, CH, HZ, cellInHead } from './face.js';
 
 // ======================================================================================
 // HAIRSTYLES (voxels na cabeça). Também recebe orelhas, chifres, barba e presas.
@@ -210,34 +211,43 @@ export function hairStreak(H, cfg) {
 }
 
 // ---------------- acessórios de cabeça ----------------
-export function headAccessories(H, cfg, hc) {
-  const acc = new Set(cfg.accessories || []), skin = color(cfg.skin), ca = color(cfg.accessoryColor);
-  if (acc.has('elfEars')) for (const s of [-1, 1]) for (let k = 0; k < 6; k++) {
-    const x = s < 0 ? -9 - k : 8 + k, y0 = 6 + Math.floor(k * 0.6), y1 = 9 + Math.floor(k * 0.9);
-    for (let y = y0; y < y1 + (k === 5 ? 1 : 0); y++) for (let z = -2; z < 0; z++)
-      H.set(x, y, z, z === -1 && k < 4 && y > y0 && y < y1 - 1 ? mix(skin, 'D07070', 0.3) : skin);
-  }
-  if (acc.has('catEars')) for (const s of [-1, 1]) for (let k = 0; k < 6; k++) {
-    const w = 6 - k, cx = s * 5.5 - 0.5;
-    for (let x = Math.round(cx - w / 2); x < Math.round(cx - w / 2) + w; x++) for (let z = -2; z < 1; z++) {
-      const edge = x === Math.round(cx - w / 2) || x === Math.round(cx - w / 2) + w - 1 || k >= 4;
-      H.set(x, 16 + k, z, z === 0 && !edge ? color('F2A7B0') : hc(x, 16 + k, z, 9));
+// Um desenho por peça (registradas em parts/builtin.js). Os pares (orelhas, chifres) desenham um lado
+// por chamada (s = -1 direito, +1 esquerdo), na mesma ordem de antes: lado direito inteiro, depois o esquerdo.
+export const HEAD_ACCESSORIES = {
+  elfEars(H, cfg, hc, s) {
+    const skin = color(cfg.skin);
+    for (let k = 0; k < 6; k++) {
+      const x = s < 0 ? -9 - k : 8 + k, y0 = 6 + Math.floor(k * 0.6), y1 = 9 + Math.floor(k * 0.9);
+      for (let y = y0; y < y1 + (k === 5 ? 1 : 0); y++) for (let z = -2; z < 0; z++)
+        H.set(x, y, z, z === -1 && k < 4 && y > y0 && y < y1 - 1 ? mix(skin, 'D07070', 0.3) : skin);
     }
-  }
-  if (acc.has('horns')) for (const s of [-1, 1])
+  },
+  catEars(H, cfg, hc, s) {
+    for (let k = 0; k < 6; k++) {
+      const w = 6 - k, cx = s * 5.5 - 0.5;
+      for (let x = Math.round(cx - w / 2); x < Math.round(cx - w / 2) + w; x++) for (let z = -2; z < 1; z++) {
+        const edge = x === Math.round(cx - w / 2) || x === Math.round(cx - w / 2) + w - 1 || k >= 4;
+        H.set(x, 16 + k, z, z === 0 && !edge ? color('F2A7B0') : hc(x, 16 + k, z, 9));
+      }
+    }
+  },
+  horns(H, cfg, hc, s) {
+    const ca = color(cfg.accessoryColor);
     H.curve([[s * 4.5, 15, 3], [s * 5.5, 18, 3], [s * 6.5, 20.5, 0.5], [s * 6.8, 21.5, -2.5], [s * 6.2, 21.8, -5]], 1.9, 0.5,
       (x, y, z, t) => mix(ca, mix(ca, 'E8D8C0', 0.6), t));
+  },
   // chifres curvos (de cabra): sobem, curvam para trás e descem; accessoryColor2 pinta o da esquerda
-  if (acc.has('curvedHorns')) for (const s of [-1, 1]) {
+  curvedHorns(H, cfg, hc, s) {
+    const ca = color(cfg.accessoryColor);
     const base = s < 0 ? ca : color(cfg.accessoryColor2 || cfg.accessoryColor), pale = mix(base, 'FFFFFF', 0.28);
     H.curve([[s * 5, 15, 1], [s * 6.2, 18, 0.5], [s * 8.2, 19.4, -1.2], [s * 10.2, 18.8, -2.8], [s * 11.2, 16.8, -3], [s * 11, 14.8, -1.8], [s * 10.2, 13.6, -0.6]],
       2, 0.55, (x, y, z, t) => (Math.floor(t * 14) % 3 === 2 ? pale : mix(base, darken(base, 0.75), t)));
-  }
-  if (acc.has('ramHorns')) for (const s of [-1, 1]) {
+  },
+  ramHorns(H, cfg, hc, s) {
     const pts = []; for (let i = 0; i <= 14; i++) { const a = i / 14 * Math.PI * 1.7; pts.push([s * (8.5 + i * 0.22), 12 + 4.2 * Math.cos(a), -0.5 - 4.2 * Math.sin(a)]); }
     H.curve([[s * 6, 15, 1], ...pts], 2.2, 0.8, (x, y, z, t) => (Math.floor(t * 18) % 2 ? color('C8B48C') : color('A8946C')));
-  }
-  if (acc.has('beard')) {
+  },
+  beard(H, cfg, hc) {
     for (let x = -8; x < 8; x++) for (let y = -6; y < 9; y++) for (let z = 3; z < HZ + 2; z++) {
       if (cellInHead(x, y, z)) continue;
       const ax = Math.abs(x + 0.5);
@@ -248,9 +258,10 @@ export function headAccessories(H, cfg, hc) {
       if (y < 0 && ax <= 7.5 - (-y) * 0.7 && z >= HZ - 6 && z <= HZ + 1) ok = true;             // barba abaixo do queixo
       if (ok) H.set(x, y, z, hc(x, y + 14, z, 8, y < -4));
     }
-  }
-  if (cfg.mouth === 'tusks') for (const x of [-3, 2]) { H.set(x, 2, HZ, [0.95, 0.94, 0.86]); H.set(x, 3, HZ, [0.95, 0.94, 0.86]); }
-}
+  },
+};
+// presas da boca 'tusks': saem da frente do rosto (voxels no modelo do cabelo)
+export function tusksVoxels(H) { for (const x of [-3, 2]) { H.set(x, 2, HZ, [0.95, 0.94, 0.86]); H.set(x, 3, HZ, [0.95, 0.94, 0.86]); } }
 
 // ======================================================================================
 // CABEÇA: chapéus e capacetes (entram no mesmo modelo do cabelo e cortam o que ficaria por cima)
@@ -337,3 +348,10 @@ export const HEADWEAR = {
     H.box(-2, 5, -11, -1, 11, -10, c1); H.box(1, 6, -11, 2, 11, -10, c1);
   },
 };
+
+/**
+ * Espaço da cabeça para quem desenha peças no modelo do cabelo (coordenadas locais da cabeça, em voxels:
+ * x -8..8, y 0..16 do queixo ao topo, z -7..7 com a frente plana em z = 7; o personagem olha para +z e o
+ * lado direito dele é -x).
+ */
+export const HEAD_SPACE = { HW, HC, CH, HZ, cellInHead, touchesHead, headSdf, inBangs };

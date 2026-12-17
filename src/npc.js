@@ -10,6 +10,7 @@
 
 import { OPTIONS, PALETTES, DEFAULT_CONFIG, RACES, outfit, EXCLUDED_FROM_RANDOM } from './options.js';
 import { legacyValue } from './legacyConfig.js';
+import { extraRandomParts, randomOptions } from './parts/store.js';
 
 // ======================================================================================
 // Sorteio determinístico
@@ -48,7 +49,8 @@ const stripAccents = (t) => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').t
 const GRAY_HAIR = ['E8E8EE', 'D2D2DA', 'B8B8C4', '9A9AA6'];
 const HAIR_NATURAL = [['2B1E1A', 5], ['5A3A22', 5], ['B5482A', 2], ['C9A15A', 3], ['EEE0B8', 1.5], ['3B3B4A', 1]];
 const HAIR_FANTASY = ['D84A8A', '4A7BD8', '5FBF7A', '8E44AD', 'D63A2F'];
-const ALL_HAIRSTYLES = OPTIONS.hair.map((c) => c[0]).filter((c) => !EXCLUDED_FROM_RANDOM.has(c));
+// cabelos do pacote marcados como sorteáveis (random); os de jogos entram em randomNpc() (extraRandomParts)
+const ALL_HAIRSTYLES = randomOptions('hair').map((c) => c[0]).filter((c) => !EXCLUDED_FROM_RANDOM.has(c));
 
 /**
  * @typedef {object} RaceTable
@@ -306,7 +308,9 @@ export function randomNpc(race, seed = Math.floor(Math.random() * 4294967296), o
   const skin = s.weighted(T.skin);
 
   // cabelo: o papel pode preferir estilos curtos (elmo, guarda); mulheres ganham estilos mais compridos
-  let hairChoices = T.hair;
+  // peças sorteáveis registradas pelo jogo (random) entram nas listas da raça com o peso delas
+  const extra = (slot) => extraRandomParts(slot, k).map((p) => [p.id, p.weight]);
+  let hairChoices = [...T.hair, ...extra('hair')];
   if (P.hair) hairChoices = prefer(hairChoices, P.hair);
   if (female) hairChoices = hairChoices.filter(([c]) => c !== 'mohawk' || T === RACE_TABLES.orc).map(([c, w]) => [c, ['long', 'braid', 'ponytail', 'bun', 'pigtails', 'bob'].includes(c) ? w * 1.6 : c === 'bald' ? w * 0.2 : w]);
   else hairChoices = hairChoices.map(([c, w]) => [c, ['pigtails', 'bun'].includes(c) ? w * 0.2 : w]);
@@ -318,8 +322,9 @@ export function randomNpc(race, seed = Math.floor(Math.random() * 4294967296), o
   } else if (!young && s.chance(0.1)) hairColor = s.pick(GRAY_HAIR);   // fios prateados precoces
 
   // chapéu (respeita a anatomia: chifres e orelhas de gato não cabem sob chapéus)
-  let headwear = s.weighted(P.headwear);
-  if (!T.headwearOk.includes(headwear)) headwear = T.headwearOk.includes('bandana') && headwear !== 'none' && s.chance(0.4) ? 'bandana' : 'none';
+  const extraHeadwear = extra('headwear');
+  let headwear = s.weighted([...P.headwear, ...extraHeadwear]);
+  if (!T.headwearOk.includes(headwear) && !extraHeadwear.some(([id]) => id === headwear)) headwear = T.headwearOk.includes('bandana') && headwear !== 'none' && s.chance(0.4) ? 'bandana' : 'none';
 
   // conjunto e cores
   const outfitId = s.weighted(P.outfits.filter(([c]) => c !== 'dress' || female));
@@ -332,6 +337,7 @@ export function randomNpc(race, seed = Math.floor(Math.random() * 4294967296), o
   for (const [a, p] of T.optional) if (s.chance(p)) acc.add(a);
   for (const [a, p] of P.accessories) if (s.chance(p)) acc.add(a);
   if (k === 'demon') acc.add(s.chance(0.3) ? 'ramHorns' : 'horns');
+  for (const slot of ['headAccessory', 'wings', 'tail']) for (const p of extraRandomParts(slot, k)) if (s.chance(p.chance)) acc.add(p.id);
 
   // barba: anões homens quase sempre; humanos/demônios/orcs às vezes (mais em idosos); nunca em mulheres, fadas e felinos
   const beardOk = !female && k !== 'fairy' && k !== 'feline';
@@ -341,13 +347,13 @@ export function randomNpc(race, seed = Math.floor(Math.random() * 4294967296), o
 
   // rosto
   const smiles = ['smile', 'small', 'open'];
-  let mouth = s.weighted(T.mouths);
-  let brows = s.weighted(T.brows);
+  let mouth = s.weighted([...T.mouths, ...extra('mouth')]);
+  let brows = s.weighted([...T.brows, ...extra('eyebrows')]);
   let expression = s.weighted(T.expressions);
   if (old) { if (['open', 'smile'].includes(mouth) && s.chance(0.5)) mouth = s.pick(['line', 'small']); if (T.brows.some(([c]) => c === 'thick') && s.chance(0.5)) brows = 'thick'; }
   if (young && smiles.includes(mouth) && s.chance(0.3)) expression = 'happy';
   if (options.expression) expression = legacyValue('expression', options.expression);
-  const eyes = s.weighted(T.eyes), eyeColor = s.pick(T.eyeColor);
+  const eyes = s.weighted([...T.eyes, ...extra('eyes')]), eyeColor = s.pick(T.eyeColor);
   const blush = !old && s.chance(T.blush);
   const accessoryColor = s.pick(T.accessoryColor);
   const bust = s.pick(OPTIONS.busts)[0];

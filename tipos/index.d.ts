@@ -1,6 +1,10 @@
 export { createCharacter } from "./character.js";
 export * from "./weapons/index.js";
 export type Character = import("./character.js").Character;
+export type PartSlot = import("./parts/store.js").PartSlot;
+export type PartDefinition = import("./parts/registry.js").PartDefinition;
+export type HeadDrawContext = import("./parts/registry.js").HeadDrawContext;
+export type BodyDrawContext = import("./parts/registry.js").BodyDrawContext;
 export { OPTIONS, PALETTES, OUTFITS, outfit, DEFAULT_CONFIG, RACES, CHARACTERS, normalize, randomConfig } from "./options.js";
 export { registerClips, createClips } from "./animations/base.js";
 export { createFaceLife, mouthShapesFromText } from "./faceLife.js";
@@ -8,4 +12,5 @@ export { randomNpc, crowd, NPC_RACES, NPC_ROLES } from "./npc.js";
 export { LEGACY_KEYS, LEGACY_VALUES, fromLegacy, legacyValue } from "./legacyConfig.js";
 export { portrait, portraitPNG, portraitBatch, disposePortraits } from "./portrait.js";
 export { MOUTH_SHAPES, SCARS, FACE_PAINTS, buildFace, faceGeometries } from "./face.js";
-export { context, torsoMeshes, capePart, legPart, armPart, headPart, faceMesh, hairMesh, wingParts, tailPart } from "./parts.js";
+export { context, torsoMeshes, capePart, legPart, armPart, headPart, faceMesh, hairMesh, wingParts, tailPart, SLOT_BUILDERS, headDrawContext, bodyDrawContext } from "./parts.js";
+export { registerPart, unregisterPart, listParts, getPart, validatePart, normalizeParts, SLOTS, SLOT_IDS, SLOT_BOUNDS, FACE_AREAS, RECIPE_KEYS } from "./parts/registry.js";

@@ -16,3 +16,9 @@ node ferramentas/montar.mjs --modelo <modelo.src.html> --saida <arquivo.html> --
 - `--colado <pacote>`: imports desse pacote também somem (os módulos dele foram colados).
 - Avisa quando dois módulos declaram o mesmo nome de topo.
 - O app usa direto, sem `import`, os nomes exportados (`DEFAULT_CONFIG`, `RACES`, `OPTIONS`, `createCharacter`…): eles são contrato com o modelo.
+
+## previa_pecas.mjs
+
+`node ferramentas/previa_pecas.mjs` registra as peças de `exemplos/pecas_personalizadas.js` e grava em `previas/pecas/`
+`personagem.png` (corpo inteiro de frente e de costas; cabeça aberta, meio fechada e fechada) e `olho_gema.png` (rosto plano:
+parado / meio fechado / fechado × neutro, feliz, com raiva, triste e maliciosa). Render por software (sem WebGL nem Blender).

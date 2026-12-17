@@ -1371,6 +1371,146 @@ function fromLegacy(cfg) {
   return out;
 }
 
+// parts/store.js — armazenamento das peças registradas (sem dependências: face.js, parts.js e options.js
+// leem daqui). Quem registra e valida é parts/registry.js; as peças do pacote estão em parts/builtin.js.
+
+/**
+ * Encaixes (slots) de peça. Cada encaixe diz em que campo da configuração a peça é escolhida
+ * (`key`; os acessórios dividem o campo-lista `accessories`), qual peça vale quando a escolhida
+ * não existe (`fallback`) e o que precisa ser remontado quando a peça muda (`rebuilds`: malhas/ossos),
+ * para a futura troca de equipamento.
+ * @typedef {'hair' | 'headAccessory' | 'headwear' | 'eyes' | 'eyebrows' | 'mouth' | 'expression' |
+ *   'top' | 'bottom' | 'shoes' | 'gloves' | 'wings' | 'tail' | 'cape' | 'bodyAccessory'} PartSlot
+ */
+
+/**
+ * @typedef {object} SlotInfo
+ * @property {string} key campo da configuração
+ * @property {boolean} multi true = acessório (vários ao mesmo tempo, na lista cfg.accessories)
+ * @property {string} [fallback] peça usada quando a da configuração não está registrada (encaixes simples)
+ * @property {string} options nome da lista em OPTIONS
+ * @property {string[]} rebuilds malhas/ossos que mudam quando a peça muda (caminho a partir do Quadril)
+ * @property {string} label nome do encaixe na interface
+ */
+
+/** @type {Record<PartSlot, SlotInfo>} */
+const SLOTS = {
+  hair:          { key: 'hair', multi: false, fallback: 'short', options: 'hair', rebuilds: ['Cabeca (cabelo)'], label: 'Cabelo' },
+  headAccessory: { key: 'accessories', multi: true, options: 'accessories', rebuilds: ['Cabeca (cabelo)'], label: 'Acessório de cabeça' },
+  headwear:      { key: 'headwear', multi: false, fallback: 'none', options: 'headwear', rebuilds: ['Cabeca (cabelo)'], label: 'Chapéu / capacete' },
+  eyes:          { key: 'eyes', multi: false, fallback: 'anime', options: 'eyes', rebuilds: ['Cabeca/Rosto'], label: 'Olhos' },
+  eyebrows:      { key: 'brows', multi: false, fallback: 'thin', options: 'brows', rebuilds: ['Cabeca/Rosto'], label: 'Sobrancelhas' },
+  mouth:         { key: 'mouth', multi: false, fallback: 'small', options: 'mouths', rebuilds: ['Cabeca/Rosto', 'Cabeca (cabelo)'], label: 'Boca' },
+  expression:    { key: 'expression', multi: false, fallback: 'neutral', options: 'expressions', rebuilds: ['Cabeca/Rosto'], label: 'Expressão' },
+  top:           { key: 'top', multi: false, fallback: 'tunic', options: 'tops', rebuilds: ['Tronco', 'BracoD', 'BracoE', 'PernaD', 'PernaE'], label: 'Parte de cima' },
+  bottom:        { key: 'bottom', multi: false, fallback: 'pants', options: 'bottoms', rebuilds: ['Tronco', 'PernaD', 'PernaE'], label: 'Parte de baixo' },
+  shoes:         { key: 'shoes', multi: false, fallback: 'boots', options: 'shoes', rebuilds: ['PernaD', 'PernaE'], label: 'Sapatos' },
+  gloves:        { key: 'gloves', multi: false, fallback: 'none', options: 'gloves', rebuilds: ['AntebracoD', 'AntebracoE'], label: 'Luvas' },
+  wings:         { key: 'accessories', multi: true, options: 'accessories', rebuilds: ['AsaD', 'AsaE'], label: 'Asas' },
+  tail:          { key: 'accessories', multi: true, options: 'accessories', rebuilds: ['Rabo'], label: 'Rabo' },
+  cape:          { key: 'accessories', multi: true, options: 'accessories', rebuilds: ['Capa'], label: 'Capa' },
+  bodyAccessory: { key: 'accessories', multi: true, options: 'accessories', rebuilds: ['Tronco'], label: 'Acessório do corpo' },
+};
+const SLOT_IDS = /** @type {PartSlot[]} */ (Object.keys(SLOTS));
+
+/** @type {Map<string, Map<string, any>>} encaixe → (id → definição) */
+const STORE = new Map(SLOT_IDS.map((s) => [s, new Map()]));
+const SEQUENCE = new Map();   // 'encaixe:id' → ordem do primeiro registro (a ordem dos menus)
+let nextSequence = 0;
+
+/** Guarda a definição (já validada). Sobrescrever mantém a posição no menu. */
+function storePart(slot, def) {
+  const k = slot + ':' + def.id;
+  if (!SEQUENCE.has(k)) SEQUENCE.set(k, nextSequence++);
+  STORE.get(slot).set(def.id, def);
+}
+/** Tira a definição do armazenamento. */
+function dropPart(slot, id) {
+  SEQUENCE.delete(slot + ':' + id);
+  return STORE.get(slot).delete(id);
+}
+
+/**
+ * Definição registrada de uma peça (ou undefined).
+ * @param {PartSlot} slot
+ * @param {string} id
+ */
+function getPart(slot, id) { const m = STORE.get(slot); return m ? m.get(id) : undefined; }
+
+/**
+ * Definição da peça escolhida, ou a do `fallback` do encaixe quando ela não está registrada.
+ * @param {PartSlot} slot
+ * @param {string} id
+ */
+function partOrFallback(slot, id) { return getPart(slot, id) || getPart(slot, SLOTS[slot].fallback); }
+
+/**
+ * Definições registradas num encaixe, na ordem de registro.
+ * @param {PartSlot} slot
+ * @returns {any[]}
+ */
+function partDefinitions(slot) { const m = STORE.get(slot); return m ? [...m.values()] : []; }
+
+/** Ordem de menu (ordem do primeiro registro, comum a todos os encaixes). */
+const partSequence = (slot, id) => SEQUENCE.get(slot + ':' + id) ?? Infinity;
+
+/** Encaixe de acessório (headAccessory, wings, tail, cape, bodyAccessory) em que um id está registrado. */
+function accessorySlot(id) {
+  for (const s of SLOT_IDS) if (SLOTS[s].multi && STORE.get(s).has(id)) return s;
+  return undefined;
+}
+
+/**
+ * Pares [id, nome] de um encaixe para os menus (peças com `menu: false` ficam de fora). Para os
+ * acessórios (`accessories`), todos os encaixes de acessório juntos, na ordem de registro.
+ * @param {PartSlot | 'accessories'} slot
+ * @returns {Array<[string, string]>}
+ */
+function partOptions(slot) {
+  const slots = slot === 'accessories' ? SLOT_IDS.filter((s) => SLOTS[s].multi) : [slot];
+  const list = [];
+  for (const s of slots) for (const d of partDefinitions(s)) if (d.menu !== false) list.push([s, d]);
+  if (slots.length > 1) list.sort((a, b) => partSequence(a[0], a[1].id) - partSequence(b[0], b[1].id));
+  return list.map(([, d]) => [d.id, d.name]);
+}
+
+/**
+ * Peças sorteáveis de um encaixe (`random` verdadeiro), na ordem do menu.
+ * @param {PartSlot | 'accessories'} slot
+ * @returns {Array<[string, string]>}
+ */
+function randomOptions(slot) {
+  return partOptions(slot).filter(([id]) => {
+    const d = slot === 'accessories' ? getPart(accessorySlot(id), id) : getPart(slot, id);
+    return d && !!d.random;
+  });
+}
+
+// peças do pacote (registradas por parts/builtin.js): os NPCs usam as tabelas por raça para elas e só
+// acrescentam as peças sorteáveis de fora do pacote
+const PACKAGE_PARTS = new Set();
+/** Marca as peças registradas até agora como peças do pacote (chamado no fim de parts/builtin.js). */
+function markPackageParts() { for (const s of SLOT_IDS) for (const id of STORE.get(s).keys()) PACKAGE_PARTS.add(s + ':' + id); }
+/** A peça é do pacote (mesmo que um jogo a tenha sobrescrito)? */
+const isPackagePart = (slot, id) => PACKAGE_PARTS.has(slot + ':' + id);
+
+/**
+ * Peças sorteáveis registradas por fora do pacote (pelo jogo), com o peso, a chance e as raças.
+ * @param {PartSlot} slot
+ * @param {string} [race] raça do NPC: peças com `random.races` só entram nessas raças
+ * @returns {Array<{ id: string, weight: number, chance: number }>}
+ */
+function extraRandomParts(slot, race) {
+  const out = [];
+  for (const d of partDefinitions(slot)) {
+    if (!d.random || isPackagePart(slot, d.id)) continue;
+    const r = typeof d.random === 'object' ? d.random : {};
+    if (race && Array.isArray(r.races) && !r.races.includes(race)) continue;
+    out.push({ id: d.id, weight: r.weight ?? 1, chance: r.chance ?? 0.15 });
+  }
+  return out;
+}
+
 // options.js — opções do criador, paletas, conjuntos de roupa, raças, padrão, normalize() e medidas do corpo.
 // A configuração do personagem é um objeto simples (salve como JSON); normalize() abre configs antigas.
 
@@ -1378,34 +1518,26 @@ function fromLegacy(cfg) {
 // ======================================================================================
 // OPÇÕES
 // ======================================================================================
+// As listas de peças (cabelos, olhos, bocas, roupas, chapéus, acessórios…) são lidas do registro de
+// peças a cada acesso (parts/registry.js): uma peça registrada por um jogo aparece aqui (e no criador).
 const OPTIONS = {
-  hair: [['bald', 'Careca'], ['short', 'Curto'], ['spiky', 'Espetado'], ['bob', 'Chanel'], ['long', 'Longo liso'],
-    ['ponytail', 'Rabo de cavalo'], ['pigtails', 'Maria-chiquinha'], ['bun', 'Coque'], ['mohawk', 'Moicano'],
-    ['curly', 'Cacheado volumoso'], ['braid', 'Trança longa'], ['voluminous', 'Longo armado']],
-  expressions: [['neutral', 'Neutro'], ['happy', 'Feliz'], ['sad', 'Triste'], ['angry', 'Com raiva'], ['laughing', 'Rindo'], ['surprised', 'Surpreso'],
-    ['drooling', 'Babando'], ['sly', 'Maliciosa'], ['bored', 'Entediada'], ['crazed', 'Descontrolada']],
-  eyes: [['neutral', 'Neutro'], ['simple', 'Simples'], ['almond', 'Amendoado'], ['dot', 'Pontinho'],
-    ['anime', 'Anime'], ['round', 'Redondo'], ['feline', 'Felino'], ['happy', 'Fechados'], ['serene', 'Sereno'],
-    ['cross', 'Cruz'], ['wide', 'Arregalado']],
-  brows: [['thin', 'Fina'], ['straight', 'Reta'], ['thick', 'Grossa'], ['arched', 'Arqueada'], ['short', 'Curta'], ['none', 'Nenhuma']],
-  mouths: [['small', 'Pequena'], ['smile', 'Sorriso'], ['open', 'Aberta'], ['tusks', 'Presas'], ['fangs', 'Caninos'],
-    ['line', 'Linha'], ['sad', 'Triste'], ['tongue', 'Língua'], ['teeth', 'Dentes'], ['cat', 'Gato :3']],
-  tops: [['tunic', 'Túnica com colete'], ['shirt', 'Camisa'], ['tankTop', 'Regata'], ['armor', 'Armadura'], ['robe', 'Robe'],
-    ['doublet', 'Gibão'], ['corset', 'Espartilho'], ['furs', 'Peles'], ['tabard', 'Tabardo'], ['noble', 'Nobre'], ['mantle', 'Manto'], ['gothic', 'Gótico (maid)']],
-  bottoms: [['pants', 'Calça'], ['shorts', 'Bermuda'], ['shortSkirt', 'Saia curta'], ['longSkirt', 'Saia longa'], ['loincloth', 'Tanga'], ['armor', 'Armadura'], ['ruffledSkirt', 'Saia com babados']],
-  shoes: [['boots', 'Botas'], ['tallBoots', 'Botas altas'], ['shoes', 'Sapatos'], ['metalBoots', 'Botas de metal'], ['furBoots', 'Botas de pelo'], ['barefoot', 'Descalço'], ['heels', 'Salto']],
-  gloves: [['none', 'Nenhuma'], ['leather', 'Luvas'], ['metal', 'Manoplas'], ['bracers', 'Braçadeiras'], ['long', 'Luvas longas']],
-  headwear: [['none', 'Nenhum'], ['wizardHat', 'Chapéu de mago'], ['hunterHat', 'Chapéu de caçador'], ['hood', 'Capuz'],
-    ['helmet', 'Elmo'], ['vikingHelmet', 'Elmo viking'], ['crown', 'Coroa'], ['bandana', 'Bandana']],
+  /** @returns {Array<[string, string]>} */ get hair() { return partOptions('hair'); },
+  /** @returns {Array<[string, string]>} */ get expressions() { return partOptions('expression'); },
+  /** @returns {Array<[string, string]>} */ get eyes() { return partOptions('eyes'); },
+  /** @returns {Array<[string, string]>} */ get brows() { return partOptions('eyebrows'); },
+  /** @returns {Array<[string, string]>} */ get mouths() { return partOptions('mouth'); },
+  /** @returns {Array<[string, string]>} */ get tops() { return partOptions('top'); },
+  /** @returns {Array<[string, string]>} */ get bottoms() { return partOptions('bottom'); },
+  /** @returns {Array<[string, string]>} */ get shoes() { return partOptions('shoes'); },
+  /** @returns {Array<[string, string]>} */ get gloves() { return partOptions('gloves'); },
+  /** @returns {Array<[string, string]>} */ get headwear() { return partOptions('headwear'); },
+  /** @returns {Array<[string, string]>} acessórios de todos os encaixes (cabeça, asas, rabo, capa, corpo) */
+  get accessories() { return partOptions('accessories'); },
   outfits: [['adventurer', 'Aventureira'], ['peasant', 'Camponês'], ['knight', 'Cavaleiro'], ['mage', 'Mago'],
     ['rogue', 'Ladino'], ['dress', 'Vestido'], ['barbarian', 'Bárbaro'], ['cleric', 'Clérigo'], ['noble', 'Nobre'], ['hunter', 'Caçador'], ['gothic', 'Gótica']],
   heights: [['short', 'Baixa'], ['medium', 'Média'], ['tall', 'Alta']],
   widths: [['narrow', 'Estreita'], ['medium', 'Média'], ['wide', 'Larga']],
   busts: [['small', 'Pequeno'], ['medium', 'Médio'], ['large', 'Grande']],
-  accessories: [['elfEars', 'Orelhas élficas'], ['catEars', 'Orelhas felinas'], ['horns', 'Chifres'],
-    ['ramHorns', 'Chifres de carneiro'], ['fairyWings', 'Asas de fada'], ['batWings', 'Asas de morcego'],
-    ['catTail', 'Rabo felino'], ['foxTail', 'Rabo de raposa'], ['dragonTail', 'Rabo de dragão'], ['beard', 'Barba'],
-    ['cape', 'Capa'], ['quiver', 'Aljava'], ['curvedHorns', 'Chifres curvos'], ['demonTail', 'Rabo demoníaco']],
 };
 
 const PALETTES = {
@@ -1474,10 +1606,13 @@ const RACES = {
 /**
  * Completa e normaliza uma configuração. Aceita o formato antigo (chaves e valores em português, até a
  * versão 0.1, e o campo bem antigo "roupa" + corRoupa1/2) e sempre devolve o formato novo.
+ * Peça não registrada (cabelo, olhos, chapéu, roupa…) vira a padrão do encaixe e acessório não registrado
+ * sai da lista, com aviso; arma personalizada não registrada vira a básica do mesmo arquétipo.
  * @param {object} [cfg]
+ * @param {string[]} [warnings] se dado, recebe os avisos (senão eles vão para console.warn)
  * @returns {object}
  */
-function normalize(cfg) {
+function normalize(cfg, warnings) {
   const input = fromLegacy(cfg) || {};
   const c = { ...DEFAULT_CONFIG, ...input };
   if (input.roupa && !input.top) {
@@ -1487,7 +1622,7 @@ function normalize(cfg) {
   }
   delete c.roupa; delete c.corRoupa1; delete c.corRoupa2;
   // armas: completa os campos e troca arma personalizada não registrada pela básica do mesmo arquétipo
-  return normalizeWeapons(c);
+  return normalizeParts(normalizeWeapons(c, warnings), warnings);
 }
 
 const indexOf = (list, v) => Math.max(0, list.findIndex(o => o[0] === v));
@@ -1503,7 +1638,8 @@ function measurements(cfg) {
   };
 }
 
-// opções novas que ficam fora dos sorteios (randomConfig, NPCs): sementes já usadas continuam dando o mesmo personagem
+// opções novas que ficam fora dos sorteios (randomConfig, NPCs): sementes já usadas continuam dando o mesmo personagem.
+// Nas peças, quem decide é o campo `random` de cada definição (randomOptions); esta lista vale para os conjuntos.
 const EXCLUDED_FROM_RANDOM = new Set(['voluminous', 'cross', 'wide', 'gothic']);
 
 // Personagens prontos (configs completas, como um JSON salvo)
@@ -1526,8 +1662,8 @@ function randomConfig(seed = Math.random() * 1e9) {
   const races = Object.values(RACES);
   const base = pick(races).config;
   return { ...DEFAULT_CONFIG, ...base, name: 'NPC', breasts: r() < 0.5, bust: pick(OPTIONS.busts)[0],
-    hair: pick(OPTIONS.hair)[0], hairColor: pick(PALETTES.hair), eyes: pick(OPTIONS.eyes)[0], eyeColor: pick(PALETTES.eyes),
-    mouth: base.mouth || pick(['small', 'smile', 'line', 'open']), brows: pick(OPTIONS.brows)[0], expression: 'neutral',
+    hair: pick(randomOptions('hair'))[0], hairColor: pick(PALETTES.hair), eyes: pick(randomOptions('eyes'))[0], eyeColor: pick(PALETTES.eyes),
+    mouth: base.mouth || pick(['small', 'smile', 'line', 'open', ...extraRandomParts('mouth').map((p) => p.id)]), brows: pick(randomOptions('eyebrows'))[0], expression: 'neutral',
     ...withOutfit(pick(OPTIONS.outfits)[0], pick(PALETTES.clothes), pick(PALETTES.clothes), { accessories: (base.accessories || []).filter(a => a !== 'cape' && a !== 'quiver') }) };
 }
 
@@ -1616,6 +1752,8 @@ function headGeometry(face, skin, bake) {
 }
 
 // ---------------- rosto ----------------
+// Tabelas das peças do pacote: viram peças registradas em parts/builtin.js (olhos, sobrancelhas, bocas,
+// expressões). O rosto é montado a partir do registro (getPart), não destas tabelas.
 const EYES = {
   //        linhas de cima para baixo; colunas de fora (x=-6) para dentro (x=-3) no olho direito
   neutral:    { y: 7, l: ['LLLL', 'SHDS', 'SDMS'] },
@@ -1660,10 +1798,11 @@ const MOUTHS = {
 // Como cada expressão altera o rosto
 const EXPRESSIONS = {
   neutral:   {},
-  happy:    { mouth: (b) => (['tusks', 'fangs', 'cat', 'teeth', 'tongue'].includes(b) ? b : 'smile'), eyes: 'noBottom' },
+  // mouth(id, definição): bocas com keep: ['happy'] (presas, caninos, gato, dentes, língua) ficam como estão
+  happy:    { mouth: (b, d) => (d && d.keep && d.keep.includes('happy') ? b : 'smile'), eyes: 'noBottom' },
   sad:   { mouth: () => 'sad', eyes: 'sad', brow: (c) => (c >= 2 ? 1 : 0) },
-  angry:    { mouth: (b) => (b === 'tusks' ? 'tusks' : 'snarl'), eyes: 'angry', brow: (c) => (c >= 2 ? -1 : 0) },
-  laughing:    { mouth: () => 'laugh', eyesOverride: 'happy', brow: () => 1 },
+  angry:    { mouth: (b, d) => (d && d.keep && d.keep.includes('angry') ? b : 'snarl'), eyes: 'angry', brow: (c) => (c >= 2 ? -1 : 0) },
+  laughing:    { mouth: () => 'laugh', eyesOverride: 'happy', brow: () => 1, blush: true },
   surprised: { mouth: () => 'oh', brow: () => 1 },
   // palpebra: quanto o olho fica fechado parado (1 = meio fechado); corar: rubor forte
   drooling:  { mouth: () => 'drool', brow: () => 1, flush: true },
@@ -1683,18 +1822,28 @@ const SPEECH = {
 const SCARS = ['none', 'eye', 'cheek', 'chin'];
 const FACE_PAINTS = ['none', 'tribal', 'band', 'dots', 'stripes'];
 
+/** Definição da expressão da configuração (a padrão, 'neutral', se não estiver registrada). */
+const expressionDef = (cfg) => partOrFallback('expression', cfg.expression) || {};
 /** Nome do estilo de olho efetivo (a expressão 'rindo' troca os olhos). */
-const eyeStyle = (cfg) => ((EXPRESSIONS[cfg.expression] || EXPRESSIONS.neutral).eyesOverride || cfg.eyes);
-/** Normaliza o estado: piscar 0|1|2 (olhos que já são fechados ignoram) e boca em MOUTH_SHAPES. */
+const eyeStyle = (cfg) => (expressionDef(cfg).eyesOverride || cfg.eyes);
+/** Definição do olho efetivo (o padrão do encaixe, 'anime', se não estiver registrado). */
+const eyeDef = (cfg) => partOrFallback('eyes', eyeStyle(cfg));
+/** Normaliza o estado: piscar 0|1|2 (olhos que já são fechados, blinks: false, ignoram) e boca em MOUTH_SHAPES. */
 function normalizeState(cfg, state = {}) {
   let blink = Math.max(0, Math.min(2, Math.round(Number(state.blink) || 0)));
-  if (eyeStyle(cfg) === 'happy') blink = 0;
+  if (eyeDef(cfg).blinks === false) blink = 0;
   const mouth = MOUTH_SHAPES.includes(state.mouth) ? state.mouth : 'closed';
   return { blink, mouth };
 }
 
 // Aplica a pálpebra às linhas do olho. Devolve [{ i, row }] (i = deslocamento abaixo do topo) e o i do "topo" visível.
-function lid(rows, blink) {
+// O olho pode trazer os estados prontos (half = meio fechado, closed = fechado), com o mesmo número de linhas.
+function lid(rows, blink, def) {
+  const ready = blink === 1 ? def && def.half : blink === 2 ? def && def.closed : null;
+  if (ready) {
+    const list = ready.map((l, i) => ({ i, row: [...l] })).filter((r) => r.row.some((ch) => ch !== '.'));
+    return { rows: list, top: list.length ? list[0].i : 0 };
+  }
   const n = rows.length;
   const all = rows.map((row, i) => ({ i, row }));
   if (!blink) return { rows: all, top: 0 };
@@ -1721,22 +1870,26 @@ function lid(rows, blink) {
 function buildFace(cfg, state = {}) {
   const { blink, mouth: mouthShape } = normalizeState(cfg, state);
   const r = new Map(), skin = color(cfg.skin), iris = color(cfg.eyeColor), hairCol = color(cfg.hairColor);
-  const ex = EXPRESSIONS[cfg.expression] || EXPRESSIONS.neutral;
+  const ex = expressionDef(cfg);
+  const o = eyeDef(cfg);
+  const extra = {};
+  for (const [k, v] of Object.entries(o.palette || {})) extra[k] = color(v);
   const palette = (c) => ({
     L: [0.025, 0.012, 0.008], H: [1, 1, 1], S: [0.88, 0.89, 0.92], P: [0.01, 0.01, 0.01],
-    D: darken(c, 0.45), M: c, G: mix(c, 'FFFFFF', 0.45), b: darken(skin, 0.62),
+    D: darken(c, 0.45), M: c, G: mix(c, 'FFFFFF', 0.45), b: darken(skin, 0.62), ...extra,
   });
   // eyeColor2 (opcional): heterocromia, pinta o olho esquerdo (x >= 0)
   const pal = palette(iris), palL = cfg.eyeColor2 ? palette(color(cfg.eyeColor2)) : pal;
-  const o = EYES[ex.eyesOverride || cfg.eyes] || EYES.anime;
-  let rows = o.l.map(l => [...l]);
-  if (rows.length >= 3) {
+  let rows = o.rows.map(l => [...l]);
+  const variant = ex.eyes && o.variants && o.variants[ex.eyes];
+  if (variant) rows = variant.map((l) => [...l]);
+  else if (rows.length >= 3) {
     if (ex.eyes === 'noBottom') rows = rows.slice(0, -1);
     if (ex.eyes === 'angry') { rows[0][2] = '.'; rows[0][3] = '.'; rows[1][2] = 'L'; rows[1][3] = 'L'; }
     if (ex.eyes === 'sad') { rows[0][0] = '.'; rows[0][1] = '.'; rows[1][0] = 'L'; rows[1][1] = 'L'; }
   }
   const eyes = new Set();                   // células ocupadas pelos olhos (detalhes não pintam por cima)
-  const lids = lid(rows, Math.max(blink, ex.lid || 0));
+  const lids = lid(rows, Math.max(blink, ex.lid || 0), o);
   for (const { i, row } of lids.rows) row.forEach((ch, j) => {
     if (ch === '.') return;
     const y = o.y - i;
@@ -1748,8 +1901,8 @@ function buildFace(cfg, state = {}) {
     for (const x of [-7, 6]) { r.set(x + ',' + yc, pal.L); r.set(x + ',' + (yc + 1), pal.L); eyes.add(x + ',' + yc); eyes.add(x + ',' + (yc + 1)); }
   }
   const brow = darken(mix(hairCol, [0.05, 0.03, 0.02], 0.4), 0.9);
-  const browBase = o.y >= 8 ? 10 : 9;
-  for (const [c, dy] of BROWS[cfg.brows] || BROWS.thin) {
+  const browBase = o.browY ?? (o.y >= 8 ? 10 : 9);
+  for (const [c, dy] of partOrFallback('eyebrows', cfg.brows).pixels) {
     const y = browBase + dy + (ex.brow ? ex.brow(c) : 0);
     r.set((-6 + c) + ',' + y, brow); r.set((5 - c) + ',' + y, brow);
   }
@@ -1757,7 +1910,7 @@ function buildFace(cfg, state = {}) {
   const free = (x, y) => !eyes.has(x + ',' + y);
   const dab = (list, c) => { for (const [x, y] of list) if (free(x, y)) r.set(x + ',' + y, c); };
   if (cfg.freckles) dab([[-7, 3], [-6, 4], [-4, 3], [-5, 2], [-3, 4], [6, 3], [4, 4], [3, 3], [5, 2], [2, 2]], mix(skin, '8A4B2A', 0.5));
-  if (cfg.blush || cfg.expression === 'laughing') for (const x of [-6, -5, 4, 5]) r.set(x + ',3', mix(skin, 'E8737A', 0.45));
+  if (cfg.blush || ex.blush) for (const x of [-6, -5, 4, 5]) r.set(x + ',3', mix(skin, 'E8737A', 0.45));
   if (ex.flush) dab([[-7, 3], [-6, 3], [-5, 3], [-4, 3], [3, 3], [4, 3], [5, 3], [6, 3], [-6, 2], [-5, 2], [4, 2], [5, 2]], mix(skin, 'E8606A', 0.62));
   // pintura facial (sobre as bochechas, nunca sobre os olhos)
   const paint = color(cfg.paintColor || 'B53A2E');
@@ -1781,13 +1934,14 @@ function buildFace(cfg, state = {}) {
   else if (scarKind === 'chin') dab([[3, 2], [3, 1], [3, 0]], scarColor);
   // boca (por último: nunca é coberta por detalhes)
   const bc = { m: darken(mix(skin, 'A0403C', 0.6), 0.9), e: [0.12, 0.02, 0.02], l: color('D9666E'), d: [0.95, 0.95, 0.92], g: [0.05, 0.035, 0.05] };
-  const mouthName = ex.mouth ? ex.mouth(cfg.mouth) : cfg.mouth;
-  const base = MOUTHS[mouthName] || MOUTHS.small;
+  const mouthName = ex.mouth ? ex.mouth(cfg.mouth, getPart('mouth', cfg.mouth)) : cfg.mouth;
+  const mouthDef = getPart('mouth', mouthName);
+  const base = (mouthDef || partOrFallback('mouth', mouthName)).pixels;
   if (mouthShape === 'closed') { for (const [x, y, t] of base) r.set(x + ',' + y, bc[t]); }
   else {
     // mantém os cantos/presas da boca atual (fora das 2 colunas centrais) e abre o meio
     for (const [x, y, t] of base) if (x < -1 || x > 0) r.set(x + ',' + y, bc[t]);
-    const upperLip = ['teeth', 'laugh'].includes(mouthName) ? 'd' : 'm';
+    const upperLip = (mouthDef && mouthDef.upperLip) || 'm';   // 'd' = dentes à mostra (dentes, risada)
     for (const [x, y, t] of SPEECH[mouthShape]) r.set(x + ',' + y, bc[t === 'S' ? upperLip : t]);
   }
   return r;
@@ -1874,6 +2028,7 @@ function bustGeometry(tx0, tx1, z0, tL, size, frontColor) {
 
 // head.js — cabelos, acessórios de cabeça (orelhas, chifres, barba) e chapéus/capacetes.
 // Tudo entra no mesmo modelo de voxels (H); os chapéus cortam o cabelo que ficaria por cima.
+// Os desenhos daqui são registrados como peças em parts/builtin.js; a montagem fica em parts.js (hairMesh).
 
 // ======================================================================================
 // HAIRSTYLES (voxels na cabeça). Também recebe orelhas, chifres, barba e presas.
@@ -2082,34 +2237,43 @@ function hairStreak(H, cfg) {
 }
 
 // ---------------- acessórios de cabeça ----------------
-function headAccessories(H, cfg, hc) {
-  const acc = new Set(cfg.accessories || []), skin = color(cfg.skin), ca = color(cfg.accessoryColor);
-  if (acc.has('elfEars')) for (const s of [-1, 1]) for (let k = 0; k < 6; k++) {
-    const x = s < 0 ? -9 - k : 8 + k, y0 = 6 + Math.floor(k * 0.6), y1 = 9 + Math.floor(k * 0.9);
-    for (let y = y0; y < y1 + (k === 5 ? 1 : 0); y++) for (let z = -2; z < 0; z++)
-      H.set(x, y, z, z === -1 && k < 4 && y > y0 && y < y1 - 1 ? mix(skin, 'D07070', 0.3) : skin);
-  }
-  if (acc.has('catEars')) for (const s of [-1, 1]) for (let k = 0; k < 6; k++) {
-    const w = 6 - k, cx = s * 5.5 - 0.5;
-    for (let x = Math.round(cx - w / 2); x < Math.round(cx - w / 2) + w; x++) for (let z = -2; z < 1; z++) {
-      const edge = x === Math.round(cx - w / 2) || x === Math.round(cx - w / 2) + w - 1 || k >= 4;
-      H.set(x, 16 + k, z, z === 0 && !edge ? color('F2A7B0') : hc(x, 16 + k, z, 9));
+// Um desenho por peça (registradas em parts/builtin.js). Os pares (orelhas, chifres) desenham um lado
+// por chamada (s = -1 direito, +1 esquerdo), na mesma ordem de antes: lado direito inteiro, depois o esquerdo.
+const HEAD_ACCESSORIES = {
+  elfEars(H, cfg, hc, s) {
+    const skin = color(cfg.skin);
+    for (let k = 0; k < 6; k++) {
+      const x = s < 0 ? -9 - k : 8 + k, y0 = 6 + Math.floor(k * 0.6), y1 = 9 + Math.floor(k * 0.9);
+      for (let y = y0; y < y1 + (k === 5 ? 1 : 0); y++) for (let z = -2; z < 0; z++)
+        H.set(x, y, z, z === -1 && k < 4 && y > y0 && y < y1 - 1 ? mix(skin, 'D07070', 0.3) : skin);
     }
-  }
-  if (acc.has('horns')) for (const s of [-1, 1])
+  },
+  catEars(H, cfg, hc, s) {
+    for (let k = 0; k < 6; k++) {
+      const w = 6 - k, cx = s * 5.5 - 0.5;
+      for (let x = Math.round(cx - w / 2); x < Math.round(cx - w / 2) + w; x++) for (let z = -2; z < 1; z++) {
+        const edge = x === Math.round(cx - w / 2) || x === Math.round(cx - w / 2) + w - 1 || k >= 4;
+        H.set(x, 16 + k, z, z === 0 && !edge ? color('F2A7B0') : hc(x, 16 + k, z, 9));
+      }
+    }
+  },
+  horns(H, cfg, hc, s) {
+    const ca = color(cfg.accessoryColor);
     H.curve([[s * 4.5, 15, 3], [s * 5.5, 18, 3], [s * 6.5, 20.5, 0.5], [s * 6.8, 21.5, -2.5], [s * 6.2, 21.8, -5]], 1.9, 0.5,
       (x, y, z, t) => mix(ca, mix(ca, 'E8D8C0', 0.6), t));
+  },
   // chifres curvos (de cabra): sobem, curvam para trás e descem; accessoryColor2 pinta o da esquerda
-  if (acc.has('curvedHorns')) for (const s of [-1, 1]) {
+  curvedHorns(H, cfg, hc, s) {
+    const ca = color(cfg.accessoryColor);
     const base = s < 0 ? ca : color(cfg.accessoryColor2 || cfg.accessoryColor), pale = mix(base, 'FFFFFF', 0.28);
     H.curve([[s * 5, 15, 1], [s * 6.2, 18, 0.5], [s * 8.2, 19.4, -1.2], [s * 10.2, 18.8, -2.8], [s * 11.2, 16.8, -3], [s * 11, 14.8, -1.8], [s * 10.2, 13.6, -0.6]],
       2, 0.55, (x, y, z, t) => (Math.floor(t * 14) % 3 === 2 ? pale : mix(base, darken(base, 0.75), t)));
-  }
-  if (acc.has('ramHorns')) for (const s of [-1, 1]) {
+  },
+  ramHorns(H, cfg, hc, s) {
     const pts = []; for (let i = 0; i <= 14; i++) { const a = i / 14 * Math.PI * 1.7; pts.push([s * (8.5 + i * 0.22), 12 + 4.2 * Math.cos(a), -0.5 - 4.2 * Math.sin(a)]); }
     H.curve([[s * 6, 15, 1], ...pts], 2.2, 0.8, (x, y, z, t) => (Math.floor(t * 18) % 2 ? color('C8B48C') : color('A8946C')));
-  }
-  if (acc.has('beard')) {
+  },
+  beard(H, cfg, hc) {
     for (let x = -8; x < 8; x++) for (let y = -6; y < 9; y++) for (let z = 3; z < HZ + 2; z++) {
       if (cellInHead(x, y, z)) continue;
       const ax = Math.abs(x + 0.5);
@@ -2120,9 +2284,10 @@ function headAccessories(H, cfg, hc) {
       if (y < 0 && ax <= 7.5 - (-y) * 0.7 && z >= HZ - 6 && z <= HZ + 1) ok = true;             // barba abaixo do queixo
       if (ok) H.set(x, y, z, hc(x, y + 14, z, 8, y < -4));
     }
-  }
-  if (cfg.mouth === 'tusks') for (const x of [-3, 2]) { H.set(x, 2, HZ, [0.95, 0.94, 0.86]); H.set(x, 3, HZ, [0.95, 0.94, 0.86]); }
-}
+  },
+};
+// presas da boca 'tusks': saem da frente do rosto (voxels no modelo do cabelo)
+function tusksVoxels(H) { for (const x of [-3, 2]) { H.set(x, 2, HZ, [0.95, 0.94, 0.86]); H.set(x, 3, HZ, [0.95, 0.94, 0.86]); } }
 
 // ======================================================================================
 // CABEÇA: chapéus e capacetes (entram no mesmo modelo do cabelo e cortam o que ficaria por cima)
@@ -2210,6 +2375,13 @@ const HEADWEAR = {
   },
 };
 
+/**
+ * Espaço da cabeça para quem desenha peças no modelo do cabelo (coordenadas locais da cabeça, em voxels:
+ * x -8..8, y 0..16 do queixo ao topo, z -7..7 com a frente plana em z = 7; o personagem olha para +z e o
+ * lado direito dele é -x).
+ */
+const HEAD_SPACE = { HW, HC, CH, HZ, cellInHead, touchesHead, headSdf, inBangs };
+
 // clothing.js — definições das partes de roupa e resolução dos tokens de cor.
 
 // ======================================================================================
@@ -2267,6 +2439,605 @@ function resolve(name, cfg) {
   if (name === 'skin') return color(cfg.skin);
   return color(BASE[name] || name);
 }
+
+// parts/registry.js — registro de peças personalizadas (cabelos, olhos, bocas, chapéus, roupas, chifres…),
+// no mesmo modelo do registro de armas (weapons/registry.js).
+//
+//   import { registerPart } from 'guigo-voxel-character-creator';
+//   registerPart('headAccessory', { id: 'spiralHorns', name: 'Chifres em espiral', paired: true,
+//     draw: ({ voxels, side, color1 }) => { voxels.curve([[side * 5, 15, 1], …], 1.8, 0.6, color1); } });
+//   createCharacter({ ...cfg, accessories: ['spiralHorns'] });
+//
+// Todas as peças do pacote passam por aqui (parts/builtin.js); OPTIONS (menus do criador) e os sorteios
+// (randomConfig, randomNpc) são derivados do registro. Uma peça registrada com o mesmo id substitui a
+// anterior (e fica na mesma posição do menu). normalize() troca a peça não registrada pela padrão do encaixe.
+//
+// Cada encaixe tem sua interface (typedefs abaixo). As peças de voxels desenham num modelo do motor
+// (`Voxels`: set, box, line, curve, ellipsoid…) em coordenadas locais em voxels de 2,5 cm; o personagem
+// olha para +Z e o lado direito dele é -X (side = -1 direito, +1 esquerdo).
+
+
+/** @typedef {import('./store.js').PartSlot} PartSlot */
+/** @typedef {[number, number, number]} RGB cor como o motor usa (0..1) */
+/** @typedef {(x: number, y: number, z: number, strand?: number, tip?: boolean) => RGB} HairColorFn */
+
+/**
+ * Peça sorteável: `true` (peso 1) ou os detalhes. Sem isso a peça nunca aparece em randomConfig / randomNpc.
+ * @typedef {boolean | { weight?: number, chance?: number, races?: string[] }} PartRandom
+ *   weight: peso entre as opções do encaixe (cabelo, olhos, sobrancelha, boca, chapéu), padrão 1;
+ *   chance: probabilidade de um acessório aparecer num NPC (padrão 0.15); races: só estas raças de NPC.
+ */
+
+/**
+ * Campos comuns a todas as peças.
+ * @typedef {object} PartBase
+ * @property {string} id identificador salvo no JSON (ex.: 'spiralHorns')
+ * @property {string} name texto da interface (em português)
+ * @property {PartRandom} [random] entra nos sorteios (padrão: não)
+ * @property {boolean} [menu] false = não aparece nos menus (ex.: bocas que só as expressões usam)
+ */
+
+/**
+ * Espaço da cabeça (coordenadas locais da cabeça, em voxels): x -8..8, y 0..16 (queixo → topo),
+ * z -7..7, frente plana (o rosto) em z = 7.
+ * @typedef {object} HeadSpace
+ * @property {number} HW meia largura (8)
+ * @property {number} HC centro vertical (8)
+ * @property {number} CH chanfro das quinas (3)
+ * @property {number} HZ meia profundidade (7)
+ * @property {(x: number, y: number, z: number) => boolean} cellInHead célula dentro da cabeça (é apagada no fim)
+ * @property {(x: number, y: number, z: number) => boolean} touchesHead célula na vizinhança 26 da cabeça
+ * @property {(x: number, y: number, z: number, hx: number, hy: number, hz: number, r: number) => number} headSdf
+ *   distância a uma caixa arredondada centrada na cabeça (<= 0 = dentro)
+ * @property {(x: number, y: number, z: number) => boolean} inBangs célula da franja (camadas z = 7 e 8)
+ */
+
+/**
+ * Contexto de desenho no modelo do cabelo (encaixes hair, headAccessory, headwear e mouth.drawHead).
+ * Ordem de pintura: cabelo → mecha (streakColor) → acessórios de cabeça (por `layer`) → presas da boca →
+ * chapéu (que corta o que estiver por cima com `trim`). No fim, as células dentro da cabeça são apagadas.
+ * @typedef {object} HeadDrawContext
+ * @property {Voxels} voxels modelo do cabelo (coordenadas locais da cabeça)
+ * @property {object} cfg configuração normalizada do personagem
+ * @property {-1 | 1} [side] lado, para peças com `paired` (-1 direito = -x, +1 esquerdo)
+ * @property {RGB} skin cor da pele
+ * @property {HairColorFn} hairColor cor do cabelo num ponto (degradê, brilho e pontas; strand muda a mecha)
+ * @property {RGB} color1 cor principal: accessoryColor (acessórios), headwearColor1 (chapéus), hairColor (cabelos)
+ * @property {RGB} color2 segunda cor: accessoryColor2 (ou a primeira), headwearColor2, hairColor2 (ou a primeira)
+ * @property {HeadSpace} head medidas e funções da cabeça
+ * @property {(yMin: number, keep?: (x: number, y: number, z: number) => boolean) => void} trim
+ *   apaga o que já está no modelo da altura yMin para cima (menos o que `keep` guardar): chapéus usam para cortar o cabelo
+ */
+
+/**
+ * Medidas do corpo em voxels (as mesmas de `createCharacter(...).measurements`).
+ * @typedef {{ leg: number, torso: number, arm: number, tw: number, td: number, pw: number, pd: number, bw: number, bd: number }} BodyMeasurements
+ */
+
+/**
+ * Contexto de desenho das peças do corpo (wings, tail, cape, bodyAccessory e o `draw` das roupas).
+ * @typedef {object} BodyDrawContext
+ * @property {Voxels} voxels modelo da parte (coordenadas locais ao osso, ver cada encaixe)
+ * @property {object} cfg configuração normalizada
+ * @property {BodyMeasurements} m medidas do corpo
+ * @property {-1 | 1} [side] lado (asas, braços e pernas): -1 direito, +1 esquerdo
+ * @property {RGB} skin cor da pele
+ * @property {HairColorFn} hairColor cor do cabelo (rabos de pelo usam)
+ * @property {RGB} color1 accessoryColor (nas roupas: topColor1 / bottomColor1 / shoeColor / gloveColor)
+ * @property {RGB} color2 accessoryColor2 ou a primeira (nas roupas: topColor2 / bottomColor2 / a mesma)
+ * @property {Set<string>} accessories acessórios escolhidos (para combinar peças)
+ * @property {{ tx0: number, tx1: number, tz0: number, tz1: number, tL: number }} torso caixa do tronco
+ *   (x tx0..tx1, z tz0..tz1, altura tL; origem no quadril)
+ * @property {(token: string) => RGB | null} recipeColor cor de um campo da receita da roupa (ver ClothingStyle)
+ * @property {'torso' | 'arm' | 'forearm' | 'leg'} [region] só nas roupas: qual parte está sendo desenhada
+ */
+
+/**
+ * Cabelo. Desenha no modelo do cabelo; deve cobrir trás e laterais da cabeça (use `head.touchesHead`,
+ * a vizinhança 26) e deixar a franja nas camadas z = 7 e 8.
+ * @typedef {PartBase & { draw: (ctx: HeadDrawContext) => void }} HairPart
+ */
+/**
+ * Acessório de cabeça (orelhas, chifres, barba…): voxels no modelo do cabelo, em coordenadas locais da
+ * cabeça; entram na vizinhança 26 e são cortados pelos chapéus como o cabelo.
+ * @typedef {PartBase & { draw: (ctx: HeadDrawContext) => void, paired?: boolean, layer?: number }} HeadAccessoryPart
+ *   paired: draw é chamado duas vezes, side = -1 e depois +1; layer: ordem de pintura (maior pinta por cima; padrão 0)
+ */
+/**
+ * Chapéu / capacete: desenha depois do cabelo e corta o cabelo que ficaria por cima (`trim`).
+ * @typedef {PartBase & { draw: (ctx: HeadDrawContext) => void }} HeadwearPart
+ */
+/**
+ * Olhos em pixel art (olho direito, que é espelhado no esquerdo). Cada linha tem 4 caracteres, de fora
+ * (x = -6) para dentro (x = -3); a primeira linha fica em `y` e as outras descem. Caracteres:
+ * '.' pele, 'L' contorno/cílio, 'H' brilho, 'S' branco do olho, 'P' pupila, 'D' íris escura, 'M' íris,
+ * 'G' íris clara, 'b' sombra na pele, ou um código de `palette`. D/M/G usam cfg.eyeColor (e cfg.eyeColor2
+ * no olho esquerdo: heterocromia). Área do olho: 4 colunas, y 4..9.
+ * @typedef {PartBase & {
+ *   y: number, rows: string[], lash?: boolean, blinks?: boolean, browY?: number,
+ *   half?: string[], closed?: string[],
+ *   variants?: { noBottom?: string[], angry?: string[], sad?: string[] },
+ *   palette?: Record<string, string>
+ * }} EyesPart
+ *   lash: cílio extra na lateral; blinks: false = olho já fechado (não pisca); browY: linha da sobrancelha;
+ *   half / closed: estados do piscar prontos (mesmo número de linhas; sem eles, são calculados);
+ *   variants: linhas para as expressões (feliz = noBottom, com raiva = angry, triste = sad; sem elas, calculadas);
+ *   palette: cores fixas extras ('X': 'hex')
+ */
+/**
+ * Sobrancelha: pixels [coluna 0 (fora) … 3 (dentro), linhas acima da base 0..2], espelhados.
+ * @typedef {PartBase & { pixels: Array<[number, number]> }} EyebrowsPart
+ */
+/**
+ * Boca: pixels [x -4..3, y 0..3, tipo] na frente do rosto; tipo 'm' lábio, 'e' boca aberta (escura),
+ * 'l' língua, 'd' dente, 'g' baba.
+ * @typedef {PartBase & {
+ *   pixels: Array<[number, number, string]>, keep?: string[], upperLip?: 'm' | 'd',
+ *   drawHead?: (ctx: HeadDrawContext) => void
+ * }} MouthPart
+ *   keep: expressões que não trocam esta boca (ex.: ['happy', 'angry']); upperLip: lábio de cima na fala
+ *   ('d' = dentes à mostra); drawHead: voxels que saem do rosto (presas), no modelo do cabelo
+ */
+/**
+ * Expressão: combinação de boca, olhos e sobrancelha aplicada sobre a configuração.
+ * @typedef {PartBase & {
+ *   mouth?: (mouthId: string, mouthDef: MouthPart | undefined) => string,
+ *   eyes?: 'noBottom' | 'angry' | 'sad', eyesOverride?: string,
+ *   brow?: (column: number) => number, lid?: 0 | 1, flush?: boolean, blush?: boolean
+ * }} ExpressionPart
+ *   mouth: id da boca a usar; eyes: variação dos olhos; eyesOverride: troca o olho (ex.: 'happy');
+ *   brow: deslocamento vertical de cada coluna da sobrancelha; lid: 1 = pálpebra meio fechada;
+ *   flush: rubor forte; blush: liga o rubor
+ */
+/**
+ * Receita de roupa: campos lidos pelos pintores do tronco, braços e pernas. Tokens de cor: S1/S2 (parte
+ * de cima), I1/I2 (parte de baixo), Z (sapatos), L (luvas), C/Cd (couro), M/Md (metal), O (ouro), 'skin',
+ * nomes de BASE (white, dark, fur, black, lightGray, stitch) ou hexadecimal; '+' clareia e '-' escurece S1…L.
+ * Campos: ver RECIPE_KEYS (ex.: shirt, sleeves 'long'|'short'|'none', sleeve, collar, vest, pauldrons
+ * [cor, tamanho, pelo?], breastplate, tabard, emblem, cuff, belt, buckle, pants, pantsLength,
+ * skirt [cor, comprimento 0..1, barra?], boots [cor, altura, 'metal'|'fur'?], barefoot, heels, gloves…).
+ * @typedef {Record<string, any>} ClothingStyle
+ */
+/**
+ * Roupa (top, bottom, shoes, gloves): a receita `style` vai para os pintores do pacote; `draw` (opcional)
+ * desenha voxels a mais em cada parte, depois da receita: ctx.region diz qual ('torso': origem no quadril;
+ * 'arm' / 'forearm': origem no ombro / cotovelo; 'leg': origem no quadril da perna).
+ * @typedef {PartBase & { style: ClothingStyle, draw?: (ctx: BodyDrawContext) => void }} ClothingPart
+ */
+/**
+ * Asas: par de ossos AsaD / AsaE nas costas (origem no topo das costas, x = side); `draw` é chamado para
+ * cada lado (ctx.side), cada um no seu modelo.
+ * @typedef {PartBase & { draw: (ctx: BodyDrawContext) => void }} WingsPart
+ */
+/**
+ * Rabo: osso Rabo (origem atrás do quadril, y = 3, z = trás do tronco). Só o primeiro rabo escolhido é montado.
+ * @typedef {PartBase & { draw: (ctx: BodyDrawContext) => void }} TailPart
+ */
+/**
+ * Capa: osso Capa (origem no topo das costas, pendurada para baixo).
+ * @typedef {PartBase & { draw: (ctx: BodyDrawContext) => void }} CapePart
+ */
+/**
+ * Acessório do corpo (aljava…): voxels no modelo do tronco (origem no quadril).
+ * @typedef {PartBase & { draw: (ctx: BodyDrawContext) => void }} BodyAccessoryPart
+ */
+/**
+ * @typedef {HairPart | HeadAccessoryPart | HeadwearPart | EyesPart | EyebrowsPart | MouthPart | ExpressionPart |
+ *   ClothingPart | WingsPart | TailPart | CapePart | BodyAccessoryPart} PartDefinition
+ */
+
+// ---------------------------------------------------------------------------------------
+// espaço permitido de cada encaixe (voxels, [min, max) por eixo)
+// ---------------------------------------------------------------------------------------
+/** Caixas permitidas para as peças de voxels (coordenadas locais do modelo de cada encaixe). */
+const SLOT_BOUNDS = {
+  hair:          { min: [-24, -28, -22], max: [24, 32, 18] },
+  headAccessory: { min: [-16, -8, -14], max: [16, 26, 12] },
+  headwear:      { min: [-20, -6, -22], max: [20, 36, 16] },
+  wings:         { min: [-24, -18, -6], max: [24, 18, 6] },
+  tail:          { min: [-16, -36, -36], max: [16, 24, 6] },
+  cape:          { min: [-14, -44, -6], max: [14, 6, 6] },
+};
+/** Área do rosto de olhos, sobrancelhas e boca (pixels). */
+const FACE_AREAS = {
+  eyes: { columns: 4, yMin: 4, yMax: 9, maxRows: 6 },
+  eyebrows: { columns: 4, dyMax: 2 },
+  mouth: { xMin: -4, xMax: 3, yMin: 0, yMax: 3, types: 'meldg' },
+};
+/** Campos aceitos numa receita de roupa (ClothingStyle). */
+const RECIPE_KEYS = new Set([
+  'shirt', 'vest', 'collar', 'sleeves', 'sleeve', 'pauldrons', 'breastplate', 'tabard', 'emblem', 'cuff', 'wideSleeve',
+  'straps', 'scarf', 'corset', 'puffed', 'chestWrap', 'buttons', 'stripes', 'highCollar', 'mantle', 'blouse', 'sash',
+  'cross', 'neckBow', 'bell', 'seams', 'bigCuff', 'neckline',
+  'pants', 'belt', 'buckle', 'pantsLength', 'skirt', 'bigBuckle', 'stockingLength', 'shin', 'shinLength', 'legSeam',
+  'fullSkirt', 'apron', 'boots', 'barefoot', 'heels', 'gloves', 'gloveCuff', 'bigGlove', 'bracer', 'longGlove',
+]);
+const EYE_CODES = '.LHSPDMGb';
+const EXPRESSION_EYES = ['noBottom', 'angry', 'sad'];
+const DRAWN = new Set(['hair', 'headAccessory', 'headwear', 'wings', 'tail', 'cape', 'bodyAccessory']);
+const CLOTHING = new Set(['top', 'bottom', 'shoes', 'gloves']);
+
+// configuração e medidas de exemplo para a validação (o menor e o maior corpo: baixa/estreita e alta/larga)
+const SAMPLE_CONFIG = {
+  skin: 'F6D2BC', hairColor: 'B5482A', eyeColor: '4E8F4F', accessoryColor: '3A2A3A', topColor1: '3F7D3A', topColor2: 'A8282C',
+  bottomColor1: '3F7D3A', bottomColor2: '4A3B33', shoeColor: '8B5A2B', gloveColor: '8B5A2B', headwearColor1: '3F7D3A',
+  headwearColor2: 'A8282C', mouth: 'small', eyes: 'anime', brows: 'thin', expression: 'neutral', accessories: [], breasts: true,
+};
+const SAMPLE_BODIES = [
+  { leg: 17, torso: 13, arm: 14, tw: 8, td: 5, pw: 3, pd: 3, bw: 3, bd: 3 },
+  { leg: 26, torso: 19, arm: 19, tw: 12, td: 7, pw: 5, pd: 5, bw: 4, bd: 4 },
+];
+
+// ---------------------------------------------------------------------------------------
+// validação
+// ---------------------------------------------------------------------------------------
+const isFn = (f) => typeof f === 'function';
+const isInt = (v) => Number.isInteger(v);
+
+/** Conta os voxels fora da caixa; devolve a mensagem de erro ou null. */
+function outside(voxels, box, what) {
+  let n = 0, ex = null;
+  for (const { x, y, z } of voxels.cells.values()) {
+    if (x < box.min[0] || y < box.min[1] || z < box.min[2] || x + 1 > box.max[0] || y + 1 > box.max[1] || z + 1 > box.max[2]) { n++; ex = ex || [x, y, z]; }
+  }
+  return n ? `${n} voxel(s) fora do espaço ${what} (min ${box.min.join(',')} / max ${box.max.join(',')}), ex.: ${ex.join(',')}` : null;
+}
+
+/** Roda um desenho de cabeça num modelo vazio, com o contexto de exemplo. */
+function sampleHead(draw, side) {
+  const H = new Voxels(), cfg = SAMPLE_CONFIG;
+  draw({ voxels: H, cfg, side, skin: color(cfg.skin), hairColor: hairColorFn(cfg.hairColor), color1: color(cfg.accessoryColor),
+    color2: color(cfg.accessoryColor), head: HEAD_SPACE, trim: (y, keep) => trim(H, y, keep) });
+  return H;
+}
+/** Roda um desenho do corpo num modelo vazio, para um corpo de exemplo. */
+function sampleBody(draw, m, side, region) {
+  const V = new Voxels(), cfg = SAMPLE_CONFIG, half = (w) => [-Math.floor(w / 2), -Math.floor(w / 2) + w];
+  const [tx0, tx1] = half(m.tw), [tz0, tz1] = half(m.td);
+  draw({ voxels: V, cfg, m, side, region, skin: color(cfg.skin), hairColor: hairColorFn(cfg.hairColor), color1: color(cfg.accessoryColor),
+    color2: color(cfg.accessoryColor), accessories: new Set(), torso: { tx0, tx1, tz0, tz1, tL: m.torso }, recipeColor: () => color(cfg.topColor1) });
+  return { V, tx0, tx1, tz0, tz1 };
+}
+
+function checkRows(rows, label, errors, codes) {
+  if (!Array.isArray(rows) || !rows.length) { errors.push(`${label}: lista de linhas ausente`); return; }
+  rows.forEach((l, i) => {
+    if (typeof l !== 'string' || l.length !== FACE_AREAS.eyes.columns) errors.push(`${label}: linha ${i} tem de ter ${FACE_AREAS.eyes.columns} caracteres (tem ${typeof l === 'string' ? l.length : typeof l})`);
+    else for (const ch of l) if (!codes.includes(ch)) { errors.push(`${label}: caractere "${ch}" desconhecido na linha ${i} (use ${codes})`); break; }
+  });
+}
+
+/**
+ * Confere uma definição de peça para um encaixe. Devolve a lista de erros (vazia = válida).
+ * Erros: encaixe inexistente, id/nome/campos obrigatórios ausentes, desenho que falha, voxels fora do
+ * espaço permitido do encaixe (SLOT_BOUNDS), pixels fora da área do rosto (FACE_AREAS), campos de
+ * receita desconhecidos, id de acessório já usado em outro encaixe de acessório.
+ * @param {PartSlot} slot
+ * @param {PartDefinition} def
+ * @returns {string[]}
+ */
+function validatePart(slot, def) {
+  if (!SLOTS[slot]) return [`encaixe inexistente: "${slot}" (use ${SLOT_IDS.join(', ')})`];
+  if (!def || typeof def !== 'object') return ['definição ausente'];
+  const d = /** @type {any} */ (def), errors = [];
+  if (!d.id || typeof d.id !== 'string') errors.push('id ausente');
+  if (!d.name || typeof d.name !== 'string') errors.push('nome (name) ausente');
+  if (d.random !== undefined && typeof d.random !== 'boolean' && (typeof d.random !== 'object' || d.random === null)) errors.push('random tem de ser true/false ou { weight, chance, races }');
+  if (SLOTS[slot].multi && d.id) {
+    const other = accessorySlot(d.id);
+    if (other && other !== slot) errors.push(`id "${d.id}" já é um acessório do encaixe ${other} (os acessórios dividem cfg.accessories)`);
+  }
+
+  if (DRAWN.has(slot) || (CLOTHING.has(slot) && d.draw !== undefined)) {
+    if (!isFn(d.draw)) { errors.push('draw ausente (função de desenho)'); return errors; }
+  }
+  try {
+    if (slot === 'hair' || slot === 'headwear' || slot === 'headAccessory') {
+      if (slot === 'headAccessory' && d.layer !== undefined && !Number.isFinite(d.layer)) errors.push('layer tem de ser um número');
+      for (const side of slot === 'headAccessory' && d.paired ? [-1, 1] : [undefined]) {
+        const e = outside(sampleHead(d.draw, side), SLOT_BOUNDS[slot], `do encaixe ${slot}${side ? ` (lado ${side})` : ''}`);
+        if (e) errors.push(e);
+      }
+    } else if (slot === 'wings' || slot === 'tail' || slot === 'cape') {
+      for (const m of SAMPLE_BODIES) for (const side of slot === 'wings' ? [-1, 1] : [undefined]) {
+        const e = outside(sampleBody(d.draw, m, side).V, SLOT_BOUNDS[slot], `do encaixe ${slot} (perna ${m.leg}${side ? `, lado ${side}` : ''})`);
+        if (e) { errors.push(e); break; }
+      }
+    } else if (slot === 'bodyAccessory') {
+      for (const m of SAMPLE_BODIES) {
+        const { V, tx0, tx1, tz0, tz1 } = sampleBody(d.draw, m);
+        const e = outside(V, { min: [tx0 - 8, -4, tz0 - 8], max: [tx1 + 8, m.torso + 10, tz1 + 8] }, `perto do tronco (perna ${m.leg})`);
+        if (e) { errors.push(e); break; }
+      }
+    } else if (CLOTHING.has(slot)) {
+      if (!d.style || typeof d.style !== 'object') errors.push('style ausente (receita da roupa; {} se só usar draw)');
+      else for (const k of Object.keys(d.style)) if (!RECIPE_KEYS.has(k)) errors.push(`campo de receita desconhecido: "${k}"`);
+      if (d.style && d.style.sleeves !== undefined && !['long', 'short', 'none'].includes(d.style.sleeves)) errors.push(`sleeves: use 'long', 'short' ou 'none'`);
+      if (isFn(d.draw)) for (const m of SAMPLE_BODIES) for (const [region, side] of [['torso'], ['arm', -1], ['forearm', -1], ['leg', -1]]) {
+        const { V, tx0, tx1, tz0, tz1 } = sampleBody(d.draw, m, side, region);
+        const box = region === 'torso' ? { min: [tx0 - 6, -4, tz0 - 6], max: [tx1 + 6, m.torso + 6, tz1 + 6] }
+          : region === 'leg' ? { min: [tx0 - 6, -m.leg - 2, tz0 - 8], max: [tx1 + 6, 4, tz1 + 8] }
+          : { min: [-m.bw - 4, -m.arm - 2, -m.bd - 4], max: [m.bw + 4, 4, m.bd + 4] };
+        const e = outside(V, box, `da roupa (${region}, perna ${m.leg})`);
+        if (e) { errors.push(e); break; }
+      }
+    } else if (slot === 'eyes') {
+      const A = FACE_AREAS.eyes;
+      const pal = d.palette || {};
+      if (typeof pal !== 'object') errors.push('palette tem de ser um objeto { código: "hex" }');
+      for (const [k, v] of Object.entries(pal)) {
+        if (k.length !== 1 || EYE_CODES.includes(k)) errors.push(`palette: código "${k}" inválido (1 caractere, fora de ${EYE_CODES})`);
+        if (typeof v !== 'string' || !/^#?[0-9a-fA-F]{6}$/.test(v)) errors.push(`palette: cor de "${k}" tem de ser hexadecimal`);
+      }
+      const codes = EYE_CODES + Object.keys(pal).join('');
+      if (!isInt(d.y)) errors.push('y ausente (linha de cima do olho)');
+      checkRows(d.rows, 'rows', errors, codes);
+      if (Array.isArray(d.rows) && isInt(d.y)) {
+        if (d.rows.length > A.maxRows) errors.push(`olho com ${d.rows.length} linhas: o máximo é ${A.maxRows}`);
+        if (d.y > A.yMax || d.y - d.rows.length + 1 < A.yMin) errors.push(`olho fora da área (linhas y ${d.y - d.rows.length + 1}..${d.y}; a área vai de ${A.yMin} a ${A.yMax})`);
+      }
+      for (const k of ['half', 'closed']) if (d[k] !== undefined) {
+        checkRows(d[k], k, errors, codes);
+        if (Array.isArray(d[k]) && Array.isArray(d.rows) && d[k].length !== d.rows.length) errors.push(`${k}: tem de ter o mesmo número de linhas de rows (${d.rows.length})`);
+      }
+      if (d.variants !== undefined) for (const [k, rows] of Object.entries(d.variants)) {
+        if (!EXPRESSION_EYES.includes(k)) errors.push(`variants: "${k}" desconhecida (use ${EXPRESSION_EYES.join(', ')})`);
+        checkRows(rows, 'variants.' + k, errors, codes);
+        if (Array.isArray(rows) && Array.isArray(d.rows) && rows.length > d.rows.length) errors.push(`variants.${k}: mais linhas que rows`);
+      }
+      if (d.browY !== undefined && (!isInt(d.browY) || d.browY < A.yMax || d.browY > 12)) errors.push(`browY tem de ser inteiro entre ${A.yMax} e 12`);
+    } else if (slot === 'eyebrows') {
+      if (!Array.isArray(d.pixels)) errors.push('pixels ausente (lista de [coluna, linha])');
+      else d.pixels.forEach((p, i) => {
+        if (!Array.isArray(p) || !isInt(p[0]) || !isInt(p[1]) || p[0] < 0 || p[0] >= FACE_AREAS.eyebrows.columns || p[1] < 0 || p[1] > FACE_AREAS.eyebrows.dyMax)
+          errors.push(`pixel ${i} fora da área da sobrancelha (coluna 0..3, linha 0..${FACE_AREAS.eyebrows.dyMax})`);
+      });
+    } else if (slot === 'mouth') {
+      const A = FACE_AREAS.mouth;
+      if (!Array.isArray(d.pixels) || !d.pixels.length) errors.push('pixels ausente (lista de [x, y, tipo])');
+      else d.pixels.forEach((p, i) => {
+        if (!Array.isArray(p) || !isInt(p[0]) || !isInt(p[1]) || p[0] < A.xMin || p[0] > A.xMax || p[1] < A.yMin || p[1] > A.yMax)
+          errors.push(`pixel ${i} fora da área da boca (x ${A.xMin}..${A.xMax}, y ${A.yMin}..${A.yMax})`);
+        else if (typeof p[2] !== 'string' || p[2].length !== 1 || !A.types.includes(p[2])) errors.push(`pixel ${i}: tipo "${p[2]}" desconhecido (use ${[...A.types].join(', ')})`);
+      });
+      if (d.keep !== undefined && !Array.isArray(d.keep)) errors.push('keep tem de ser uma lista de expressões');
+      if (d.upperLip !== undefined && !['m', 'd'].includes(d.upperLip)) errors.push(`upperLip: use 'm' ou 'd'`);
+      if (d.drawHead !== undefined) {
+        if (!isFn(d.drawHead)) errors.push('drawHead tem de ser uma função');
+        else { const e = outside(sampleHead(d.drawHead), SLOT_BOUNDS.headAccessory, 'do acessório de cabeça (drawHead)'); if (e) errors.push(e); }
+      }
+    } else if (slot === 'expression') {
+      if (d.mouth !== undefined) {
+        if (!isFn(d.mouth)) errors.push('mouth tem de ser uma função (id da boca, definição) => id');
+        else if (typeof d.mouth('small', getPart('mouth', 'small')) !== 'string') errors.push('mouth tem de devolver o id de uma boca');
+      }
+      if (d.eyes !== undefined && !EXPRESSION_EYES.includes(d.eyes)) errors.push(`eyes: use ${EXPRESSION_EYES.join(', ')}`);
+      if (d.eyesOverride !== undefined && typeof d.eyesOverride !== 'string') errors.push('eyesOverride tem de ser o id de um olho');
+      if (d.brow !== undefined && (!isFn(d.brow) || !Number.isFinite(d.brow(0)))) errors.push('brow tem de ser uma função (coluna) => deslocamento');
+      if (d.lid !== undefined && d.lid !== 0 && d.lid !== 1) errors.push('lid: use 0 ou 1');
+    }
+  } catch (e) {
+    errors.push('desenho falhou: ' + (e && e.message));
+  }
+  return errors;
+}
+
+// ---------------------------------------------------------------------------------------
+// registro
+// ---------------------------------------------------------------------------------------
+/**
+ * Valida e registra uma peça num encaixe; ela passa a aparecer em OPTIONS (menus do criador), em
+ * listParts() e, se `random`, nos sorteios. Uma peça com o mesmo id substitui a anterior. Lança um
+ * erro com a lista de problemas se for inválida.
+ * @template {PartDefinition} D
+ * @param {PartSlot} slot
+ * @param {D} def
+ * @returns {D}
+ */
+function registerPart(slot, def) {
+  const errors = validatePart(slot, def);
+  if (errors.length) throw new Error(`peça "${def && /** @type {any} */ (def).id}" (${slot}) inválida:\n - ` + errors.join('\n - '));
+  storePart(slot, def);
+  return def;
+}
+
+/**
+ * Tira uma peça do registro. A peça padrão de um encaixe (SLOTS[slot].fallback) não pode ser removida.
+ * @param {PartSlot} slot
+ * @param {string} id
+ * @returns {boolean} true se existia
+ */
+function unregisterPart(slot, id) {
+  if (!SLOTS[slot]) throw new Error(`encaixe inexistente: "${slot}"`);
+  if (SLOTS[slot].fallback === id) throw new Error(`"${id}" é a peça padrão do encaixe ${slot} e não pode ser removida`);
+  return dropPart(slot, id);
+}
+
+/**
+ * Peças registradas num encaixe, na ordem dos menus.
+ * @param {PartSlot} slot
+ * @returns {Array<{ id: string, name: string, slot: PartSlot, random: boolean, menu: boolean }>}
+ */
+function listParts(slot) {
+  if (!SLOTS[slot]) throw new Error(`encaixe inexistente: "${slot}"`);
+  return partDefinitions(slot).map((d) => ({ id: d.id, name: d.name, slot, random: !!d.random, menu: d.menu !== false }));
+}
+
+
+/**
+ * Troca as peças não registradas pela padrão do encaixe (com aviso) e tira da lista de acessórios os que
+ * não estão registrados (com aviso). Não altera a entrada.
+ * @param {object} cfg configuração (formato novo)
+ * @param {string[]} [warnings] se dado, recebe os avisos (senão eles vão para console.warn)
+ * @returns {object}
+ */
+function normalizeParts(cfg, warnings) {
+  const c = { ...cfg };
+  const warn = (m) => (warnings ? warnings.push(m) : console.warn('[peças] ' + m));
+  for (const slot of SLOT_IDS) {
+    const info = SLOTS[slot];
+    if (info.multi || c[info.key] === undefined) continue;
+    if (!getPart(slot, c[info.key])) {
+      warn(`peça "${c[info.key]}" não registrada no encaixe ${slot} (${info.label}): usando "${info.fallback}"`);
+      c[info.key] = info.fallback;
+    }
+  }
+  if (Array.isArray(c.accessories)) {
+    const ok = c.accessories.filter((a) => accessorySlot(a));
+    if (ok.length !== c.accessories.length) {
+      for (const a of c.accessories) if (!accessorySlot(a)) warn(`acessório "${a}" não registrado: ignorado`);
+      c.accessories = ok;
+    }
+  }
+  return c;
+}
+
+/**
+ * Peças de acessório escolhidas numa configuração, por encaixe, na ordem de pintura (headAccessory por
+ * `layer`, os outros na ordem de registro).
+ * @param {object} cfg
+ * @param {PartSlot} slot um encaixe de acessório
+ * @returns {any[]}
+ */
+function chosenAccessories(cfg, slot) {
+  const acc = new Set(cfg.accessories || []);
+  const list = partDefinitions(slot).filter((d) => acc.has(d.id));
+  if (slot === 'headAccessory') list.sort((a, b) => (a.layer || 0) - (b.layer || 0) || partSequence(slot, a.id) - partSequence(slot, b.id));
+  return list;
+}
+
+// parts/builtin.js — registra as peças do pacote pelo mesmo caminho das peças personalizadas.
+// A ordem de registro é a ordem dos menus (OPTIONS) e, nos acessórios, a ordem dos sorteios antigos:
+// não mude a ordem (nem a geometria) sem regravar os instantâneos.
+
+// opções do pacote que ficam fora dos sorteios: sementes já usadas continuam dando o mesmo personagem
+const NOT_RANDOM = new Set(['voluminous', 'cross', 'wide']);
+const builtin = (slot, list, make) => {
+  for (const [id, name] of list) registerPart(slot, { id, name, random: !NOT_RANDOM.has(id), ...make(id) });
+};
+
+// ---------------- cabelos ----------------
+builtin('hair', [['bald', 'Careca'], ['short', 'Curto'], ['spiky', 'Espetado'], ['bob', 'Chanel'], ['long', 'Longo liso'],
+  ['ponytail', 'Rabo de cavalo'], ['pigtails', 'Maria-chiquinha'], ['bun', 'Coque'], ['mohawk', 'Moicano'],
+  ['curly', 'Cacheado volumoso'], ['braid', 'Trança longa'], ['voluminous', 'Longo armado']],
+(id) => ({ draw: (c) => HAIRSTYLES[id](c.voxels, c.hairColor, c.cfg) }));
+
+// ---------------- rosto ----------------
+builtin('expression', [['neutral', 'Neutro'], ['happy', 'Feliz'], ['sad', 'Triste'], ['angry', 'Com raiva'], ['laughing', 'Rindo'],
+  ['surprised', 'Surpreso'], ['drooling', 'Babando'], ['sly', 'Maliciosa'], ['bored', 'Entediada'], ['crazed', 'Descontrolada']],
+(id) => ({ ...EXPRESSIONS[id] }));
+builtin('eyes', [['neutral', 'Neutro'], ['simple', 'Simples'], ['almond', 'Amendoado'], ['dot', 'Pontinho'],
+  ['anime', 'Anime'], ['round', 'Redondo'], ['feline', 'Felino'], ['happy', 'Fechados'], ['serene', 'Sereno'],
+  ['cross', 'Cruz'], ['wide', 'Arregalado']],
+(id) => ({ y: EYES[id].y, rows: EYES[id].l, ...(EYES[id].lash ? { lash: true } : {}), ...(id === 'happy' ? { blinks: false } : {}) }));
+builtin('eyebrows', [['thin', 'Fina'], ['straight', 'Reta'], ['thick', 'Grossa'], ['arched', 'Arqueada'], ['short', 'Curta'], ['none', 'Nenhuma']],
+  (id) => ({ pixels: BROWS[id] }));
+// bocas: keep = expressões que não trocam a boca; upperLip 'd' = dentes à mostra na fala
+const MOUTH_EXTRA = {
+  tusks: { keep: ['happy', 'angry'], drawHead: (c) => tusksVoxels(c.voxels) }, fangs: { keep: ['happy'] }, tongue: { keep: ['happy'] },
+  teeth: { keep: ['happy'], upperLip: 'd' }, cat: { keep: ['happy'] }, laugh: { upperLip: 'd' },
+};
+builtin('mouth', [['small', 'Pequena'], ['smile', 'Sorriso'], ['open', 'Aberta'], ['tusks', 'Presas'], ['fangs', 'Caninos'],
+  ['line', 'Linha'], ['sad', 'Triste'], ['tongue', 'Língua'], ['teeth', 'Dentes'], ['cat', 'Gato :3']],
+(id) => ({ pixels: MOUTHS[id], ...MOUTH_EXTRA[id] }));
+// usadas só pelas expressões: fora dos menus e dos sorteios
+for (const [id, name] of [['laugh', 'Risada'], ['snarl', 'Rosnado'], ['oh', 'Espanto'], ['drool', 'Baba'], ['droolSmile', 'Sorriso babando'], ['droolScream', 'Grito babando']])
+  registerPart('mouth', { id, name, menu: false, pixels: MOUTHS[id], ...MOUTH_EXTRA[id] });
+
+// ---------------- roupas (receitas para os pintores de parts.js) ----------------
+builtin('top', [['tunic', 'Túnica com colete'], ['shirt', 'Camisa'], ['tankTop', 'Regata'], ['armor', 'Armadura'], ['robe', 'Robe'],
+  ['doublet', 'Gibão'], ['corset', 'Espartilho'], ['furs', 'Peles'], ['tabard', 'Tabardo'], ['noble', 'Nobre'], ['mantle', 'Manto'], ['gothic', 'Gótico (maid)']],
+(id) => ({ style: TOPS[id] }));
+builtin('bottom', [['pants', 'Calça'], ['shorts', 'Bermuda'], ['shortSkirt', 'Saia curta'], ['longSkirt', 'Saia longa'], ['loincloth', 'Tanga'],
+  ['armor', 'Armadura'], ['ruffledSkirt', 'Saia com babados']],
+(id) => ({ style: BOTTOMS[id] }));
+builtin('shoes', [['boots', 'Botas'], ['tallBoots', 'Botas altas'], ['shoes', 'Sapatos'], ['metalBoots', 'Botas de metal'], ['furBoots', 'Botas de pelo'],
+  ['barefoot', 'Descalço'], ['heels', 'Salto']],
+(id) => ({ style: SHOES[id] }));
+builtin('gloves', [['none', 'Nenhuma'], ['leather', 'Luvas'], ['metal', 'Manoplas'], ['bracers', 'Braçadeiras'], ['long', 'Luvas longas']],
+  (id) => ({ style: GLOVES[id] }));
+builtin('headwear', [['none', 'Nenhum'], ['wizardHat', 'Chapéu de mago'], ['hunterHat', 'Chapéu de caçador'], ['hood', 'Capuz'],
+  ['helmet', 'Elmo'], ['vikingHelmet', 'Elmo viking'], ['crown', 'Coroa'], ['bandana', 'Bandana']],
+(id) => ({ draw: (c) => HEADWEAR[id](c.voxels, c.color1, c.color2) }));
+
+// ---------------- acessórios ----------------
+// asas: um modelo por lado (side), osso AsaD / AsaE
+function fairyWing({ voxels: V, side: s, color1: ca }) {
+  const cl = mix(ca, 'FFFFFF', 0.45);
+  const upper = [[0, 0], [5, 5], [12, 11], [16, 10], [15, 4], [9, 0]], lower = [[0, -1], [7, -2], [11, -6], [9, -11], [4, -9]];
+  for (let x = 0; x < 17; x++) for (let y = -12; y < 12; y++) {
+    const cx = x + 0.5, cy = y + 0.5, a = insidePolygon(cx, cy, upper), b = insidePolygon(cx, cy, lower);
+    if (!a && !b) continue;
+    const edge = !insidePolygon(cx + 1, cy, a ? upper : lower) || !insidePolygon(cx - 1, cy, a ? upper : lower) || !insidePolygon(cx, cy + 1, a ? upper : lower) || !insidePolygon(cx, cy - 1, a ? upper : lower);
+    const vein = Math.abs(cy - cx * (a ? 0.7 : -0.6)) < 0.6;
+    V.set(s * x - (s < 0 ? 1 : 0), y, -1, edge || vein ? ca : cl, true);
+  }
+}
+function batWing({ voxels: V, side: s, color1: ca }) {
+  const membrane = [[0, 0], [10, 8], [18, 5], [17, -1], [14, -3], [12, -8], [8, -5], [5, -9], [2, -4]];
+  for (let x = 0; x < 19; x++) for (let y = -10; y < 10; y++) {
+    const cx = x + 0.5, cy = y + 0.5;
+    if (!insidePolygon(cx, cy, membrane)) continue;
+    V.set(s * x - (s < 0 ? 1 : 0), y, -1, mix(ca, 'FFFFFF', 0.08 * hash(x, y)));
+  }
+  const wingBone = mix(ca, 'FFFFFF', 0.3);
+  for (const [a, b] of [[[0, 0], [10, 8]], [[10, 8], [18, 5]], [[10, 8], [14, -3]], [[10, 8], [8, -5]], [[10, 8], [2, -4]]])
+    V.line(s * a[0] - (s < 0 ? 1 : 0), a[1], -1, s * b[0] - (s < 0 ? 1 : 0), b[1], -1, 0.6, 0.4, wingBone);
+  V.box(s * 10 - (s < 0 ? 1 : 0), 8, -1, s * 10 - (s < 0 ? 1 : 0) + 1, 10, 0, wingBone);
+}
+// rabos: osso Rabo
+const TAILS = {
+  catTail({ voxels: V, hairColor: hc }) {
+    V.curve([[0, 0, -1], [0, -2, -4], [0, 0, -8], [0, 5, -10], [1, 9, -10], [2, 12, -8]], 1.3, 1.1, (x, y, z, t) => hc(x, y, z, 2, t > 0.85));
+  },
+  foxTail({ voxels: V, hairColor: hc }) {
+    const pts = [[0, -1, -3, 2.2], [0, 0, -6, 3.2], [0, 3, -9, 4], [0, 7, -11, 4], [0, 11, -11, 3.2], [0, 14, -10, 2]];
+    for (const [x, y, z, r] of pts) V.ellipsoid(x, y, z, r, r, r, (xx, yy, zz) => (yy > 11 ? color('F4F0E8') : hc(xx, yy, zz, 5)), false, (a, b, c) => (noise(a, b, c, 2, 3) - 0.5) * 0.3);
+  },
+  dragonTail({ voxels: V, m, skin, color1: ca, accessories: acc }) {
+    const base = acc.has('batWings') || acc.has('horns') ? ca : skin;
+    V.curve([[0, 0, -1], [0, -4, -5], [0, -10, -10], [0, -m.leg + 3, -15], [0, -m.leg + 1, -22]], 3, 0.8, (x, y, z, t) => (y > -m.leg && (z + y) % 4 === 0 ? darken(base, 0.75) : base));
+    for (let i = 0; i < 6; i++) { const t = i / 6, z = -3 - t * 17, y = -2 - t * (m.leg - 2); V.box(0, Math.round(y + 2.5 - t * 1.5), Math.round(z), 1, Math.round(y + 4 - t * 2), Math.round(z) + 1, darken(base, 0.6)); }
+  },
+  // longo e grosso, desce até o chão e se enrola atrás dos pés; manchas claras irregulares
+  demonTail({ voxels: V, m, color1: ca }) {
+    const g = -m.leg - 3 + 2.2, spot = mix(ca, 'FFFFFF', 0.24);
+    V.curve([[0, 0, -1], [0, -3, -3.5], [0, -8, -6], [0, -14, -8], [0, g + 3, -10], [4, g + 0.5, -14], [9, g, -19], [8, g, -25], [2, g, -28], [-4, g + 0.5, -26], [-6, g + 1.5, -21]],
+      2.9, 0.7, (x, y, z) => (noise(x, y, z, 3.2, 6) > 0.6 ? spot : darken(ca, 0.92 + 0.12 * hash(x, y, z, 6))));
+  },
+};
+// capa: osso Capa, pendurada do topo das costas
+function capeVoxels({ voxels: V, cfg, m, torso: { tx0, tx1, tL } }) {
+  const len = Math.round((tL + m.leg) * 0.75), cc = color(cfg.topColor2);
+  V.box(tx0 + 1, -len, -1, tx1 - 1, 1, 0, (x, y) => (y === -len ? color(BASE.O) : darken(cc, (x % 3 === 0 ? 0.85 : 1) * (0.8 + 0.2 * (y + len) / len))));
+  V.box(tx0 + 2, -1, -2, tx1 - 2, 2, 0, darken(cc, 0.8));
+}
+// aljava: no modelo do tronco, atravessada nas costas
+function quiverVoxels({ voxels: T, recipeColor, torso: { tz0, tL } }) {
+  const q = recipeColor('C');
+  for (let i = 0; i < tL + 4; i++) { const x = Math.round(-3 + i * 0.35), y = 1 + i; T.box(x - 1, y, tz0 - 3, x + 2, y + 1, tz0 - 1, i > tL ? null : (i % 5 === 0 ? darken(q, 0.7) : q)); }
+  for (const [dx, cc] of [[-1, 'E8E2D0'], [1, 'C0392B'], [0, 'E8E2D0']]) T.box(Math.round(-3 + (tL) * 0.35) + dx, tL + 1, tz0 - 3, Math.round(-3 + tL * 0.35) + dx + 1, tL + 5, tz0 - 2, cc);
+}
+
+// a ordem abaixo é a de OPTIONS.accessories; a pintura dos acessórios de cabeça segue `layer`
+// (orelhas e chifres, depois chifres de carneiro, depois barba), como antes
+const headAcc = (id, name, extra = {}) => registerPart('headAccessory', { id, name, random: true, paired: id !== 'beard',
+  draw: (c) => HEAD_ACCESSORIES[id](c.voxels, c.cfg, c.hairColor, c.side), ...extra });
+headAcc('elfEars', 'Orelhas élficas');
+headAcc('catEars', 'Orelhas felinas');
+headAcc('horns', 'Chifres');
+headAcc('ramHorns', 'Chifres de carneiro', { layer: 1 });
+registerPart('wings', { id: 'fairyWings', name: 'Asas de fada', random: true, draw: fairyWing });
+registerPart('wings', { id: 'batWings', name: 'Asas de morcego', random: true, draw: batWing });
+registerPart('tail', { id: 'catTail', name: 'Rabo felino', random: true, draw: TAILS.catTail });
+registerPart('tail', { id: 'foxTail', name: 'Rabo de raposa', random: true, draw: TAILS.foxTail });
+registerPart('tail', { id: 'dragonTail', name: 'Rabo de dragão', random: true, draw: TAILS.dragonTail });
+headAcc('beard', 'Barba', { layer: 2 });
+registerPart('cape', { id: 'cape', name: 'Capa', random: true, draw: capeVoxels });
+registerPart('bodyAccessory', { id: 'quiver', name: 'Aljava', random: true, draw: quiverVoxels });
+headAcc('curvedHorns', 'Chifres curvos');
+registerPart('tail', { id: 'demonTail', name: 'Rabo demoníaco', random: true, draw: TAILS.demonTail });
+markPackageParts();
 
 // weapons/basic.js — as 10 armas básicas, uma por arquétipo (o id da básica é o id do arquétipo).
 // Desenhadas em voxels no sistema de encaixe (veja archetypes.js), cada uma dentro do envelope do
@@ -3447,6 +4218,10 @@ function createFaceLife(mesh, cfg, { skin, bake = 0, seed = 1, prewarm = true, a
 // Separar "meshes" de "ossos" permite trocar só uma parte depois (as malhas mudam, os ossos ficam).
 //
 // Coordenadas em voxels inteiros locais, com a origem de cada parte no pivô.
+//
+// As peças (cabelo, olhos, chapéus, roupas, chifres, asas…) vêm do registro (parts/registry.js): cada
+// construtor pede ao registro a definição escolhida na configuração e chama o desenho dela com um
+// contexto tipado. SLOT_BUILDERS diz qual construtor refaz cada encaixe (para a troca de equipamento).
 
 
 /**
@@ -3456,8 +4231,10 @@ function createFaceLife(mesh, cfg, { skin, bake = 0, seed = 1, prewarm = true, a
  */
 function context(cfg, { bake = 0 } = {}) {
   const m = measurements(cfg);
-  const R = { ...(TOPS[cfg.top] || TOPS.tunic), ...(BOTTOMS[cfg.bottom] || BOTTOMS.pants),
-              ...(SHOES[cfg.shoes] || SHOES.boots), ...(GLOVES[cfg.gloves] || GLOVES.none) };
+  // roupas: definições registradas (a padrão do encaixe se a escolhida não existir); R = receitas somadas
+  const clothing = { top: partOrFallback('top', cfg.top), bottom: partOrFallback('bottom', cfg.bottom),
+                     shoes: partOrFallback('shoes', cfg.shoes), gloves: partOrFallback('gloves', cfg.gloves) };
+  const R = { ...clothing.top.style, ...clothing.bottom.style, ...clothing.shoes.style, ...clothing.gloves.style };
   const skin = color(cfg.skin), hc = hairColorFn(cfg.hairColor, cfg.hairColor2), acc = new Set(cfg.accessories || []);
   const rr = (n) => resolve(R[n], cfg);
   const mats = materials(S, bake ? 0 : 0.04);
@@ -3466,7 +4243,38 @@ function context(cfg, { bake = 0 } = {}) {
     const me = new THREE.Mesh(g, mats); me.castShadow = true; me.receiveShadow = true; return me;
   };
   const [tx0, tx1] = span(m.tw), [tz0, tz1] = span(m.td), tL = m.torso;
-  return { cfg, bake, m, R, skin, hc, acc, rr, mats, meshOf, tx0, tx1, tz0, tz1, tL, GAP: 1 };
+  return { cfg, bake, m, R, clothing, skin, hc, acc, rr, mats, meshOf, tx0, tx1, tz0, tz1, tL, GAP: 1 };
+}
+
+// color1 / color2 são lidas na hora (getters): o motor guarda a última cor convertida, e uma cor ausente
+// (null) herda essa última; converter cores a mais antes do desenho mudaria peças que dependem disso.
+function lazyColors(o, cfg, key1, key2) {
+  Object.defineProperty(o, 'color1', { enumerable: true, get: () => color(cfg[key1]) });
+  Object.defineProperty(o, 'color2', { enumerable: true, get: () => color(cfg[key2] || cfg[key1]) });
+  return o;
+}
+/**
+ * Contexto de desenho das peças do corpo (BodyDrawContext, ver parts/registry.js).
+ * @param {ReturnType<typeof context>} ctx
+ * @param {Voxels} voxels
+ * @param {{ side?: -1 | 1, region?: 'torso' | 'arm' | 'forearm' | 'leg', colorKeys?: [string, string] }} [extra]
+ *   colorKeys: campos da configuração de color1 / color2 (padrão accessoryColor / accessoryColor2)
+ * @returns {import('./parts/registry.js').BodyDrawContext}
+ */
+function bodyDrawContext(ctx, voxels, { side, region, colorKeys = ['accessoryColor', 'accessoryColor2'] } = {}) {
+  const { cfg, m, skin, hc, acc, rr, tx0, tx1, tz0, tz1, tL } = ctx;
+  const o = { voxels, cfg, m, skin, hairColor: hc, accessories: acc, torso: { tx0, tx1, tz0, tz1, tL }, recipeColor: rr };
+  if (side) o.side = side;
+  if (region) o.region = region;
+  return /** @type {any} */ (lazyColors(o, cfg, colorKeys[0], colorKeys[1]));
+}
+const CLOTHING_COLORS = { top: ['topColor1', 'topColor2'], bottom: ['bottomColor1', 'bottomColor2'], shoes: ['shoeColor', 'shoeColor'], gloves: ['gloveColor', 'gloveColor'] };
+/** Desenha os `draw` das roupas (top, bottom, shoes, gloves) numa região, depois das receitas. */
+function clothingDraws(ctx, voxels, region, side) {
+  for (const slot of ['top', 'bottom', 'shoes', 'gloves']) {
+    const d = ctx.clothing[slot];
+    if (d.draw) d.draw(bodyDrawContext(ctx, voxels, { region, side, colorKeys: CLOTHING_COLORS[slot] }));
+  }
 }
 
 // ---------------- tronco (com ombros, roupa, aljava e busto) ----------------
@@ -3531,11 +4339,9 @@ function torsoMeshes(ctx) {
     T.box(-1, tL - 5, zl + 1, 1, tL - 3, zl + 3, (x, y) => (y === tL - 5 ? darken(rr('bell'), 0.75) : rr('bell')));
   }
   if (R.mantle) T.box(shoulderR - 1, tL - 4, tz0 - 1, shoulderL + 1, tL, tz1 + 1, (x, y, z) => (T.has(x, y, z) ? null : darken(rr('mantle'), y === tL - 4 ? 0.8 : 1)));
-  if (acc.has('quiver')) {
-    const q = rr('C');
-    for (let i = 0; i < tL + 4; i++) { const x = Math.round(-3 + i * 0.35), y = 1 + i; T.box(x - 1, y, tz0 - 3, x + 2, y + 1, tz0 - 1, i > tL ? null : (i % 5 === 0 ? darken(q, 0.7) : q)); }
-    for (const [dx, cc] of [[-1, 'E8E2D0'], [1, 'C0392B'], [0, 'E8E2D0']]) T.box(Math.round(-3 + (tL) * 0.35) + dx, tL + 1, tz0 - 3, Math.round(-3 + tL * 0.35) + dx + 1, tL + 5, tz0 - 2, cc);
-  }
+  // acessórios do corpo (aljava…) e o desenho extra das roupas, no modelo do tronco
+  for (const d of chosenAccessories(cfg, 'bodyAccessory')) d.draw(bodyDrawContext(ctx, T));
+  clothingDraws(ctx, T, 'torso');
   const meshes = [meshOf(T)];
   if (cfg.breasts) {
     const frontColor = (x, y) => { const e = T.get(x, y, tz1 - 1); return e ? e.color : shirt; };
@@ -3547,11 +4353,11 @@ function torsoMeshes(ctx) {
 
 // ---------------- capa (osso próprio, presa ao topo das costas) ----------------
 function capePart(ctx) {
-  const { cfg, m, meshOf, tx0, tx1, tz0, tL } = ctx;
-  if (!ctx.acc.has('cape')) return null;
-  const V = new Voxels(), len = Math.round((tL + m.leg) * 0.75), cc = color(cfg.topColor2);
-  V.box(tx0 + 1, -len, -1, tx1 - 1, 1, 0, (x, y) => (y === -len ? color(BASE.O) : darken(cc, (x % 3 === 0 ? 0.85 : 1) * (0.8 + 0.2 * (y + len) / len))));
-  V.box(tx0 + 2, -1, -2, tx1 - 2, 2, 0, darken(cc, 0.8));
+  const { meshOf, tz0, tL } = ctx;
+  const def = chosenAccessories(ctx.cfg, 'cape')[0];
+  if (!def) return null;
+  const V = new Voxels();
+  def.draw(bodyDrawContext(ctx, V));
   return { name: 'Capa', pos: [0, tL - 1, tz0], meshes: [meshOf(V)] };
 }
 
@@ -3588,6 +4394,7 @@ function legPart(ctx, s) {
       (x, y, z) => (style === 'fur' ? mix(cb, 'FFFFFF', 0.25 * hash(x, y, z, 2) + 0.1) : mix(cb, 'FFFFFF', style === 'metal' ? 0.3 : 0.12)));
   } else if (R.barefoot) V.box(lx0, -H, lz1, lx1, -H + 1, lz1 + 1, skin);
   if (R.heels) { const xc = Math.floor((lx0 + lx1) / 2); V.box(xc, -H, lz0 - 1, xc + 1, -H + 2, lz0, darken(cb, 0.7)); }
+  // (o desenho extra das roupas vem depois da saia, no fim)
   if (R.skirt) {
     const len = Math.round((H + 3) * R.skirt[1]), sc = resolve(R.skirt[0], cfg), hem = R.skirt[2] ? resolve(R.skirt[2], cfg) : null;
     const center = -px;
@@ -3605,6 +4412,7 @@ function legPart(ctx, s) {
       });
     }
   }
+  clothingDraws(ctx, V, 'leg', s);
   return { name, pos: [px, 0, 0], meshes: [meshOf(V)] };
 }
 
@@ -3641,6 +4449,8 @@ function armPart(ctx, s) {
   if (R.wideSleeve) F.box(ax0 - 1, -fl + 5, az0 - 1, ax1 + 1, -fl + 8, az1 + 1, sleeve);
   if (R.bracer) F.box(ax0 - (s < 0 ? 1 : 0), -fl + 3, az0 - 1, ax1 + (s > 0 ? 1 : 0), -fl + 8, az1 + 1,
     (x, y) => (y === -fl + 4 || y === -fl + 6 ? darken(rr('bracer'), 0.75) : rr('bracer')));
+  clothingDraws(ctx, U, 'arm', s);
+  clothingDraws(ctx, F, 'forearm', s);
   return {
     name: 'Braco' + side, pos: [px, tL - 2, 0], meshes: [meshOf(U)],
     // hand: ponto da mão no antebraço (voxels locais), para prender armas
@@ -3655,13 +4465,31 @@ function faceMesh(ctx) {
   mc.castShadow = true; mc.receiveShadow = true;
   return mc;
 }
+/**
+ * Contexto de desenho no modelo do cabelo (HeadDrawContext, ver parts/registry.js).
+ * @param {ReturnType<typeof context>} ctx
+ * @param {Voxels} H
+ * @param {{ side?: -1 | 1, colorKeys?: [string, string] }} [extra]
+ *   colorKeys: campos da configuração de color1 / color2 (padrão accessoryColor / accessoryColor2)
+ * @returns {import('./parts/registry.js').HeadDrawContext}
+ */
+function headDrawContext(ctx, H, { side, colorKeys = ['accessoryColor', 'accessoryColor2'] } = {}) {
+  const o = { voxels: H, cfg: ctx.cfg, skin: ctx.skin, hairColor: ctx.hc, head: HEAD_SPACE, trim: (yMin, keep) => trim(H, yMin, keep) };
+  if (side) o.side = side;
+  return /** @type {any} */ (lazyColors(o, ctx.cfg, colorKeys[0], colorKeys[1]));
+}
 function hairMesh(ctx) {
-  const { cfg, hc } = ctx;
+  const { cfg } = ctx;
   const H = new Voxels();
-  (HAIRSTYLES[cfg.hair] || HAIRSTYLES.short)(H, hc, cfg);
+  // cabelo → mecha → acessórios de cabeça (por layer) → voxels da boca (presas) → chapéu (corta o cabelo)
+  partOrFallback('hair', cfg.hair).draw(headDrawContext(ctx, H, { colorKeys: ['hairColor', 'hairColor2'] }));
   hairStreak(H, cfg);
-  headAccessories(H, cfg, hc);
-  (HEADWEAR[cfg.headwear] || HEADWEAR.none)(H, color(cfg.headwearColor1), color(cfg.headwearColor2));
+  for (const d of chosenAccessories(cfg, 'headAccessory')) {
+    for (const side of d.paired ? [-1, 1] : [undefined]) d.draw(headDrawContext(ctx, H, { side }));
+  }
+  const mouth = partOrFallback('mouth', cfg.mouth);
+  if (mouth.drawHead && mouth.id === cfg.mouth) mouth.drawHead(headDrawContext(ctx, H));
+  partOrFallback('headwear', cfg.headwear).draw(headDrawContext(ctx, H, { colorKeys: ['headwearColor1', 'headwearColor2'] }));
   for (const k of [...H.cells.keys()]) { const e = H.cells.get(k); if (cellInHead(e.x, e.y, e.z)) H.cells.delete(k); }
   return H.cells.size ? ctx.meshOf(H) : null;
 }
@@ -3670,64 +4498,44 @@ function headPart(ctx) {
   return { name: 'Cabeca', pos: [0, ctx.tL + 2, 0], meshes: hairCol ? [faceMesh(ctx), hairCol] : [faceMesh(ctx)] };
 }
 
-// ---------------- asas (fada ou morcego) ----------------
+// ---------------- asas (par de ossos AsaD / AsaE) ----------------
 function wingParts(ctx) {
-  const { cfg, acc, meshOf, tz0, tL } = ctx;
+  const { meshOf, tz0, tL } = ctx;
   const out = [];
-  const ca = color(cfg.accessoryColor);
-  for (const kind of ['fairyWings', 'batWings']) if (acc.has(kind)) for (const s of [-1, 1]) {
+  for (const def of chosenAccessories(ctx.cfg, 'wings')) for (const s of [-1, 1]) {
     const V = new Voxels();
-    if (kind === 'fairyWings') {
-      const cl = mix(ca, 'FFFFFF', 0.45);
-      const upper = [[0, 0], [5, 5], [12, 11], [16, 10], [15, 4], [9, 0]], lower = [[0, -1], [7, -2], [11, -6], [9, -11], [4, -9]];
-      for (let x = 0; x < 17; x++) for (let y = -12; y < 12; y++) {
-        const cx = x + 0.5, cy = y + 0.5, a = insidePolygon(cx, cy, upper), b = insidePolygon(cx, cy, lower);
-        if (!a && !b) continue;
-        const edge = !insidePolygon(cx + 1, cy, a ? upper : lower) || !insidePolygon(cx - 1, cy, a ? upper : lower) || !insidePolygon(cx, cy + 1, a ? upper : lower) || !insidePolygon(cx, cy - 1, a ? upper : lower);
-        const vein = Math.abs(cy - cx * (a ? 0.7 : -0.6)) < 0.6;
-        V.set(s * x - (s < 0 ? 1 : 0), y, -1, edge || vein ? ca : cl, true);
-      }
-    } else {
-      const membrane = [[0, 0], [10, 8], [18, 5], [17, -1], [14, -3], [12, -8], [8, -5], [5, -9], [2, -4]];
-      for (let x = 0; x < 19; x++) for (let y = -10; y < 10; y++) {
-        const cx = x + 0.5, cy = y + 0.5;
-        if (!insidePolygon(cx, cy, membrane)) continue;
-        V.set(s * x - (s < 0 ? 1 : 0), y, -1, mix(ca, 'FFFFFF', 0.08 * hash(x, y)));
-      }
-      const bone = mix(ca, 'FFFFFF', 0.3);
-      for (const [a, b] of [[[0, 0], [10, 8]], [[10, 8], [18, 5]], [[10, 8], [14, -3]], [[10, 8], [8, -5]], [[10, 8], [2, -4]]])
-        V.line(s * a[0] - (s < 0 ? 1 : 0), a[1], -1, s * b[0] - (s < 0 ? 1 : 0), b[1], -1, 0.6, 0.4, bone);
-      V.box(s * 10 - (s < 0 ? 1 : 0), 8, -1, s * 10 - (s < 0 ? 1 : 0) + 1, 10, 0, bone);
-    }
+    def.draw(bodyDrawContext(ctx, V, { side: s }));
     out.push({ name: s < 0 ? 'AsaD' : 'AsaE', pos: [s * 1, tL - 4, tz0], meshes: [meshOf(V)] });
   }
   return out;
 }
 
-// ---------------- rabo ----------------
+// ---------------- rabo (só o primeiro escolhido, na ordem de registro) ----------------
 function tailPart(ctx) {
-  const { cfg, m, skin, hc, acc, meshOf, tz0 } = ctx;
-  const tailKind = ['catTail', 'foxTail', 'dragonTail', 'demonTail'].find(t => acc.has(t));
-  if (!tailKind) return null;
-  const ca = color(cfg.accessoryColor);
+  const { meshOf, tz0 } = ctx;
+  const def = chosenAccessories(ctx.cfg, 'tail')[0];
+  if (!def) return null;
   const V = new Voxels();
-  if (tailKind === 'catTail')
-    V.curve([[0, 0, -1], [0, -2, -4], [0, 0, -8], [0, 5, -10], [1, 9, -10], [2, 12, -8]], 1.3, 1.1, (x, y, z, t) => hc(x, y, z, 2, t > 0.85));
-  else if (tailKind === 'foxTail') {
-    const pts = [[0, -1, -3, 2.2], [0, 0, -6, 3.2], [0, 3, -9, 4], [0, 7, -11, 4], [0, 11, -11, 3.2], [0, 14, -10, 2]];
-    for (const [x, y, z, r] of pts) V.ellipsoid(x, y, z, r, r, r, (xx, yy, zz) => (yy > 11 ? color('F4F0E8') : hc(xx, yy, zz, 5)), false, (a, b, c) => (noise(a, b, c, 2, 3) - 0.5) * 0.3);
-  } else if (tailKind === 'demonTail') {
-    // longo e grosso, desce até o chão e se enrola atrás dos pés; manchas claras irregulares
-    const g = -m.leg - 3 + 2.2, spot = mix(ca, 'FFFFFF', 0.24);
-    V.curve([[0, 0, -1], [0, -3, -3.5], [0, -8, -6], [0, -14, -8], [0, g + 3, -10], [4, g + 0.5, -14], [9, g, -19], [8, g, -25], [2, g, -28], [-4, g + 0.5, -26], [-6, g + 1.5, -21]],
-      2.9, 0.7, (x, y, z) => (noise(x, y, z, 3.2, 6) > 0.6 ? spot : darken(ca, 0.92 + 0.12 * hash(x, y, z, 6))));
-  } else {
-    const base = acc.has('batWings') || acc.has('horns') ? ca : skin;
-    V.curve([[0, 0, -1], [0, -4, -5], [0, -10, -10], [0, -m.leg + 3, -15], [0, -m.leg + 1, -22]], 3, 0.8, (x, y, z, t) => (y > -m.leg && (z + y) % 4 === 0 ? darken(base, 0.75) : base));
-    for (let i = 0; i < 6; i++) { const t = i / 6, z = -3 - t * 17, y = -2 - t * (m.leg - 2); V.box(0, Math.round(y + 2.5 - t * 1.5), Math.round(z), 1, Math.round(y + 4 - t * 2), Math.round(z) + 1, darken(base, 0.6)); }
-  }
+  def.draw(bodyDrawContext(ctx, V));
   return { name: 'Rabo', pos: [0, 3, tz0], meshes: [meshOf(V)] };
 }
+
+/**
+ * Montagem por encaixe: o que refazer quando a peça de um encaixe muda (base para a troca de
+ * equipamento). Cada função recebe o contexto e devolve as descrições das partes afetadas
+ * ({ name, pos, meshes, children }) ou, para a cabeça, as malhas do osso 'Cabeca'.
+ * @type {Record<import('./parts/store.js').PartSlot, (ctx: ReturnType<typeof context>) => any>}
+ */
+const SLOT_BUILDERS = {
+  hair: (ctx) => headPart(ctx), headAccessory: (ctx) => headPart(ctx), headwear: (ctx) => headPart(ctx),
+  eyes: (ctx) => headPart(ctx), eyebrows: (ctx) => headPart(ctx), mouth: (ctx) => headPart(ctx), expression: (ctx) => headPart(ctx),
+  top: (ctx) => ({ torso: torsoMeshes(ctx), arms: [armPart(ctx, -1), armPart(ctx, 1)], legs: [legPart(ctx, -1), legPart(ctx, 1)] }),
+  bottom: (ctx) => ({ torso: torsoMeshes(ctx), legs: [legPart(ctx, -1), legPart(ctx, 1)] }),
+  shoes: (ctx) => ({ legs: [legPart(ctx, -1), legPart(ctx, 1)] }),
+  gloves: (ctx) => ({ arms: [armPart(ctx, -1), armPart(ctx, 1)] }),
+  bodyAccessory: (ctx) => ({ torso: torsoMeshes(ctx) }),
+  wings: (ctx) => wingParts(ctx), tail: (ctx) => tailPart(ctx), cape: (ctx) => capePart(ctx),
+};
 
 // character.js — montagem do personagem a partir das partes.
 //
@@ -3858,7 +4666,8 @@ const stripAccents = (t) => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').t
 const GRAY_HAIR = ['E8E8EE', 'D2D2DA', 'B8B8C4', '9A9AA6'];
 const HAIR_NATURAL = [['2B1E1A', 5], ['5A3A22', 5], ['B5482A', 2], ['C9A15A', 3], ['EEE0B8', 1.5], ['3B3B4A', 1]];
 const HAIR_FANTASY = ['D84A8A', '4A7BD8', '5FBF7A', '8E44AD', 'D63A2F'];
-const ALL_HAIRSTYLES = OPTIONS.hair.map((c) => c[0]).filter((c) => !EXCLUDED_FROM_RANDOM.has(c));
+// cabelos do pacote marcados como sorteáveis (random); os de jogos entram em randomNpc() (extraRandomParts)
+const ALL_HAIRSTYLES = randomOptions('hair').map((c) => c[0]).filter((c) => !EXCLUDED_FROM_RANDOM.has(c));
 
 /**
  * @typedef {object} RaceTable
@@ -4116,7 +4925,9 @@ function randomNpc(race, seed = Math.floor(Math.random() * 4294967296), options 
   const skin = s.weighted(T.skin);
 
   // cabelo: o papel pode preferir estilos curtos (elmo, guarda); mulheres ganham estilos mais compridos
-  let hairChoices = T.hair;
+  // peças sorteáveis registradas pelo jogo (random) entram nas listas da raça com o peso delas
+  const extra = (slot) => extraRandomParts(slot, k).map((p) => [p.id, p.weight]);
+  let hairChoices = [...T.hair, ...extra('hair')];
   if (P.hair) hairChoices = prefer(hairChoices, P.hair);
   if (female) hairChoices = hairChoices.filter(([c]) => c !== 'mohawk' || T === RACE_TABLES.orc).map(([c, w]) => [c, ['long', 'braid', 'ponytail', 'bun', 'pigtails', 'bob'].includes(c) ? w * 1.6 : c === 'bald' ? w * 0.2 : w]);
   else hairChoices = hairChoices.map(([c, w]) => [c, ['pigtails', 'bun'].includes(c) ? w * 0.2 : w]);
@@ -4128,8 +4939,9 @@ function randomNpc(race, seed = Math.floor(Math.random() * 4294967296), options 
   } else if (!young && s.chance(0.1)) hairColor = s.pick(GRAY_HAIR);   // fios prateados precoces
 
   // chapéu (respeita a anatomia: chifres e orelhas de gato não cabem sob chapéus)
-  let headwear = s.weighted(P.headwear);
-  if (!T.headwearOk.includes(headwear)) headwear = T.headwearOk.includes('bandana') && headwear !== 'none' && s.chance(0.4) ? 'bandana' : 'none';
+  const extraHeadwear = extra('headwear');
+  let headwear = s.weighted([...P.headwear, ...extraHeadwear]);
+  if (!T.headwearOk.includes(headwear) && !extraHeadwear.some(([id]) => id === headwear)) headwear = T.headwearOk.includes('bandana') && headwear !== 'none' && s.chance(0.4) ? 'bandana' : 'none';
 
   // conjunto e cores
   const outfitId = s.weighted(P.outfits.filter(([c]) => c !== 'dress' || female));
@@ -4142,6 +4954,7 @@ function randomNpc(race, seed = Math.floor(Math.random() * 4294967296), options 
   for (const [a, p] of T.optional) if (s.chance(p)) acc.add(a);
   for (const [a, p] of P.accessories) if (s.chance(p)) acc.add(a);
   if (k === 'demon') acc.add(s.chance(0.3) ? 'ramHorns' : 'horns');
+  for (const slot of ['headAccessory', 'wings', 'tail']) for (const p of extraRandomParts(slot, k)) if (s.chance(p.chance)) acc.add(p.id);
 
   // barba: anões homens quase sempre; humanos/demônios/orcs às vezes (mais em idosos); nunca em mulheres, fadas e felinos
   const beardOk = !female && k !== 'fairy' && k !== 'feline';
@@ -4151,13 +4964,13 @@ function randomNpc(race, seed = Math.floor(Math.random() * 4294967296), options 
 
   // rosto
   const smiles = ['smile', 'small', 'open'];
-  let mouth = s.weighted(T.mouths);
-  let brows = s.weighted(T.brows);
+  let mouth = s.weighted([...T.mouths, ...extra('mouth')]);
+  let brows = s.weighted([...T.brows, ...extra('eyebrows')]);
   let expression = s.weighted(T.expressions);
   if (old) { if (['open', 'smile'].includes(mouth) && s.chance(0.5)) mouth = s.pick(['line', 'small']); if (T.brows.some(([c]) => c === 'thick') && s.chance(0.5)) brows = 'thick'; }
   if (young && smiles.includes(mouth) && s.chance(0.3)) expression = 'happy';
   if (options.expression) expression = legacyValue('expression', options.expression);
-  const eyes = s.weighted(T.eyes), eyeColor = s.pick(T.eyeColor);
+  const eyes = s.weighted([...T.eyes, ...extra('eyes')]), eyeColor = s.pick(T.eyeColor);
   const blush = !old && s.chance(T.blush);
   const accessoryColor = s.pick(T.accessoryColor);
   const bust = s.pick(OPTIONS.busts)[0];
@@ -4559,6 +5372,59 @@ const ESPADA_FLAMEJANTE = registerWeapon({
     };
     malha.userData.emissiva = true;
   },
+});
+
+// exemplos/pecas_personalizadas.js — exemplo de peças personalizadas registradas por um "jogo":
+// um chifre em espiral (acessório de cabeça) e um olho novo (olho de gema).
+//
+//   import 'guigo-voxel-character-creator/exemplos/pecas_personalizadas.js';   // (ou o caminho do arquivo)
+//   const cfg = { ...DEFAULT_CONFIG, eyes: 'gemEyes', accessories: ['spiralHorns'] };
+//   const p = createCharacter(cfg);
+//   p.createFaceLife({ seed: 3 });   // o olho novo pisca (meio fechado e fechado próprios) e muda com a expressão
+//
+// As peças aparecem sozinhas no criador (grade "Olhos" e "Acessórios"), em OPTIONS, no JSON salvo e,
+// como estão marcadas com `random`, nos NPCs (o chifre só em demônios e elfos).
+
+
+/**
+ * Chifre em espiral: um saca-rolhas que sai do alto da cabeça, para cima e um pouco para trás.
+ * Desenha um lado por chamada (paired: side = -1 direito, +1 esquerdo), no modelo do cabelo, em
+ * coordenadas locais da cabeça; como o cabelo, é cortado pelos chapéus.
+ */
+const CHIFRE_ESPIRAL = registerPart('headAccessory', {
+  id: 'spiralHorns',
+  name: 'Chifres em espiral',
+  paired: true,
+  random: { chance: 0.25, races: ['demon', 'elf'] },
+  draw({ voxels, side, color1 }) {
+    const claro = mix(color1, 'F2E8D0', 0.7), escuro = darken(color1, 0.55);
+    const pts = [];
+    for (let i = 0; i <= 28; i++) {
+      const t = i / 28, a = t * Math.PI * 4.5, r = 2.4 * (1 - t) + 0.3;
+      // eixo: da têmpora (x = ±5, y = 15) até a ponta (x = ±8, y = 24, um pouco para trás)
+      const ax = side * (5 + 3 * t), ay = 15 + 9 * t, az = 1 - 4 * t;
+      pts.push([ax + side * r * Math.cos(a), ay, az + r * Math.sin(a)]);
+    }
+    // faixas escuras alternadas ao longo da espiral (dão a leitura do saca-rolhas)
+    voxels.curve(pts, 1.6, 0.5, (x, y, z, t) => (Math.floor(t * 14) % 2 === 0 ? escuro : mix(color1, claro, 0.4 + 0.6 * t)));
+  },
+});
+
+/**
+ * Olho de gema: íris facetada com um aro dourado ('R', cor fixa da palette). Traz os estados do piscar
+ * prontos (meio fechado e fechado em curva); as variações de expressão (feliz, com raiva, triste) são
+ * calculadas a partir de `rows`.
+ */
+const OLHO_GEMA = registerPart('eyes', {
+  id: 'gemEyes',
+  name: 'Olho de gema',
+  y: 8,
+  rows:   ['LLLL', 'RDDR', 'RMHR', 'RGMR', '.RR.'],
+  half:   ['....', '....', 'LLLL', 'RGMR', '.RR.'],
+  closed: ['....', '....', '....', 'LRRL', '.LL.'],
+  lash: true,
+  palette: { R: 'E8C25A' },
+  random: { weight: 0.5 },
 });
 
 // ===================== interface =====================

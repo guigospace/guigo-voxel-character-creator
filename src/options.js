@@ -3,38 +3,33 @@
 
 import { WEAPON_DEFAULTS, normalizeWeapons } from './weapons/registry.js';
 import { fromLegacy } from './legacyConfig.js';
+import { partOptions, randomOptions, extraRandomParts } from './parts/store.js';
+import { normalizeParts } from './parts/registry.js';
+import './parts/builtin.js';   // registra as peças do pacote
 
 // ======================================================================================
 // OPÇÕES
 // ======================================================================================
+// As listas de peças (cabelos, olhos, bocas, roupas, chapéus, acessórios…) são lidas do registro de
+// peças a cada acesso (parts/registry.js): uma peça registrada por um jogo aparece aqui (e no criador).
 export const OPTIONS = {
-  hair: [['bald', 'Careca'], ['short', 'Curto'], ['spiky', 'Espetado'], ['bob', 'Chanel'], ['long', 'Longo liso'],
-    ['ponytail', 'Rabo de cavalo'], ['pigtails', 'Maria-chiquinha'], ['bun', 'Coque'], ['mohawk', 'Moicano'],
-    ['curly', 'Cacheado volumoso'], ['braid', 'Trança longa'], ['voluminous', 'Longo armado']],
-  expressions: [['neutral', 'Neutro'], ['happy', 'Feliz'], ['sad', 'Triste'], ['angry', 'Com raiva'], ['laughing', 'Rindo'], ['surprised', 'Surpreso'],
-    ['drooling', 'Babando'], ['sly', 'Maliciosa'], ['bored', 'Entediada'], ['crazed', 'Descontrolada']],
-  eyes: [['neutral', 'Neutro'], ['simple', 'Simples'], ['almond', 'Amendoado'], ['dot', 'Pontinho'],
-    ['anime', 'Anime'], ['round', 'Redondo'], ['feline', 'Felino'], ['happy', 'Fechados'], ['serene', 'Sereno'],
-    ['cross', 'Cruz'], ['wide', 'Arregalado']],
-  brows: [['thin', 'Fina'], ['straight', 'Reta'], ['thick', 'Grossa'], ['arched', 'Arqueada'], ['short', 'Curta'], ['none', 'Nenhuma']],
-  mouths: [['small', 'Pequena'], ['smile', 'Sorriso'], ['open', 'Aberta'], ['tusks', 'Presas'], ['fangs', 'Caninos'],
-    ['line', 'Linha'], ['sad', 'Triste'], ['tongue', 'Língua'], ['teeth', 'Dentes'], ['cat', 'Gato :3']],
-  tops: [['tunic', 'Túnica com colete'], ['shirt', 'Camisa'], ['tankTop', 'Regata'], ['armor', 'Armadura'], ['robe', 'Robe'],
-    ['doublet', 'Gibão'], ['corset', 'Espartilho'], ['furs', 'Peles'], ['tabard', 'Tabardo'], ['noble', 'Nobre'], ['mantle', 'Manto'], ['gothic', 'Gótico (maid)']],
-  bottoms: [['pants', 'Calça'], ['shorts', 'Bermuda'], ['shortSkirt', 'Saia curta'], ['longSkirt', 'Saia longa'], ['loincloth', 'Tanga'], ['armor', 'Armadura'], ['ruffledSkirt', 'Saia com babados']],
-  shoes: [['boots', 'Botas'], ['tallBoots', 'Botas altas'], ['shoes', 'Sapatos'], ['metalBoots', 'Botas de metal'], ['furBoots', 'Botas de pelo'], ['barefoot', 'Descalço'], ['heels', 'Salto']],
-  gloves: [['none', 'Nenhuma'], ['leather', 'Luvas'], ['metal', 'Manoplas'], ['bracers', 'Braçadeiras'], ['long', 'Luvas longas']],
-  headwear: [['none', 'Nenhum'], ['wizardHat', 'Chapéu de mago'], ['hunterHat', 'Chapéu de caçador'], ['hood', 'Capuz'],
-    ['helmet', 'Elmo'], ['vikingHelmet', 'Elmo viking'], ['crown', 'Coroa'], ['bandana', 'Bandana']],
+  /** @returns {Array<[string, string]>} */ get hair() { return partOptions('hair'); },
+  /** @returns {Array<[string, string]>} */ get expressions() { return partOptions('expression'); },
+  /** @returns {Array<[string, string]>} */ get eyes() { return partOptions('eyes'); },
+  /** @returns {Array<[string, string]>} */ get brows() { return partOptions('eyebrows'); },
+  /** @returns {Array<[string, string]>} */ get mouths() { return partOptions('mouth'); },
+  /** @returns {Array<[string, string]>} */ get tops() { return partOptions('top'); },
+  /** @returns {Array<[string, string]>} */ get bottoms() { return partOptions('bottom'); },
+  /** @returns {Array<[string, string]>} */ get shoes() { return partOptions('shoes'); },
+  /** @returns {Array<[string, string]>} */ get gloves() { return partOptions('gloves'); },
+  /** @returns {Array<[string, string]>} */ get headwear() { return partOptions('headwear'); },
+  /** @returns {Array<[string, string]>} acessórios de todos os encaixes (cabeça, asas, rabo, capa, corpo) */
+  get accessories() { return partOptions('accessories'); },
   outfits: [['adventurer', 'Aventureira'], ['peasant', 'Camponês'], ['knight', 'Cavaleiro'], ['mage', 'Mago'],
     ['rogue', 'Ladino'], ['dress', 'Vestido'], ['barbarian', 'Bárbaro'], ['cleric', 'Clérigo'], ['noble', 'Nobre'], ['hunter', 'Caçador'], ['gothic', 'Gótica']],
   heights: [['short', 'Baixa'], ['medium', 'Média'], ['tall', 'Alta']],
   widths: [['narrow', 'Estreita'], ['medium', 'Média'], ['wide', 'Larga']],
   busts: [['small', 'Pequeno'], ['medium', 'Médio'], ['large', 'Grande']],
-  accessories: [['elfEars', 'Orelhas élficas'], ['catEars', 'Orelhas felinas'], ['horns', 'Chifres'],
-    ['ramHorns', 'Chifres de carneiro'], ['fairyWings', 'Asas de fada'], ['batWings', 'Asas de morcego'],
-    ['catTail', 'Rabo felino'], ['foxTail', 'Rabo de raposa'], ['dragonTail', 'Rabo de dragão'], ['beard', 'Barba'],
-    ['cape', 'Capa'], ['quiver', 'Aljava'], ['curvedHorns', 'Chifres curvos'], ['demonTail', 'Rabo demoníaco']],
 };
 
 export const PALETTES = {
@@ -103,10 +98,13 @@ export const RACES = {
 /**
  * Completa e normaliza uma configuração. Aceita o formato antigo (chaves e valores em português, até a
  * versão 0.1, e o campo bem antigo "roupa" + corRoupa1/2) e sempre devolve o formato novo.
+ * Peça não registrada (cabelo, olhos, chapéu, roupa…) vira a padrão do encaixe e acessório não registrado
+ * sai da lista, com aviso; arma personalizada não registrada vira a básica do mesmo arquétipo.
  * @param {object} [cfg]
+ * @param {string[]} [warnings] se dado, recebe os avisos (senão eles vão para console.warn)
  * @returns {object}
  */
-export function normalize(cfg) {
+export function normalize(cfg, warnings) {
   const input = fromLegacy(cfg) || {};
   const c = { ...DEFAULT_CONFIG, ...input };
   if (input.roupa && !input.top) {
@@ -116,7 +114,7 @@ export function normalize(cfg) {
   }
   delete c.roupa; delete c.corRoupa1; delete c.corRoupa2;
   // armas: completa os campos e troca arma personalizada não registrada pela básica do mesmo arquétipo
-  return normalizeWeapons(c);
+  return normalizeParts(normalizeWeapons(c, warnings), warnings);
 }
 
 export const indexOf = (list, v) => Math.max(0, list.findIndex(o => o[0] === v));
@@ -132,7 +130,8 @@ export function measurements(cfg) {
   };
 }
 
-// opções novas que ficam fora dos sorteios (randomConfig, NPCs): sementes já usadas continuam dando o mesmo personagem
+// opções novas que ficam fora dos sorteios (randomConfig, NPCs): sementes já usadas continuam dando o mesmo personagem.
+// Nas peças, quem decide é o campo `random` de cada definição (randomOptions); esta lista vale para os conjuntos.
 export const EXCLUDED_FROM_RANDOM = new Set(['voluminous', 'cross', 'wide', 'gothic']);
 
 // Personagens prontos (configs completas, como um JSON salvo)
@@ -155,7 +154,7 @@ export function randomConfig(seed = Math.random() * 1e9) {
   const races = Object.values(RACES);
   const base = pick(races).config;
   return { ...DEFAULT_CONFIG, ...base, name: 'NPC', breasts: r() < 0.5, bust: pick(OPTIONS.busts)[0],
-    hair: pick(OPTIONS.hair)[0], hairColor: pick(PALETTES.hair), eyes: pick(OPTIONS.eyes)[0], eyeColor: pick(PALETTES.eyes),
-    mouth: base.mouth || pick(['small', 'smile', 'line', 'open']), brows: pick(OPTIONS.brows)[0], expression: 'neutral',
+    hair: pick(randomOptions('hair'))[0], hairColor: pick(PALETTES.hair), eyes: pick(randomOptions('eyes'))[0], eyeColor: pick(PALETTES.eyes),
+    mouth: base.mouth || pick(['small', 'smile', 'line', 'open', ...extraRandomParts('mouth').map((p) => p.id)]), brows: pick(randomOptions('eyebrows'))[0], expression: 'neutral',
     ...withOutfit(pick(OPTIONS.outfits)[0], pick(PALETTES.clothes), pick(PALETTES.clothes), { accessories: (base.accessories || []).filter(a => a !== 'cape' && a !== 'quiver') }) };
 }

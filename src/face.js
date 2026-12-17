@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { color, mix, darken, hash } from 'guigo-voxel-engine';
 import { S } from './common.js';
+import { partOrFallback, getPart } from './parts/store.js';
 
 // ======================================================================================
 // CABEÇA — prisma octogonal (frente plana com rosto em pixels, chanfro de 3 nas 4 quinas)
@@ -86,6 +87,8 @@ export function headGeometry(face, skin, bake) {
 }
 
 // ---------------- rosto ----------------
+// Tabelas das peças do pacote: viram peças registradas em parts/builtin.js (olhos, sobrancelhas, bocas,
+// expressões). O rosto é montado a partir do registro (getPart), não destas tabelas.
 export const EYES = {
   //        linhas de cima para baixo; colunas de fora (x=-6) para dentro (x=-3) no olho direito
   neutral:    { y: 7, l: ['LLLL', 'SHDS', 'SDMS'] },
@@ -130,10 +133,11 @@ export const MOUTHS = {
 // Como cada expressão altera o rosto
 export const EXPRESSIONS = {
   neutral:   {},
-  happy:    { mouth: (b) => (['tusks', 'fangs', 'cat', 'teeth', 'tongue'].includes(b) ? b : 'smile'), eyes: 'noBottom' },
+  // mouth(id, definição): bocas com keep: ['happy'] (presas, caninos, gato, dentes, língua) ficam como estão
+  happy:    { mouth: (b, d) => (d && d.keep && d.keep.includes('happy') ? b : 'smile'), eyes: 'noBottom' },
   sad:   { mouth: () => 'sad', eyes: 'sad', brow: (c) => (c >= 2 ? 1 : 0) },
-  angry:    { mouth: (b) => (b === 'tusks' ? 'tusks' : 'snarl'), eyes: 'angry', brow: (c) => (c >= 2 ? -1 : 0) },
-  laughing:    { mouth: () => 'laugh', eyesOverride: 'happy', brow: () => 1 },
+  angry:    { mouth: (b, d) => (d && d.keep && d.keep.includes('angry') ? b : 'snarl'), eyes: 'angry', brow: (c) => (c >= 2 ? -1 : 0) },
+  laughing:    { mouth: () => 'laugh', eyesOverride: 'happy', brow: () => 1, blush: true },
   surprised: { mouth: () => 'oh', brow: () => 1 },
   // palpebra: quanto o olho fica fechado parado (1 = meio fechado); corar: rubor forte
   drooling:  { mouth: () => 'drool', brow: () => 1, flush: true },
@@ -153,18 +157,28 @@ const SPEECH = {
 export const SCARS = ['none', 'eye', 'cheek', 'chin'];
 export const FACE_PAINTS = ['none', 'tribal', 'band', 'dots', 'stripes'];
 
+/** Definição da expressão da configuração (a padrão, 'neutral', se não estiver registrada). */
+export const expressionDef = (cfg) => partOrFallback('expression', cfg.expression) || {};
 /** Nome do estilo de olho efetivo (a expressão 'rindo' troca os olhos). */
-export const eyeStyle = (cfg) => ((EXPRESSIONS[cfg.expression] || EXPRESSIONS.neutral).eyesOverride || cfg.eyes);
-/** Normaliza o estado: piscar 0|1|2 (olhos que já são fechados ignoram) e boca em MOUTH_SHAPES. */
+export const eyeStyle = (cfg) => (expressionDef(cfg).eyesOverride || cfg.eyes);
+/** Definição do olho efetivo (o padrão do encaixe, 'anime', se não estiver registrado). */
+export const eyeDef = (cfg) => partOrFallback('eyes', eyeStyle(cfg));
+/** Normaliza o estado: piscar 0|1|2 (olhos que já são fechados, blinks: false, ignoram) e boca em MOUTH_SHAPES. */
 export function normalizeState(cfg, state = {}) {
   let blink = Math.max(0, Math.min(2, Math.round(Number(state.blink) || 0)));
-  if (eyeStyle(cfg) === 'happy') blink = 0;
+  if (eyeDef(cfg).blinks === false) blink = 0;
   const mouth = MOUTH_SHAPES.includes(state.mouth) ? state.mouth : 'closed';
   return { blink, mouth };
 }
 
 // Aplica a pálpebra às linhas do olho. Devolve [{ i, row }] (i = deslocamento abaixo do topo) e o i do "topo" visível.
-function lid(rows, blink) {
+// O olho pode trazer os estados prontos (half = meio fechado, closed = fechado), com o mesmo número de linhas.
+function lid(rows, blink, def) {
+  const ready = blink === 1 ? def && def.half : blink === 2 ? def && def.closed : null;
+  if (ready) {
+    const list = ready.map((l, i) => ({ i, row: [...l] })).filter((r) => r.row.some((ch) => ch !== '.'));
+    return { rows: list, top: list.length ? list[0].i : 0 };
+  }
   const n = rows.length;
   const all = rows.map((row, i) => ({ i, row }));
   if (!blink) return { rows: all, top: 0 };
@@ -191,22 +205,26 @@ function lid(rows, blink) {
 export function buildFace(cfg, state = {}) {
   const { blink, mouth: mouthShape } = normalizeState(cfg, state);
   const r = new Map(), skin = color(cfg.skin), iris = color(cfg.eyeColor), hairCol = color(cfg.hairColor);
-  const ex = EXPRESSIONS[cfg.expression] || EXPRESSIONS.neutral;
+  const ex = expressionDef(cfg);
+  const o = eyeDef(cfg);
+  const extra = {};
+  for (const [k, v] of Object.entries(o.palette || {})) extra[k] = color(v);
   const palette = (c) => ({
     L: [0.025, 0.012, 0.008], H: [1, 1, 1], S: [0.88, 0.89, 0.92], P: [0.01, 0.01, 0.01],
-    D: darken(c, 0.45), M: c, G: mix(c, 'FFFFFF', 0.45), b: darken(skin, 0.62),
+    D: darken(c, 0.45), M: c, G: mix(c, 'FFFFFF', 0.45), b: darken(skin, 0.62), ...extra,
   });
   // eyeColor2 (opcional): heterocromia, pinta o olho esquerdo (x >= 0)
   const pal = palette(iris), palL = cfg.eyeColor2 ? palette(color(cfg.eyeColor2)) : pal;
-  const o = EYES[ex.eyesOverride || cfg.eyes] || EYES.anime;
-  let rows = o.l.map(l => [...l]);
-  if (rows.length >= 3) {
+  let rows = o.rows.map(l => [...l]);
+  const variant = ex.eyes && o.variants && o.variants[ex.eyes];
+  if (variant) rows = variant.map((l) => [...l]);
+  else if (rows.length >= 3) {
     if (ex.eyes === 'noBottom') rows = rows.slice(0, -1);
     if (ex.eyes === 'angry') { rows[0][2] = '.'; rows[0][3] = '.'; rows[1][2] = 'L'; rows[1][3] = 'L'; }
     if (ex.eyes === 'sad') { rows[0][0] = '.'; rows[0][1] = '.'; rows[1][0] = 'L'; rows[1][1] = 'L'; }
   }
   const eyes = new Set();                   // células ocupadas pelos olhos (detalhes não pintam por cima)
-  const lids = lid(rows, Math.max(blink, ex.lid || 0));
+  const lids = lid(rows, Math.max(blink, ex.lid || 0), o);
   for (const { i, row } of lids.rows) row.forEach((ch, j) => {
     if (ch === '.') return;
     const y = o.y - i;
@@ -218,8 +236,8 @@ export function buildFace(cfg, state = {}) {
     for (const x of [-7, 6]) { r.set(x + ',' + yc, pal.L); r.set(x + ',' + (yc + 1), pal.L); eyes.add(x + ',' + yc); eyes.add(x + ',' + (yc + 1)); }
   }
   const brow = darken(mix(hairCol, [0.05, 0.03, 0.02], 0.4), 0.9);
-  const browBase = o.y >= 8 ? 10 : 9;
-  for (const [c, dy] of BROWS[cfg.brows] || BROWS.thin) {
+  const browBase = o.browY ?? (o.y >= 8 ? 10 : 9);
+  for (const [c, dy] of partOrFallback('eyebrows', cfg.brows).pixels) {
     const y = browBase + dy + (ex.brow ? ex.brow(c) : 0);
     r.set((-6 + c) + ',' + y, brow); r.set((5 - c) + ',' + y, brow);
   }
@@ -227,7 +245,7 @@ export function buildFace(cfg, state = {}) {
   const free = (x, y) => !eyes.has(x + ',' + y);
   const dab = (list, c) => { for (const [x, y] of list) if (free(x, y)) r.set(x + ',' + y, c); };
   if (cfg.freckles) dab([[-7, 3], [-6, 4], [-4, 3], [-5, 2], [-3, 4], [6, 3], [4, 4], [3, 3], [5, 2], [2, 2]], mix(skin, '8A4B2A', 0.5));
-  if (cfg.blush || cfg.expression === 'laughing') for (const x of [-6, -5, 4, 5]) r.set(x + ',3', mix(skin, 'E8737A', 0.45));
+  if (cfg.blush || ex.blush) for (const x of [-6, -5, 4, 5]) r.set(x + ',3', mix(skin, 'E8737A', 0.45));
   if (ex.flush) dab([[-7, 3], [-6, 3], [-5, 3], [-4, 3], [3, 3], [4, 3], [5, 3], [6, 3], [-6, 2], [-5, 2], [4, 2], [5, 2]], mix(skin, 'E8606A', 0.62));
   // pintura facial (sobre as bochechas, nunca sobre os olhos)
   const paint = color(cfg.paintColor || 'B53A2E');
@@ -251,13 +269,14 @@ export function buildFace(cfg, state = {}) {
   else if (scarKind === 'chin') dab([[3, 2], [3, 1], [3, 0]], scarColor);
   // boca (por último: nunca é coberta por detalhes)
   const bc = { m: darken(mix(skin, 'A0403C', 0.6), 0.9), e: [0.12, 0.02, 0.02], l: color('D9666E'), d: [0.95, 0.95, 0.92], g: [0.05, 0.035, 0.05] };
-  const mouthName = ex.mouth ? ex.mouth(cfg.mouth) : cfg.mouth;
-  const base = MOUTHS[mouthName] || MOUTHS.small;
+  const mouthName = ex.mouth ? ex.mouth(cfg.mouth, getPart('mouth', cfg.mouth)) : cfg.mouth;
+  const mouthDef = getPart('mouth', mouthName);
+  const base = (mouthDef || partOrFallback('mouth', mouthName)).pixels;
   if (mouthShape === 'closed') { for (const [x, y, t] of base) r.set(x + ',' + y, bc[t]); }
   else {
     // mantém os cantos/presas da boca atual (fora das 2 colunas centrais) e abre o meio
     for (const [x, y, t] of base) if (x < -1 || x > 0) r.set(x + ',' + y, bc[t]);
-    const upperLip = ['teeth', 'laugh'].includes(mouthName) ? 'd' : 'm';
+    const upperLip = (mouthDef && mouthDef.upperLip) || 'm';   // 'd' = dentes à mostra (dentes, risada)
     for (const [x, y, t] of SPEECH[mouthShape]) r.set(x + ',' + y, bc[t === 'S' ? upperLip : t]);
   }
   return r;

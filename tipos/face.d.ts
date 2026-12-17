@@ -1,5 +1,5 @@
 export function headGeometry(face: any, skin: any, bake: any): THREE.BufferGeometry<THREE.NormalBufferAttributes>;
-/** Normaliza o estado: piscar 0|1|2 (olhos que já são fechados ignoram) e boca em MOUTH_SHAPES. */
+/** Normaliza o estado: piscar 0|1|2 (olhos que já são fechados, blinks: false, ignoram) e boca em MOUTH_SHAPES. */
 export function normalizeState(cfg: any, state?: {}): {
     blink: number;
     mouth: any;
@@ -137,7 +137,7 @@ export namespace EXPRESSIONS {
     let neutral_1: {};
     export { neutral_1 as neutral };
     export namespace happy_1 {
-        function mouth(b: any): any;
+        function mouth(b: any, d: any): any;
         let eyes: string;
     }
     export { happy_1 as happy };
@@ -146,11 +146,11 @@ export namespace EXPRESSIONS {
         export { mouth_1 as mouth };
         let eyes_1: string;
         export { eyes_1 as eyes };
-        export function brow(c: any): 0 | 1;
+        export function brow(c: any): 1 | 0;
     }
     export { sad_1 as sad };
     export namespace angry {
-        export function mouth_2(b: any): "tusks" | "snarl";
+        export function mouth_2(b: any, d: any): any;
         export { mouth_2 as mouth };
         let eyes_2: string;
         export { eyes_2 as eyes };
@@ -163,6 +163,7 @@ export namespace EXPRESSIONS {
         export let eyesOverride: string;
         export function brow_2(): number;
         export { brow_2 as brow };
+        export let blush: boolean;
     }
     export namespace surprised {
         export function mouth_4(): string;
@@ -207,5 +208,7 @@ export namespace EXPRESSIONS {
 export const MOUTH_SHAPES: string[];
 export const SCARS: string[];
 export const FACE_PAINTS: string[];
+export function expressionDef(cfg: any): any;
 export function eyeStyle(cfg: any): any;
+export function eyeDef(cfg: any): any;
 import * as THREE from 'three';

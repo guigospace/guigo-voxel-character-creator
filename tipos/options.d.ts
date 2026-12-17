@@ -19,10 +19,13 @@ export function outfit(name: any, P: any, Q: any): {
 /**
  * Completa e normaliza uma configuração. Aceita o formato antigo (chaves e valores em português, até a
  * versão 0.1, e o campo bem antigo "roupa" + corRoupa1/2) e sempre devolve o formato novo.
+ * Peça não registrada (cabelo, olhos, chapéu, roupa…) vira a padrão do encaixe e acessório não registrado
+ * sai da lista, com aviso; arma personalizada não registrada vira a básica do mesmo arquétipo.
  * @param {object} [cfg]
+ * @param {string[]} [warnings] se dado, recebe os avisos (senão eles vão para console.warn)
  * @returns {object}
  */
-export function normalize(cfg?: object): object;
+export function normalize(cfg?: object, warnings?: string[]): object;
 export function measurements(cfg: any): {
     leg: number;
     torso: number;
@@ -36,21 +39,21 @@ export function measurements(cfg: any): {
 };
 export function randomConfig(seed?: number): any;
 export namespace OPTIONS {
-    let hair: string[][];
-    let expressions: string[][];
-    let eyes: string[][];
-    let brows: string[][];
-    let mouths: string[][];
-    let tops: string[][];
-    let bottoms: string[][];
-    let shoes: string[][];
-    let gloves: string[][];
-    let headwear: string[][];
+    const hair: Array<[string, string]>;
+    const expressions: Array<[string, string]>;
+    const eyes: Array<[string, string]>;
+    const brows: Array<[string, string]>;
+    const mouths: Array<[string, string]>;
+    const tops: Array<[string, string]>;
+    const bottoms: Array<[string, string]>;
+    const shoes: Array<[string, string]>;
+    const gloves: Array<[string, string]>;
+    const headwear: Array<[string, string]>;
+    const accessories: Array<[string, string]>;
     let outfits: string[][];
     let heights: string[][];
     let widths: string[][];
     let busts: string[][];
-    let accessories: string[][];
 }
 export namespace PALETTES {
     export let skin: string[];
