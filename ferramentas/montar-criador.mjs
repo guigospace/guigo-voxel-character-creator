@@ -6,9 +6,12 @@ const libs = [
   MOTOR + 'colors.js', MOTOR + 'voxel.js', MOTOR + 'cache.js',
   // ordem importa: options.js usa WEAPON_DEFAULTS (weapons/registry.js) ao ser avaliado
   'src/common.js', 'src/animations/base.js', 'src/weapons/archetypes.js', 'src/weapons/registry.js',
-  'src/legacyConfig.js', 'src/options.js', 'src/face.js', 'src/bust.js', 'src/head.js', 'src/clothing.js',
+  // parts/builtin.js registra as peças do pacote ao ser avaliado: precisa de face, head e clothing antes
+  'src/legacyConfig.js', 'src/parts/store.js', 'src/options.js', 'src/face.js', 'src/bust.js', 'src/head.js', 'src/clothing.js',
+  'src/parts/registry.js', 'src/parts/builtin.js',
   'src/weapons/basic.js', 'src/animations/actions.js', 'src/animations/weapons.js', 'src/faceLife.js', 'src/parts.js', 'src/characterCache.js', 'src/character.js', 'src/npc.js', 'src/portrait.js',
   'exemplos/espada_flamejante.js',   // exemplo de arma personalizada, para testar no criador
+  'exemplos/pecas_personalizadas.js',   // exemplo de peças personalizadas (chifre em espiral e olho de gema)
 ];
 const args = ['ferramentas/montar.mjs', '--modelo', 'app/criador.src.html', '--saida', 'app/criador.html',
   '--colado', 'guigo-voxel-engine', ...libs.flatMap((l) => ['--lib', l]), ...process.argv.slice(2)];

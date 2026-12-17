@@ -6,7 +6,8 @@ const libs = [
   MOTOR + 'colors.js', MOTOR + 'voxel.js', MOTOR + 'cache.js',
   // mesma ordem do criador (options.js usa WEAPON_DEFAULTS ao ser avaliado), mais o cache e o LOD
   'src/common.js', 'src/animations/base.js', 'src/weapons/archetypes.js', 'src/weapons/registry.js',
-  'src/legacyConfig.js', 'src/options.js', 'src/face.js', 'src/bust.js', 'src/head.js', 'src/clothing.js',
+  'src/legacyConfig.js', 'src/parts/store.js', 'src/options.js', 'src/face.js', 'src/bust.js', 'src/head.js', 'src/clothing.js',
+  'src/parts/registry.js', 'src/parts/builtin.js',
   'src/weapons/basic.js', 'src/animations/actions.js', 'src/animations/weapons.js', 'src/faceLife.js', 'src/parts.js',
   'src/characterCache.js', 'src/character.js', 'src/npc.js', 'src/lod.js',
 ];

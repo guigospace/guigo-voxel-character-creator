@@ -6,15 +6,21 @@
 // Separar "meshes" de "ossos" permite trocar só uma parte depois (as malhas mudam, os ossos ficam).
 //
 // Coordenadas em voxels inteiros locais, com a origem de cada parte no pivô.
+//
+// As peças (cabelo, olhos, chapéus, roupas, chifres, asas…) vêm do registro (parts/registry.js): cada
+// construtor pede ao registro a definição escolhida na configuração e chama o desenho dela com um
+// contexto tipado. SLOT_BUILDERS diz qual construtor refaz cada encaixe (para a troca de equipamento).
 
 import * as THREE from 'three';
-import { Voxels, materials, color, mix, darken, hash, noise, insidePolygon } from 'guigo-voxel-engine';
+import { Voxels, materials, color, mix, darken, hash } from 'guigo-voxel-engine';
 import { S, span } from './common.js';
 import { measurements } from './options.js';
 import { headGeometry, buildFace, cellInHead } from './face.js';
 import { bustGeometry } from './bust.js';
-import { HAIRSTYLES, HEADWEAR, headAccessories, hairColorFn, hairStreak } from './head.js';
-import { BASE, TOPS, BOTTOMS, SHOES, GLOVES, resolve } from './clothing.js';
+import { hairColorFn, hairStreak, HEAD_SPACE, trim } from './head.js';
+import { BASE, resolve } from './clothing.js';
+import { partOrFallback } from './parts/store.js';
+import { chosenAccessories } from './parts/registry.js';
 
 /** Fábricas de geometria padrão (sem cache). Veja `geometries` em context(). */
 export const DIRECT_GEOMETRIES = {
@@ -31,8 +37,10 @@ export const DIRECT_GEOMETRIES = {
  */
 export function context(cfg, { bake = 0, geometries = DIRECT_GEOMETRIES } = {}) {
   const m = measurements(cfg);
-  const R = { ...(TOPS[cfg.top] || TOPS.tunic), ...(BOTTOMS[cfg.bottom] || BOTTOMS.pants),
-              ...(SHOES[cfg.shoes] || SHOES.boots), ...(GLOVES[cfg.gloves] || GLOVES.none) };
+  // roupas: definições registradas (a padrão do encaixe se a escolhida não existir); R = receitas somadas
+  const clothing = { top: partOrFallback('top', cfg.top), bottom: partOrFallback('bottom', cfg.bottom),
+                     shoes: partOrFallback('shoes', cfg.shoes), gloves: partOrFallback('gloves', cfg.gloves) };
+  const R = { ...clothing.top.style, ...clothing.bottom.style, ...clothing.shoes.style, ...clothing.gloves.style };
   const skin = color(cfg.skin), hc = hairColorFn(cfg.hairColor, cfg.hairColor2), acc = new Set(cfg.accessories || []);
   const rr = (n) => resolve(R[n], cfg);
   const mats = materials(S, bake ? 0 : 0.04);
@@ -41,7 +49,38 @@ export function context(cfg, { bake = 0, geometries = DIRECT_GEOMETRIES } = {}) 
     const me = new THREE.Mesh(g, mats); me.castShadow = true; me.receiveShadow = true; return me;
   };
   const [tx0, tx1] = span(m.tw), [tz0, tz1] = span(m.td), tL = m.torso;
-  return { cfg, bake, m, R, skin, hc, acc, rr, mats, meshOf, geometries, tx0, tx1, tz0, tz1, tL, GAP: 1 };
+  return { cfg, bake, m, R, clothing, skin, hc, acc, rr, mats, meshOf, geometries, tx0, tx1, tz0, tz1, tL, GAP: 1 };
+}
+
+// color1 / color2 são lidas na hora (getters): o motor guarda a última cor convertida, e uma cor ausente
+// (null) herda essa última; converter cores a mais antes do desenho mudaria peças que dependem disso.
+function lazyColors(o, cfg, key1, key2) {
+  Object.defineProperty(o, 'color1', { enumerable: true, get: () => color(cfg[key1]) });
+  Object.defineProperty(o, 'color2', { enumerable: true, get: () => color(cfg[key2] || cfg[key1]) });
+  return o;
+}
+/**
+ * Contexto de desenho das peças do corpo (BodyDrawContext, ver parts/registry.js).
+ * @param {ReturnType<typeof context>} ctx
+ * @param {Voxels} voxels
+ * @param {{ side?: -1 | 1, region?: 'torso' | 'arm' | 'forearm' | 'leg', colorKeys?: [string, string] }} [extra]
+ *   colorKeys: campos da configuração de color1 / color2 (padrão accessoryColor / accessoryColor2)
+ * @returns {import('./parts/registry.js').BodyDrawContext}
+ */
+export function bodyDrawContext(ctx, voxels, { side, region, colorKeys = ['accessoryColor', 'accessoryColor2'] } = {}) {
+  const { cfg, m, skin, hc, acc, rr, tx0, tx1, tz0, tz1, tL } = ctx;
+  const o = { voxels, cfg, m, skin, hairColor: hc, accessories: acc, torso: { tx0, tx1, tz0, tz1, tL }, recipeColor: rr };
+  if (side) o.side = side;
+  if (region) o.region = region;
+  return /** @type {any} */ (lazyColors(o, cfg, colorKeys[0], colorKeys[1]));
+}
+const CLOTHING_COLORS = { top: ['topColor1', 'topColor2'], bottom: ['bottomColor1', 'bottomColor2'], shoes: ['shoeColor', 'shoeColor'], gloves: ['gloveColor', 'gloveColor'] };
+/** Desenha os `draw` das roupas (top, bottom, shoes, gloves) numa região, depois das receitas. */
+function clothingDraws(ctx, voxels, region, side) {
+  for (const slot of ['top', 'bottom', 'shoes', 'gloves']) {
+    const d = ctx.clothing[slot];
+    if (d.draw) d.draw(bodyDrawContext(ctx, voxels, { region, side, colorKeys: CLOTHING_COLORS[slot] }));
+  }
 }
 
 // ---------------- tronco (com ombros, roupa, aljava e busto) ----------------
@@ -106,11 +145,9 @@ export function torsoMeshes(ctx) {
     T.box(-1, tL - 5, zl + 1, 1, tL - 3, zl + 3, (x, y) => (y === tL - 5 ? darken(rr('bell'), 0.75) : rr('bell')));
   }
   if (R.mantle) T.box(shoulderR - 1, tL - 4, tz0 - 1, shoulderL + 1, tL, tz1 + 1, (x, y, z) => (T.has(x, y, z) ? null : darken(rr('mantle'), y === tL - 4 ? 0.8 : 1)));
-  if (acc.has('quiver')) {
-    const q = rr('C');
-    for (let i = 0; i < tL + 4; i++) { const x = Math.round(-3 + i * 0.35), y = 1 + i; T.box(x - 1, y, tz0 - 3, x + 2, y + 1, tz0 - 1, i > tL ? null : (i % 5 === 0 ? darken(q, 0.7) : q)); }
-    for (const [dx, cc] of [[-1, 'E8E2D0'], [1, 'C0392B'], [0, 'E8E2D0']]) T.box(Math.round(-3 + (tL) * 0.35) + dx, tL + 1, tz0 - 3, Math.round(-3 + tL * 0.35) + dx + 1, tL + 5, tz0 - 2, cc);
-  }
+  // acessórios do corpo (aljava…) e o desenho extra das roupas, no modelo do tronco
+  for (const d of chosenAccessories(cfg, 'bodyAccessory')) d.draw(bodyDrawContext(ctx, T));
+  clothingDraws(ctx, T, 'torso');
   const meshes = [meshOf(T)];
   if (cfg.breasts) {
     const frontColor = (x, y) => { const e = T.get(x, y, tz1 - 1); return e ? e.color : shirt; };
@@ -122,11 +159,11 @@ export function torsoMeshes(ctx) {
 
 // ---------------- capa (osso próprio, presa ao topo das costas) ----------------
 export function capePart(ctx) {
-  const { cfg, m, meshOf, tx0, tx1, tz0, tL } = ctx;
-  if (!ctx.acc.has('cape')) return null;
-  const V = new Voxels(), len = Math.round((tL + m.leg) * 0.75), cc = color(cfg.topColor2);
-  V.box(tx0 + 1, -len, -1, tx1 - 1, 1, 0, (x, y) => (y === -len ? color(BASE.O) : darken(cc, (x % 3 === 0 ? 0.85 : 1) * (0.8 + 0.2 * (y + len) / len))));
-  V.box(tx0 + 2, -1, -2, tx1 - 2, 2, 0, darken(cc, 0.8));
+  const { meshOf, tz0, tL } = ctx;
+  const def = chosenAccessories(ctx.cfg, 'cape')[0];
+  if (!def) return null;
+  const V = new Voxels();
+  def.draw(bodyDrawContext(ctx, V));
   return { name: 'Capa', pos: [0, tL - 1, tz0], meshes: [meshOf(V)] };
 }
 
@@ -163,6 +200,7 @@ export function legPart(ctx, s) {
       (x, y, z) => (style === 'fur' ? mix(cb, 'FFFFFF', 0.25 * hash(x, y, z, 2) + 0.1) : mix(cb, 'FFFFFF', style === 'metal' ? 0.3 : 0.12)));
   } else if (R.barefoot) V.box(lx0, -H, lz1, lx1, -H + 1, lz1 + 1, skin);
   if (R.heels) { const xc = Math.floor((lx0 + lx1) / 2); V.box(xc, -H, lz0 - 1, xc + 1, -H + 2, lz0, darken(cb, 0.7)); }
+  // (o desenho extra das roupas vem depois da saia, no fim)
   if (R.skirt) {
     const len = Math.round((H + 3) * R.skirt[1]), sc = resolve(R.skirt[0], cfg), hem = R.skirt[2] ? resolve(R.skirt[2], cfg) : null;
     const center = -px;
@@ -180,6 +218,7 @@ export function legPart(ctx, s) {
       });
     }
   }
+  clothingDraws(ctx, V, 'leg', s);
   return { name, pos: [px, 0, 0], meshes: [meshOf(V)] };
 }
 
@@ -216,6 +255,8 @@ export function armPart(ctx, s) {
   if (R.wideSleeve) F.box(ax0 - 1, -fl + 5, az0 - 1, ax1 + 1, -fl + 8, az1 + 1, sleeve);
   if (R.bracer) F.box(ax0 - (s < 0 ? 1 : 0), -fl + 3, az0 - 1, ax1 + (s > 0 ? 1 : 0), -fl + 8, az1 + 1,
     (x, y) => (y === -fl + 4 || y === -fl + 6 ? darken(rr('bracer'), 0.75) : rr('bracer')));
+  clothingDraws(ctx, U, 'arm', s);
+  clothingDraws(ctx, F, 'forearm', s);
   return {
     name: 'Braco' + side, pos: [px, tL - 2, 0], meshes: [meshOf(U)],
     // hand: ponto da mão no antebraço (voxels locais), para prender armas
@@ -230,13 +271,31 @@ export function faceMesh(ctx) {
   mc.castShadow = true; mc.receiveShadow = true;
   return mc;
 }
+/**
+ * Contexto de desenho no modelo do cabelo (HeadDrawContext, ver parts/registry.js).
+ * @param {ReturnType<typeof context>} ctx
+ * @param {Voxels} H
+ * @param {{ side?: -1 | 1, colorKeys?: [string, string] }} [extra]
+ *   colorKeys: campos da configuração de color1 / color2 (padrão accessoryColor / accessoryColor2)
+ * @returns {import('./parts/registry.js').HeadDrawContext}
+ */
+export function headDrawContext(ctx, H, { side, colorKeys = ['accessoryColor', 'accessoryColor2'] } = {}) {
+  const o = { voxels: H, cfg: ctx.cfg, skin: ctx.skin, hairColor: ctx.hc, head: HEAD_SPACE, trim: (yMin, keep) => trim(H, yMin, keep) };
+  if (side) o.side = side;
+  return /** @type {any} */ (lazyColors(o, ctx.cfg, colorKeys[0], colorKeys[1]));
+}
 export function hairMesh(ctx) {
-  const { cfg, hc } = ctx;
+  const { cfg } = ctx;
   const H = new Voxels();
-  (HAIRSTYLES[cfg.hair] || HAIRSTYLES.short)(H, hc, cfg);
+  // cabelo → mecha → acessórios de cabeça (por layer) → voxels da boca (presas) → chapéu (corta o cabelo)
+  partOrFallback('hair', cfg.hair).draw(headDrawContext(ctx, H, { colorKeys: ['hairColor', 'hairColor2'] }));
   hairStreak(H, cfg);
-  headAccessories(H, cfg, hc);
-  (HEADWEAR[cfg.headwear] || HEADWEAR.none)(H, color(cfg.headwearColor1), color(cfg.headwearColor2));
+  for (const d of chosenAccessories(cfg, 'headAccessory')) {
+    for (const side of d.paired ? [-1, 1] : [undefined]) d.draw(headDrawContext(ctx, H, { side }));
+  }
+  const mouth = partOrFallback('mouth', cfg.mouth);
+  if (mouth.drawHead && mouth.id === cfg.mouth) mouth.drawHead(headDrawContext(ctx, H));
+  partOrFallback('headwear', cfg.headwear).draw(headDrawContext(ctx, H, { colorKeys: ['headwearColor1', 'headwearColor2'] }));
   for (const k of [...H.cells.keys()]) { const e = H.cells.get(k); if (cellInHead(e.x, e.y, e.z)) H.cells.delete(k); }
   return H.cells.size ? ctx.meshOf(H) : null;
 }
@@ -245,61 +304,41 @@ export function headPart(ctx) {
   return { name: 'Cabeca', pos: [0, ctx.tL + 2, 0], meshes: hairCol ? [faceMesh(ctx), hairCol] : [faceMesh(ctx)] };
 }
 
-// ---------------- asas (fada ou morcego) ----------------
+// ---------------- asas (par de ossos AsaD / AsaE) ----------------
 export function wingParts(ctx) {
-  const { cfg, acc, meshOf, tz0, tL } = ctx;
+  const { meshOf, tz0, tL } = ctx;
   const out = [];
-  const ca = color(cfg.accessoryColor);
-  for (const kind of ['fairyWings', 'batWings']) if (acc.has(kind)) for (const s of [-1, 1]) {
+  for (const def of chosenAccessories(ctx.cfg, 'wings')) for (const s of [-1, 1]) {
     const V = new Voxels();
-    if (kind === 'fairyWings') {
-      const cl = mix(ca, 'FFFFFF', 0.45);
-      const upper = [[0, 0], [5, 5], [12, 11], [16, 10], [15, 4], [9, 0]], lower = [[0, -1], [7, -2], [11, -6], [9, -11], [4, -9]];
-      for (let x = 0; x < 17; x++) for (let y = -12; y < 12; y++) {
-        const cx = x + 0.5, cy = y + 0.5, a = insidePolygon(cx, cy, upper), b = insidePolygon(cx, cy, lower);
-        if (!a && !b) continue;
-        const edge = !insidePolygon(cx + 1, cy, a ? upper : lower) || !insidePolygon(cx - 1, cy, a ? upper : lower) || !insidePolygon(cx, cy + 1, a ? upper : lower) || !insidePolygon(cx, cy - 1, a ? upper : lower);
-        const vein = Math.abs(cy - cx * (a ? 0.7 : -0.6)) < 0.6;
-        V.set(s * x - (s < 0 ? 1 : 0), y, -1, edge || vein ? ca : cl, true);
-      }
-    } else {
-      const membrane = [[0, 0], [10, 8], [18, 5], [17, -1], [14, -3], [12, -8], [8, -5], [5, -9], [2, -4]];
-      for (let x = 0; x < 19; x++) for (let y = -10; y < 10; y++) {
-        const cx = x + 0.5, cy = y + 0.5;
-        if (!insidePolygon(cx, cy, membrane)) continue;
-        V.set(s * x - (s < 0 ? 1 : 0), y, -1, mix(ca, 'FFFFFF', 0.08 * hash(x, y)));
-      }
-      const bone = mix(ca, 'FFFFFF', 0.3);
-      for (const [a, b] of [[[0, 0], [10, 8]], [[10, 8], [18, 5]], [[10, 8], [14, -3]], [[10, 8], [8, -5]], [[10, 8], [2, -4]]])
-        V.line(s * a[0] - (s < 0 ? 1 : 0), a[1], -1, s * b[0] - (s < 0 ? 1 : 0), b[1], -1, 0.6, 0.4, bone);
-      V.box(s * 10 - (s < 0 ? 1 : 0), 8, -1, s * 10 - (s < 0 ? 1 : 0) + 1, 10, 0, bone);
-    }
+    def.draw(bodyDrawContext(ctx, V, { side: s }));
     out.push({ name: s < 0 ? 'AsaD' : 'AsaE', pos: [s * 1, tL - 4, tz0], meshes: [meshOf(V)] });
   }
   return out;
 }
 
-// ---------------- rabo ----------------
+// ---------------- rabo (só o primeiro escolhido, na ordem de registro) ----------------
 export function tailPart(ctx) {
-  const { cfg, m, skin, hc, acc, meshOf, tz0 } = ctx;
-  const tailKind = ['catTail', 'foxTail', 'dragonTail', 'demonTail'].find(t => acc.has(t));
-  if (!tailKind) return null;
-  const ca = color(cfg.accessoryColor);
+  const { meshOf, tz0 } = ctx;
+  const def = chosenAccessories(ctx.cfg, 'tail')[0];
+  if (!def) return null;
   const V = new Voxels();
-  if (tailKind === 'catTail')
-    V.curve([[0, 0, -1], [0, -2, -4], [0, 0, -8], [0, 5, -10], [1, 9, -10], [2, 12, -8]], 1.3, 1.1, (x, y, z, t) => hc(x, y, z, 2, t > 0.85));
-  else if (tailKind === 'foxTail') {
-    const pts = [[0, -1, -3, 2.2], [0, 0, -6, 3.2], [0, 3, -9, 4], [0, 7, -11, 4], [0, 11, -11, 3.2], [0, 14, -10, 2]];
-    for (const [x, y, z, r] of pts) V.ellipsoid(x, y, z, r, r, r, (xx, yy, zz) => (yy > 11 ? color('F4F0E8') : hc(xx, yy, zz, 5)), false, (a, b, c) => (noise(a, b, c, 2, 3) - 0.5) * 0.3);
-  } else if (tailKind === 'demonTail') {
-    // longo e grosso, desce até o chão e se enrola atrás dos pés; manchas claras irregulares
-    const g = -m.leg - 3 + 2.2, spot = mix(ca, 'FFFFFF', 0.24);
-    V.curve([[0, 0, -1], [0, -3, -3.5], [0, -8, -6], [0, -14, -8], [0, g + 3, -10], [4, g + 0.5, -14], [9, g, -19], [8, g, -25], [2, g, -28], [-4, g + 0.5, -26], [-6, g + 1.5, -21]],
-      2.9, 0.7, (x, y, z) => (noise(x, y, z, 3.2, 6) > 0.6 ? spot : darken(ca, 0.92 + 0.12 * hash(x, y, z, 6))));
-  } else {
-    const base = acc.has('batWings') || acc.has('horns') ? ca : skin;
-    V.curve([[0, 0, -1], [0, -4, -5], [0, -10, -10], [0, -m.leg + 3, -15], [0, -m.leg + 1, -22]], 3, 0.8, (x, y, z, t) => (y > -m.leg && (z + y) % 4 === 0 ? darken(base, 0.75) : base));
-    for (let i = 0; i < 6; i++) { const t = i / 6, z = -3 - t * 17, y = -2 - t * (m.leg - 2); V.box(0, Math.round(y + 2.5 - t * 1.5), Math.round(z), 1, Math.round(y + 4 - t * 2), Math.round(z) + 1, darken(base, 0.6)); }
-  }
+  def.draw(bodyDrawContext(ctx, V));
   return { name: 'Rabo', pos: [0, 3, tz0], meshes: [meshOf(V)] };
 }
+
+/**
+ * Montagem por encaixe: o que refazer quando a peça de um encaixe muda (base para a troca de
+ * equipamento). Cada função recebe o contexto e devolve as descrições das partes afetadas
+ * ({ name, pos, meshes, children }) ou, para a cabeça, as malhas do osso 'Cabeca'.
+ * @type {Record<import('./parts/store.js').PartSlot, (ctx: ReturnType<typeof context>) => any>}
+ */
+export const SLOT_BUILDERS = {
+  hair: (ctx) => headPart(ctx), headAccessory: (ctx) => headPart(ctx), headwear: (ctx) => headPart(ctx),
+  eyes: (ctx) => headPart(ctx), eyebrows: (ctx) => headPart(ctx), mouth: (ctx) => headPart(ctx), expression: (ctx) => headPart(ctx),
+  top: (ctx) => ({ torso: torsoMeshes(ctx), arms: [armPart(ctx, -1), armPart(ctx, 1)], legs: [legPart(ctx, -1), legPart(ctx, 1)] }),
+  bottom: (ctx) => ({ torso: torsoMeshes(ctx), legs: [legPart(ctx, -1), legPart(ctx, 1)] }),
+  shoes: (ctx) => ({ legs: [legPart(ctx, -1), legPart(ctx, 1)] }),
+  gloves: (ctx) => ({ arms: [armPart(ctx, -1), armPart(ctx, 1)] }),
+  bodyAccessory: (ctx) => ({ torso: torsoMeshes(ctx) }),
+  wings: (ctx) => wingParts(ctx), tail: (ctx) => tailPart(ctx), cape: (ctx) => capePart(ctx),
+};

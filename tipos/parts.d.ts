@@ -22,6 +22,12 @@ export function context(cfg: object, { bake, geometries }?: {
         bd: number;
     };
     R: any;
+    clothing: {
+        top: any;
+        bottom: any;
+        shoes: any;
+        gloves: any;
+    };
     skin: number[];
     hc: (x: any, y: any, z: any, strand?: number, tip?: boolean) => number[];
     acc: Set<any>;
@@ -40,6 +46,19 @@ export function context(cfg: object, { bake, geometries }?: {
     tL: number;
     GAP: number;
 };
+/**
+ * Contexto de desenho das peças do corpo (BodyDrawContext, ver parts/registry.js).
+ * @param {ReturnType<typeof context>} ctx
+ * @param {Voxels} voxels
+ * @param {{ side?: -1 | 1, region?: 'torso' | 'arm' | 'forearm' | 'leg', colorKeys?: [string, string] }} [extra]
+ *   colorKeys: campos da configuração de color1 / color2 (padrão accessoryColor / accessoryColor2)
+ * @returns {import('./parts/registry.js').BodyDrawContext}
+ */
+export function bodyDrawContext(ctx: ReturnType<typeof context>, voxels: Voxels, { side, region, colorKeys }?: {
+    side?: -1 | 1;
+    region?: "torso" | "arm" | "forearm" | "leg";
+    colorKeys?: [string, string];
+}): import("./parts/registry.js").BodyDrawContext;
 export function torsoMeshes(ctx: any): any[];
 export function capePart(ctx: any): {
     name: string;
@@ -63,6 +82,18 @@ export function armPart(ctx: any, s: any): {
     }[];
 };
 export function faceMesh(ctx: any): THREE.Mesh<any, any, THREE.Object3DEventMap>;
+/**
+ * Contexto de desenho no modelo do cabelo (HeadDrawContext, ver parts/registry.js).
+ * @param {ReturnType<typeof context>} ctx
+ * @param {Voxels} H
+ * @param {{ side?: -1 | 1, colorKeys?: [string, string] }} [extra]
+ *   colorKeys: campos da configuração de color1 / color2 (padrão accessoryColor / accessoryColor2)
+ * @returns {import('./parts/registry.js').HeadDrawContext}
+ */
+export function headDrawContext(ctx: ReturnType<typeof context>, H: Voxels, { side, colorKeys }?: {
+    side?: -1 | 1;
+    colorKeys?: [string, string];
+}): import("./parts/registry.js").HeadDrawContext;
 export function hairMesh(ctx: any): any;
 export function headPart(ctx: any): {
     name: string;
@@ -84,6 +115,14 @@ export namespace DIRECT_GEOMETRIES {
     export { headGeometry as head };
     export { bustGeometry as bust };
 }
+/**
+ * Montagem por encaixe: o que refazer quando a peça de um encaixe muda (base para a troca de
+ * equipamento). Cada função recebe o contexto e devolve as descrições das partes afetadas
+ * ({ name, pos, meshes, children }) ou, para a cabeça, as malhas do osso 'Cabeca'.
+ * @type {Record<import('./parts/store.js').PartSlot, (ctx: ReturnType<typeof context>) => any>}
+ */
+export const SLOT_BUILDERS: Record<import("./parts/store.js").PartSlot, (ctx: ReturnType<typeof context>) => any>;
 import * as THREE from 'three';
 import { headGeometry } from './face.js';
 import { bustGeometry } from './bust.js';
+import { Voxels } from 'guigo-voxel-engine';

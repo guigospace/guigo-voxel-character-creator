@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { characterCache, createCharacterLOD, crowd, type CharacterCache, type CharacterWithLOD } from 'guigo-voxel-character-creator';
 import { createCharacter, DEFAULT_CONFIG, RACES, normalize, randomNpc, portrait, equipWeapons, WEAPON_KEYS, registerClips, unregisterClips, listClipFactories, validateAnimation, loadClipsFromGLB, type Character, type ClipContext, type ClipFactoryInfo, type ValidationResult } from 'guigo-voxel-character-creator';
+import { registerPart, validatePart, listParts, type HeadDrawContext, type PartSlot } from 'guigo-voxel-character-creator';
 import { Voxels, PIXEL, defineObject } from 'guigo-voxel-engine';
 
 const p: Character = createCharacter({ ...DEFAULT_CONFIG, ...RACES.elf.config, hair: 'ponytail', rightWeapon: 'sword1H' });
@@ -32,4 +33,10 @@ const tem: boolean = p.hasClip('Nada') && p.removeClip('Nada');
 const relatorio: ValidationResult = validateAnimation(p, andar, { step: 1 / 30 });
 const doGlb: Promise<Record<string, THREE.AnimationClip>> = loadClipsFromGLB(new ArrayBuffer(0), { character: p });
 console.log(fabricas, tem, relatorio.minGroundDistance, relatorio.problems[0]?.kind, doGlb);
-console.log(g, andar, altura, cfg, malha, retrato, nivel, entradas);
+// peça personalizada: acessório de cabeça (contexto tipado) e olho
+const desenhar = ({ voxels, side = 1, color1, head }: HeadDrawContext) => { voxels.box(side * 5, head.HC + 8, 0, side * 5 + 1, head.HC + 12, 1, color1); };
+registerPart('headAccessory', { id: 'antenas', name: 'Antenas', paired: true, draw: desenhar });
+const erros: string[] = validatePart('eyes', { id: 'x', name: 'X', y: 8, rows: ['LLLL', 'MHMM'] });
+const encaixe: PartSlot = 'eyes';
+const olhos: string[] = listParts(encaixe).map((o) => o.id);
+console.log(g, andar, altura, cfg, malha, retrato, nivel, entradas, erros, olhos);
