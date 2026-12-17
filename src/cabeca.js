@@ -169,6 +169,13 @@ export const CABELOS = {
         }
       }
     }
+    // volume dos lados: enche a cabeça de lado (entre chifre, mecha-orelha e massa de trás), arredondado e fofo
+    for (const s of [-1, 1]) for (let k = 0; k < 6; k++) for (let y = -3; y < 17; y++) for (let z = -HZ - 4; z < 4; z++) {
+      const x = s < 0 ? -9 - k : 8 + k;
+      const q = ((k + 0.5) / 5.2) ** 2 + ((y + 0.5 - 7) / 10) ** 2 + ((z + 0.5 + 3) / 7.5) ** 2;
+      if (q > 1 + (ruido(x, y, z, 2.5, 3) - 0.5) * 0.35 || celulaNaCabeca(x, y, z)) continue;
+      H.set(x, y, z, tom(x, y, z, 10 + s + (k >> 1), Math.max(0, (6 - y) / 14) + (z < -HZ ? 0.15 : 0)));
+    }
     // mechas-orelha: saem dos lados, caem e viram a ponta para cima
     const grampo = cor(cfg.corAcessorio || '3A2A3A');
     for (const s of [-1, 1]) {
