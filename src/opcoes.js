@@ -1,6 +1,8 @@
 // opcoes.js — opções do criador, paletas, conjuntos de roupa, raças, padrão, normalizar() e medidas do corpo.
 // A configuração do personagem é um objeto simples (salve como JSON); normalizar() abre configs antigas.
 
+import { PADRAO_ARMAS, normalizarArmas } from './armas/registro.js';
+
 // ======================================================================================
 // OPÇÕES
 // ======================================================================================
@@ -80,6 +82,8 @@ export const PADRAO = {
   boca: 'pequena', rubor: true, corAcessorio: '3A2A3A',
   // detalhes de rosto (desligados por padrão)
   sardas: false, cicatriz: 'nenhuma', pinturaFacial: 'nenhuma', corPintura: 'B53A2E',
+  // armas (sem armas por padrão; ver armas/registro.js)
+  ...PADRAO_ARMAS,
   ...comConjunto('aventureira'),
 };
 
@@ -101,7 +105,8 @@ export function normalizar(cfg) {
     if (r._capa) acc.add('capa'); if (r._aljava) acc.add('aljava');
     delete r._capa; delete r._aljava; Object.assign(c, r); c.acessorios = [...acc];
   }
-  return c;
+  // armas: completa os campos e troca arma personalizada não registrada pela básica do mesmo arquétipo
+  return normalizarArmas(c);
 }
 
 export const IDX = (lista, v) => Math.max(0, lista.findIndex(o => o[0] === v));

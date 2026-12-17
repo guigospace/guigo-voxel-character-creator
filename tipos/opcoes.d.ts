@@ -212,70 +212,109 @@ export namespace CONJUNTOS {
         export let aljava: boolean;
     }
 }
-export namespace PADRAO {
-    let acessorios_1: any[];
-    export { acessorios_1 as acessorios };
-    export { nome as conjunto };
-    let superior_10: any;
-    export { superior_10 as superior };
-    export let corSuperior1: any;
-    export let corSuperior2: any;
-    let inferior_10: any;
-    export { inferior_10 as inferior };
-    export let corInferior1: any;
-    export let corInferior2: any;
-    let sapatos_11: any;
-    export { sapatos_11 as sapatos };
-    export let corSapatos: any;
-    let luvas_11: any;
-    export { luvas_11 as luvas };
-    export let corLuvas: any;
-    let cabeca_10: any;
-    export { cabeca_10 as cabeca };
-    export let corCabeca1: any;
-    export let corCabeca2: any;
-    export let _capa: boolean;
-    export let _aljava: boolean;
-    export let nome: string;
-    export let altura: string;
-    export let largura: string;
-    export let seios: boolean;
-    export let busto: string;
-    let pele_1: string;
-    export { pele_1 as pele };
-    let cabelo_1: string;
-    export { cabelo_1 as cabelo };
-    export let corCabelo: string;
-    export let expressao: string;
-    let olhos_2: string;
-    export { olhos_2 as olhos };
-    export let corOlhos: string;
-    export let sobrancelha: string;
-    export let boca: string;
-    export let rubor: boolean;
-    export let corAcessorio: string;
-    export let sardas: boolean;
-    export let cicatriz: string;
-    export let pinturaFacial: string;
-    export let corPintura: string;
-}
+export const PADRAO: {
+    acessorios: any[];
+    conjunto: any;
+    superior: any;
+    corSuperior1: any;
+    corSuperior2: any;
+    inferior: any;
+    corInferior1: any;
+    corInferior2: any;
+    sapatos: any;
+    corSapatos: any;
+    luvas: any;
+    corLuvas: any;
+    cabeca: any;
+    corCabeca1: any;
+    corCabeca2: any;
+    _capa: boolean;
+    _aljava: boolean;
+    armaD: string;
+    armaE: string;
+    arquetipoD: string;
+    arquetipoE: string;
+    corArmaD1: string;
+    corArmaD2: string;
+    corArmaE1: string;
+    corArmaE2: string;
+    nome: string;
+    altura: string;
+    largura: string;
+    seios: boolean;
+    busto: string;
+    pele: string;
+    cabelo: string;
+    corCabelo: string;
+    expressao: string;
+    olhos: string;
+    corOlhos: string;
+    sobrancelha: string;
+    boca: string;
+    rubor: boolean;
+    corAcessorio: string;
+    sardas: boolean;
+    cicatriz: string;
+    pinturaFacial: string;
+    corPintura: string;
+};
 export namespace RACAS {
     namespace humano {
+        let nome: string;
+        namespace config {
+            let acessorios_1: any[];
+            export { acessorios_1 as acessorios };
+            export { nome as conjunto };
+            let superior_10: any;
+            export { superior_10 as superior };
+            export let corSuperior1: any;
+            export let corSuperior2: any;
+            let inferior_10: any;
+            export { inferior_10 as inferior };
+            export let corInferior1: any;
+            export let corInferior2: any;
+            let sapatos_11: any;
+            export { sapatos_11 as sapatos };
+            export let corSapatos: any;
+            let luvas_11: any;
+            export { luvas_11 as luvas };
+            export let corLuvas: any;
+            let cabeca_10: any;
+            export { cabeca_10 as cabeca };
+            export let corCabeca1: any;
+            export let corCabeca2: any;
+            export let _capa: boolean;
+            export let _aljava: boolean;
+            export let altura: string;
+            export let largura: string;
+            let pele_1: string;
+            export { pele_1 as pele };
+        }
+    }
+    namespace elfo {
         let nome_1: string;
         export { nome_1 as nome };
-        export namespace config {
+        export namespace config_1 {
             let altura_1: string;
             export { altura_1 as altura };
             let largura_1: string;
             export { largura_1 as largura };
             let pele_2: string;
             export { pele_2 as pele };
+            let cabelo_1: string;
+            export { cabelo_1 as cabelo };
+            export let corCabelo: string;
+            let olhos_2: string;
+            export { olhos_2 as olhos };
+            export let corOlhos: string;
+            export let sobrancelha: string;
         }
+        export { config_1 as config };
     }
-    namespace elfo {
+    namespace fada {
         let nome_2: string;
         export { nome_2 as nome };
-        export namespace config_1 {
+        export namespace config_2 {
             let altura_2: string;
             export { altura_2 as altura };
             let largura_2: string;
@@ -290,19 +329,20 @@ export namespace RACAS {
             export { olhos_3 as olhos };
             let corOlhos_1: string;
             export { corOlhos_1 as corOlhos };
-            let sobrancelha_1: string;
-            export { sobrancelha_1 as sobrancelha };
+            export let expressao: string;
+            export let corAcessorio: string;
         }
-        export { config_1 as config };
+        export { config_2 as config };
     }
-    namespace fada {
+    namespace orc {
         let nome_3: string;
         export { nome_3 as nome };
-        export namespace config_2 {
+        export namespace config_3 {
             let altura_3: string;
             export { altura_3 as altura };
             let largura_3: string;
             export { largura_3 as largura };
+            export let seios: boolean;
             let pele_4: string;
             export { pele_4 as pele };
             let cabelo_3: string;
@@ -313,23 +353,23 @@ export namespace RACAS {
             export { olhos_4 as olhos };
             let corOlhos_2: string;
             export { corOlhos_2 as corOlhos };
+            let sobrancelha_1: string;
+            export { sobrancelha_1 as sobrancelha };
             let expressao_1: string;
             export { expressao_1 as expressao };
-            let corAcessorio_1: string;
-            export { corAcessorio_1 as corAcessorio };
+            export let boca: string;
+            export let rubor: boolean;
         }
-        export { config_2 as config };
+        export { config_3 as config };
     }
-    namespace orc {
+    namespace felino {
         let nome_4: string;
         export { nome_4 as nome };
-        export namespace config_3 {
+        export namespace config_4 {
             let altura_4: string;
             export { altura_4 as altura };
             let largura_4: string;
             export { largura_4 as largura };
-            let seios_1: boolean;
-            export { seios_1 as seios };
             let pele_5: string;
             export { pele_5 as pele };
             let cabelo_4: string;
@@ -340,25 +380,21 @@ export namespace RACAS {
             export { olhos_5 as olhos };
             let corOlhos_3: string;
             export { corOlhos_3 as corOlhos };
-            let sobrancelha_2: string;
-            export { sobrancelha_2 as sobrancelha };
-            let expressao_2: string;
-            export { expressao_2 as expressao };
             let boca_1: string;
             export { boca_1 as boca };
-            let rubor_1: boolean;
-            export { rubor_1 as rubor };
         }
-        export { config_3 as config };
+        export { config_4 as config };
     }
-    namespace felino {
+    namespace anao {
         let nome_5: string;
         export { nome_5 as nome };
-        export namespace config_4 {
+        export namespace config_5 {
             let altura_5: string;
             export { altura_5 as altura };
             let largura_5: string;
             export { largura_5 as largura };
+            let seios_1: boolean;
+            export { seios_1 as seios };
             let pele_6: string;
             export { pele_6 as pele };
             let cabelo_5: string;
@@ -369,21 +405,23 @@ export namespace RACAS {
             export { olhos_6 as olhos };
             let corOlhos_4: string;
             export { corOlhos_4 as corOlhos };
+            let sobrancelha_2: string;
+            export { sobrancelha_2 as sobrancelha };
             let boca_2: string;
             export { boca_2 as boca };
+            let rubor_1: boolean;
+            export { rubor_1 as rubor };
         }
-        export { config_4 as config };
+        export { config_5 as config };
     }
-    namespace anao {
+    namespace demonio {
         let nome_6: string;
         export { nome_6 as nome };
-        export namespace config_5 {
+        export namespace config_6 {
             let altura_6: string;
             export { altura_6 as altura };
             let largura_6: string;
             export { largura_6 as largura };
-            let seios_2: boolean;
-            export { seios_2 as seios };
             let pele_7: string;
             export { pele_7 as pele };
             let cabelo_6: string;
@@ -398,35 +436,8 @@ export namespace RACAS {
             export { sobrancelha_3 as sobrancelha };
             let boca_3: string;
             export { boca_3 as boca };
-            let rubor_2: boolean;
-            export { rubor_2 as rubor };
-        }
-        export { config_5 as config };
-    }
-    namespace demonio {
-        let nome_7: string;
-        export { nome_7 as nome };
-        export namespace config_6 {
-            let altura_7: string;
-            export { altura_7 as altura };
-            let largura_7: string;
-            export { largura_7 as largura };
-            let pele_8: string;
-            export { pele_8 as pele };
-            let cabelo_7: string;
-            export { cabelo_7 as cabelo };
-            let corCabelo_6: string;
-            export { corCabelo_6 as corCabelo };
-            let olhos_8: string;
-            export { olhos_8 as olhos };
-            let corOlhos_6: string;
-            export { corOlhos_6 as corOlhos };
-            let sobrancelha_4: string;
-            export { sobrancelha_4 as sobrancelha };
-            let boca_4: string;
-            export { boca_4 as boca };
-            let corAcessorio_2: string;
-            export { corAcessorio_2 as corAcessorio };
+            let corAcessorio_1: string;
+            export { corAcessorio_1 as corAcessorio };
         }
         export { config_6 as config };
     }

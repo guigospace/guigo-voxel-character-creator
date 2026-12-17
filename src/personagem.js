@@ -18,6 +18,7 @@ import { geometriaCabeca, montarRosto } from './rosto.js';
 import { contexto, malhasTronco, parteCapa, partePerna, parteBraco, parteCabeca, partesAsas, parteRabo } from './partes.js';
 import { criarClipes } from './animacoes/base.js';
 import './animacoes/acoes.js';   // registra Jump, Roll, Hit, Death, Interact e Sit
+import { prenderArmas } from './armas/index.js';   // registra as armas básicas e as animações de arma
 import { criarVida } from './vida.js';
 
 /** Cria um osso (THREE.Group) com posição em voxels e o pendura no pai. */
@@ -70,6 +71,7 @@ export function criarPersonagem(cfgEntrada = {}, { assar = 0 } = {}) {
   for (const a of partesAsas(ctx)) montarParte(a, tronco);
   montarParte(parteRabo(ctx), quadril);
 
+  prenderArmas(raiz, cfg, { assar });            // ossos ArmaD/ArmaE (precisam existir antes dos clipes)
   const clipes = criarClipes(raiz, m, cfg);
   const mc = cabeca.getObjectByName('Rosto');
   // troca só o rosto (rápido) — use no jogo para emoções e diálogos

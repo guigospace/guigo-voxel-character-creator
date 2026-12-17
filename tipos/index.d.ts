@@ -1,4 +1,5 @@
 export { criarPersonagem } from "./personagem.js";
+export * from "./armas/index.js";
 export type Personagem = import("./personagem.js").Personagem;
 export { OPCOES, PALETAS, CONJUNTOS, conjunto, PADRAO, RACAS, normalizar, aleatorioConfig } from "./opcoes.js";
 export { registrarClipes, criarClipes } from "./animacoes/base.js";

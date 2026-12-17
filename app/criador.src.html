@@ -81,6 +81,15 @@
       <div class="rot">Cor principal</div><div class="cores" id="corCabeca1"></div>
       <div class="rot">Cor dos detalhes (faixa, pena, penacho, joias)</div><div class="cores" id="corCabeca2"></div>
     </div></details>
+    <details><summary>Armas</summary><div class="sec">
+      <div class="rot"><b>Mão direita</b></div><div class="grade" id="armaD"></div>
+      <div class="rot">Cor principal (lâmina, metal)</div><div class="cores" id="corArmaD1"></div>
+      <div class="rot">Cor dos detalhes (cabo, empunhadura)</div><div class="cores" id="corArmaD2"></div>
+      <div class="rot"><b>Mão esquerda</b></div><div class="grade" id="armaE"></div>
+      <div class="rot">Cor principal</div><div class="cores" id="corArmaE1"></div>
+      <div class="rot">Cor dos detalhes</div><div class="cores" id="corArmaE2"></div>
+      <div class="sub" id="avisoArmas" style="margin-top:8px"></div>
+    </div></details>
     <details><summary>Acessórios</summary><div class="sec"><div class="grade" id="acessorios"></div>
       <div class="rot">Cor (chifres, asas)</div><div class="cores" id="corAcessorio"></div></div></details>
   </div>
@@ -145,6 +154,7 @@ function reconstruir() {
 }
 function tocar(n, imediato) {
   if (!atual) return;
+  if (!atual.clipes[n]) n = 'Idle';   // ex.: Block sem escudo, Aim sem arco/besta
   const nova = mixer.clipAction(atual.clipes[n]);
   // animações de ação tocam uma vez e param na pose final (Sit e Death ficam sentado/no chão)
   const repete = atual.clipes[n].userData?.loop !== false;
@@ -210,6 +220,22 @@ document.querySelectorAll('#conjunto .op').forEach(b => b.onclick = () => {
   cfg = { ...cfg, ...r, acessorios: [...acc] }; sincronizar(); reconstruir();
 });
 grupoOpcoes('acessorios', OPCOES.acessorios, 'acessorios', true);
+// armas: a lista vem do registro (inclui armas personalizadas registradas, como a espada flamejante)
+const armasDaMao = (lado) => [['', 'Nenhuma'], ...listarArmas().filter(a => ARQUETIPOS[a.arquetipo].maosPermitidas.includes(lado)).map(a => [a.id, a.nome])];
+for (const [L, lado] of [['D', 'direita'], ['E', 'esquerda']]) {
+  grupoOpcoes('arma' + L, armasDaMao(lado), 'arma' + L);
+  document.querySelectorAll('#arma' + L + ' .op').forEach(b => b.onclick = () => {
+    cfg['arma' + L] = b.dataset.v;
+    // arma de duas mãos (e o arco, cuja corda é puxada pela direita) esvazia a outra mão
+    const a = b.dataset.v && ARQUETIPOS[definicaoArma(b.dataset.v).arquetipo];
+    if (a && (a.maos === 'duas' || a.id === 'arco')) cfg[L === 'D' ? 'armaE' : 'armaD'] = '';
+    else { const outra = cfg[L === 'D' ? 'armaE' : 'armaD'], ao = outra && ARQUETIPOS[definicaoArma(outra).arquetipo];
+      if (ao && (ao.maos === 'duas' || ao.id === 'arco')) cfg[L === 'D' ? 'armaE' : 'armaD'] = ''; }
+    sincronizar(); reconstruir();
+  });
+}
+const CORES_ARMA = ['B9C1CA', 'D8DCE0', '6E737A', 'C9A227', 'B87333', '6B4423', '3B2A1E', '2B2B33', '7A1A1F', '2F4F8F'];
+for (const k of ['corArmaD1', 'corArmaD2', 'corArmaE1', 'corArmaE2']) grupoCores(k, CORES_ARMA, k);
 grupoCores('pele', PALETAS.pele, 'pele');
 grupoCores('corCabelo', PALETAS.cabelo, 'corCabelo');
 grupoCores('corOlhos', PALETAS.olhos, 'corOlhos');
@@ -224,7 +250,7 @@ const FALAS = ['Olá, aventureiro! Bem-vindo à vila.', 'Cuidado com a floresta 
 let iFala = 0;
 $('falar').onclick = () => { if (vida) vida.falar(FALAS[iFala++ % FALAS.length]); };
 $('nome').oninput = (e) => { cfg.nome = e.target.value; };
-for (const [v, rot] of [['Idle', 'Parado'], ['Walk', 'Andar'], ['Run', 'Correr'], ['Attack', 'Atacar'], ['Jump', 'Pular'], ['Roll', 'Rolar'], ['Hit', 'Dano'], ['Death', 'Morrer'], ['Interact', 'Pegar'], ['Sit', 'Sentar']]) {
+for (const [v, rot] of [['Idle', 'Parado'], ['Walk', 'Andar'], ['Run', 'Correr'], ['Attack', 'Atacar'], ['Jump', 'Pular'], ['Roll', 'Rolar'], ['Hit', 'Dano'], ['Death', 'Morrer'], ['Interact', 'Pegar'], ['Sit', 'Sentar'], ['Block', 'Defender'], ['Aim', 'Mirar']]) {
   const b = document.createElement('button'); b.className = 'op'; b.textContent = rot; b.dataset.v = v; b.onclick = () => tocar(v); $('barra').appendChild(b);
 }
 const giro = document.createElement('button'); giro.className = 'op'; giro.textContent = '⟳ Girar'; giro.onclick = () => { controls.autoRotate = !controls.autoRotate; giro.classList.toggle('on', controls.autoRotate); };
@@ -237,8 +263,12 @@ function sincronizar() {
   marcar('olhos', cfg.olhos); marcar('boca', cfg.boca); marcar('acessorios', cfg.acessorios);
   marcar('cicatriz', cfg.cicatriz || 'nenhuma'); marcar('pinturaFacial', cfg.pinturaFacial || 'nenhuma');
   marcar('expressao', cfg.expressao || 'neutro'); marcar('sobrancelha', cfg.sobrancelha || 'fina');
-  for (const k of ['superior', 'inferior', 'sapatos', 'luvas', 'cabeca', 'conjunto']) marcar(k, cfg[k]);
-  for (const k of ['pele', 'corCabelo', 'corOlhos', 'corPintura', 'corAcessorio', 'corSuperior1', 'corSuperior2', 'corInferior1', 'corInferior2', 'corSapatos', 'corLuvas', 'corCabeca1', 'corCabeca2']) {
+  for (const k of ['superior', 'inferior', 'sapatos', 'luvas', 'cabeca', 'conjunto', 'armaD', 'armaE']) marcar(k, cfg[k] || '');
+  const avisos = []; armasDasMaos(cfg, avisos); $('avisoArmas').textContent = avisos.join(' · ');
+  // Defender só com escudo; Mirar só com arco ou besta
+  const tem = (id) => [cfg.armaD, cfg.armaE].some(x => x && definicaoArma(x)?.arquetipo === id);
+  for (const [v, ok] of [['Block', tem('escudo')], ['Aim', tem('arco') || tem('besta')]]) { const b = document.querySelector(`#barra .op[data-v="${v}"]`); if (b) b.style.display = ok ? '' : 'none'; }
+  for (const k of ['pele', 'corCabelo', 'corOlhos', 'corPintura', 'corAcessorio', 'corSuperior1', 'corSuperior2', 'corInferior1', 'corInferior2', 'corSapatos', 'corLuvas', 'corCabeca1', 'corCabeca2', 'corArmaD1', 'corArmaD2', 'corArmaE1', 'corArmaE2']) {
     document.querySelectorAll('#' + k + ' .amostra').forEach(a => a.classList.toggle('on', a.dataset.v.toUpperCase() === String(cfg[k]).toUpperCase()));
     const inp = document.querySelector('#' + k + ' input'); if (inp) inp.value = '#' + cfg[k];
   }

@@ -4,8 +4,11 @@ import { spawnSync } from 'node:child_process';
 const MOTOR = 'node_modules/guigo-voxel-engine/src/';
 const libs = [
   MOTOR + 'cores.js', MOTOR + 'voxel.js',
-  'src/comum.js', 'src/opcoes.js', 'src/rosto.js', 'src/busto.js', 'src/cabeca.js', 'src/roupas.js',
-  'src/animacoes/base.js', 'src/animacoes/acoes.js', 'src/vida.js', 'src/partes.js', 'src/personagem.js',
+  // ordem importa: opcoes.js usa PADRAO_ARMAS (armas/registro.js) ao ser avaliado
+  'src/comum.js', 'src/animacoes/base.js', 'src/armas/arquetipos.js', 'src/armas/registro.js',
+  'src/opcoes.js', 'src/rosto.js', 'src/busto.js', 'src/cabeca.js', 'src/roupas.js',
+  'src/armas/basicas.js', 'src/animacoes/acoes.js', 'src/animacoes/armas.js', 'src/vida.js', 'src/partes.js', 'src/personagem.js',
+  'exemplos/espada_flamejante.js',   // exemplo de arma personalizada, para testar no criador
 ];
 const args = ['ferramentas/montar.mjs', '--modelo', 'app/criador.src.html', '--saida', 'app/criador.html',
   '--colado', 'guigo-voxel-engine', ...libs.flatMap((l) => ['--lib', l]), ...process.argv.slice(2)];

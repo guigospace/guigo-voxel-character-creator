@@ -81,6 +81,15 @@
       <div class="rot">Cor principal</div><div class="cores" id="corCabeca1"></div>
       <div class="rot">Cor dos detalhes (faixa, pena, penacho, joias)</div><div class="cores" id="corCabeca2"></div>
     </div></details>
+    <details><summary>Armas</summary><div class="sec">
+      <div class="rot"><b>Mão direita</b></div><div class="grade" id="armaD"></div>
+      <div class="rot">Cor principal (lâmina, metal)</div><div class="cores" id="corArmaD1"></div>
+      <div class="rot">Cor dos detalhes (cabo, empunhadura)</div><div class="cores" id="corArmaD2"></div>
+      <div class="rot"><b>Mão esquerda</b></div><div class="grade" id="armaE"></div>
+      <div class="rot">Cor principal</div><div class="cores" id="corArmaE1"></div>
+      <div class="rot">Cor dos detalhes</div><div class="cores" id="corArmaE2"></div>
+      <div class="sub" id="avisoArmas" style="margin-top:8px"></div>
+    </div></details>
     <details><summary>Acessórios</summary><div class="sec"><div class="grade" id="acessorios"></div>
       <div class="rot">Cor (chifres, asas)</div><div class="cores" id="corAcessorio"></div></div></details>
   </div>
@@ -501,8 +510,574 @@ function malha(voxels, opcoes = {}) {
 const S = PIXEL;
 const faixa = (w) => [-Math.floor(w / 2), -Math.floor(w / 2) + w];
 
+// animacoes/base.js — construção de clipes, registro de animações e os clipes básicos
+// (mesmos nomes da aventureira: Idle, Walk, Run, Attack).
+//
+// Convenções de rotação (graus, Euler XYZ local de cada osso):
+//  - X negativo leva pernas e braços para a frente; o tronco inclina para a frente com X positivo;
+//  - braço direito para fora = Z negativo.
+//
+// Outros módulos acrescentam clipes com registrarClipes(fabrica): a fábrica recebe o contexto
+// (veja criarClipes) e devolve { Nome: AnimationClip, ... }. Um clipe com o mesmo nome substitui o anterior.
+
+
+const OSSOS = ['Quadril', 'Tronco', 'Cabeca', 'BracoD', 'BracoE', 'AntebracoD', 'AntebracoE', 'PernaD', 'PernaE', 'Capa', 'AsaD', 'AsaE', 'Rabo'];
+const REGISTRO = [];
+
+/**
+ * Registra uma fábrica de clipes, chamada a cada personagem criado.
+ * @param {(ctx: object) => Record<string, THREE.AnimationClip>} fabrica
+ */
+function registrarClipes(fabrica) { REGISTRO.push(fabrica); }
+
+/**
+ * Cria todos os clipes registrados para um personagem.
+ * @param {THREE.Object3D} raiz grupo do personagem (para saber quais ossos existem)
+ * @param {object} m medidas do corpo
+ * @param {object} [cfg] configuração (ex.: para variar o Attack conforme a arma)
+ */
+function criarClipes(raiz, m, cfg = {}) {
+  const tem = (n) => !!raiz.getObjectByName(n);
+  const baseY = m.perna * S;
+  const q = new THREE.Quaternion(), e = new THREE.Euler();
+  // chaves: [{ t, x?, y?, z? (deslocamento do quadril em metros), p: { Osso: [rx, ry, rz] graus } }]
+  // loop: false = toca uma vez (o jogo deve usar LoopOnce + clampWhenFinished); fica em clip.userData.loop
+  function clipe(nome, dur, chaves, loop = true) {
+    const nos = new Set(); chaves.forEach(k => Object.keys(k.p).forEach(n => nos.add(n)));
+    OSSOS.forEach(n => nos.add(n));
+    const tracks = [];
+    for (const n of nos) {
+      if (!tem(n)) continue;
+      const t = [], v = [];
+      for (const k of chaves) {
+        const r = k.p[n] || [0, 0, 0];
+        e.set(THREE.MathUtils.degToRad(r[0]), THREE.MathUtils.degToRad(r[1]), THREE.MathUtils.degToRad(r[2]));
+        q.setFromEuler(e); t.push(k.t); v.push(q.x, q.y, q.z, q.w);
+      }
+      tracks.push(new THREE.QuaternionKeyframeTrack(n + '.quaternion', t, v));
+    }
+    tracks.push(new THREE.VectorKeyframeTrack('Quadril.position', chaves.map(k => k.t), chaves.flatMap(k => [k.x || 0, baseY + (k.y || 0), k.z || 0])));
+    const c = new THREE.AnimationClip(nome, dur, tracks);
+    c.userData = { loop };
+    return c;
+  }
+  const asas = (t, rapido) => { const a = Math.sin(t * Math.PI * 2 * (rapido ? 4 : 1.5)) * (rapido ? 28 : 18); return { AsaD: [0, -12 - a, 0], AsaE: [0, 12 + a, 0] }; };
+  const rabo = (t, f = 1) => ({ Rabo: [8 * Math.sin(t * Math.PI * 2 * f) + 5, 15 * Math.sin(t * Math.PI * 2 * f + 1), 0] });
+  const fada = tem('AsaD') && raiz.getObjectByName('AsaD').children[0]?.geometry.groups.length > 1;
+  const ctx = { raiz, m, cfg, tem, baseY, clipe, asas, rabo, fada };
+  const out = {};
+  for (const f of REGISTRO) Object.assign(out, f(ctx));
+  return out;
+}
+
+// ---------------- clipes básicos ----------------
+registrarClipes(({ clipe, asas, rabo, fada }) => {
+  // Parado
+  const idle = [];
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8 * 2, b = Math.sin(i / 8 * Math.PI * 2);
+    idle.push({ t, y: -0.006 * (1 - Math.cos(i / 8 * Math.PI * 2)) / 2, p: {
+      Tronco: [1.5 * (1 - Math.cos(i / 8 * Math.PI * 2)) / 2, 0, 0], Cabeca: [-1.5 * b, 0, 0],
+      BracoD: [-2 * b, 0, -3], BracoE: [2 * b, 0, 3], AntebracoD: [-8, 0, 0], AntebracoE: [-8, 0, 0], Capa: [3 + 2 * b, 0, 0],
+      ...asas(t / 2, fada), ...rabo(t / 2) } });
+  }
+  // Andar e correr
+  function passo(dur, perna, braco, ante, sobe, incl, capa, n = 8) {
+    const out = [];
+    for (let i = 0; i <= n; i++) {
+      const f = i / n, ph = Math.cos(f * Math.PI * 2), up = Math.abs(Math.sin(f * Math.PI * 2));
+      out.push({ t: f * dur, y: sobe * up, p: {
+        PernaD: [-perna * ph, 0, 0], PernaE: [perna * ph, 0, 0], BracoD: [braco * ph, 0, -4], BracoE: [-braco * ph, 0, 4],
+        AntebracoD: [-ante, 0, 0], AntebracoE: [-ante, 0, 0], Tronco: [incl, 3 * ph, 0], Cabeca: [-incl * 0.5, -3 * ph, 0],
+        Capa: [capa + 4 * up, 0, 3 * ph], ...asas(f, fada), ...rabo(f, 1) } });
+    }
+    return out;
+  }
+  // Atacar
+  const atk = [
+    { t: 0, p: { AntebracoD: [-8, 0, 0], AntebracoE: [-8, 0, 0] } },
+    { t: 0.25, p: { BracoD: [-140, 0, -35], AntebracoD: [-15, 0, 0], AntebracoE: [-20, 0, 0], Tronco: [-4, 14, 0], Cabeca: [0, -8, 0], Capa: [6, 0, 0] } },
+    { t: 0.42, y: -0.02, p: { BracoD: [-45, 0, 0], AntebracoD: [-5, 0, 0], AntebracoE: [-20, 0, 0], Tronco: [8, -14, 0], PernaD: [-18, 0, 0], PernaE: [10, 0, 0], Capa: [16, 0, 0] } },
+    { t: 0.58, y: -0.015, p: { BracoD: [-35, 0, 0], AntebracoD: [-10, 0, 0], AntebracoE: [-15, 0, 0], Tronco: [6, -10, 0], PernaD: [-15, 0, 0], PernaE: [8, 0, 0], Capa: [12, 0, 0] } },
+    { t: 0.92, p: { AntebracoD: [-8, 0, 0], AntebracoE: [-8, 0, 0] } },
+  ];
+  return {
+    Idle: clipe('Idle', 2, idle),
+    Walk: clipe('Walk', 1, passo(1, 28, 17, 12, 0.02, 0, 14)),
+    Run: clipe('Run', 0.66, passo(0.66, 45, 40, 70, 0.035, 10, 34)),
+    Attack: clipe('Attack', 0.92, atk, false),
+  };
+});
+
+// armas/arquetipos.js — os 10 arquétipos de arma (o "molde" que toda arma de um tipo segue).
+//
+// Sistema de encaixe de uma arma (em voxels de 2,5 cm, coordenadas inteiras):
+//  - origem = centro da PEGADA PRINCIPAL (onde a mão fecha). Uma pegada de 2×2 voxels ocupa
+//    x ∈ [-1, 1) e z ∈ [-1, 1), com a origem no meio;
+//  - +Y ao longo do cabo, rumo à ponta;
+//  - +Z = para onde aponta o fio / a frente (no escudo, a face; no arco, a direção da flecha;
+//    na besta, o lado de cima, porque o +Y dela já aponta para o alvo).
+//
+// Na mão, a origem fica no centro do punho (meio voxel além de userData.mao do antebraço, nos três
+// eixos: assim nenhuma face da arma fica no mesmo plano de uma face do braço) e os eixos da arma
+// seguem `encaixe` (eixos da arma escritos no sistema do antebraço do lado indicado em `maos`):
+//  - punho fechado (padrão): o cabo atravessa o punho de trás para a frente (+Z do antebraço) e o fio
+//    aponta para onde os dedos apontam (-Y do antebraço). Com o braço caído, a lâmina fica para a frente.
+//  - escudo: a pegada atravessa o punho, a face fica para fora do braço (+X do antebraço esquerdo).
+//  - besta: a coronha segue o antebraço (+Y da arma = -Y do antebraço) e o lado de cima fica na frente.
+// Na outra mão, o encaixe é espelhado (X → -X).
+//
+// O `envelope` é a caixa máxima (min incluso, max excluso) que a arma pode ocupar. As animações do
+// arquétipo são testadas com o envelope inteiro (testes/colisao_armas.mjs): qualquer arma que caiba
+// nele não atravessa cabeça, cabelo, chapéu, tronco nem pernas em nenhum quadro.
+
+/** @typedef {[number, number, number]} Vec3 */
+
+/**
+ * @typedef {object} Arquetipo
+ * @property {string} id
+ * @property {string} nome texto da interface
+ * @property {'direita' | 'esquerda' | 'duas'} maos mão padrão; 'duas' = presa na direita, a esquerda segura a pegadaSecundaria
+ * @property {Array<'direita' | 'esquerda'>} maosPermitidas em quais mãos a arma pode ir (arma de duas mãos: só 'direita')
+ * @property {{ x: Vec3, y: Vec3, z: Vec3 }} encaixe eixos da arma no sistema do antebraço (do lado de `maos`)
+ * @property {{ min: Vec3, max: Vec3 }} pegada região (voxels) onde a mão fecha: precisa ter ao menos um voxel
+ * @property {Vec3 | null} pegadaSecundaria onde a outra mão segura (voxels, posição fixa: as poses dependem dela)
+ * @property {{ min: Vec3, max: Vec3 }} envelope caixa máxima em voxels (min incluso, max excluso)
+ * @property {Record<string, Vec3>} pontos pontos nomeados padrão (voxels): ponta, laminaInicio, laminaFim, disparo, efeito, centro…
+ * @property {string[]} clipes clipes que o arquétipo substitui ou acrescenta (veja animacoes/armas.js)
+ * @property {Record<string, Vec3>} [corda] só no arco: pontas da corda (voxels); a corda e a flecha são montadas pelo registro
+ */
+
+const PUNHO = { x: [1, 0, 0], y: [0, 0, 1], z: [0, -1, 0] };
+const PEGADA = { min: [-1, -2, -1], max: [1, 2, 1] };
+const BASICOS = ['Idle', 'Walk', 'Run', 'Attack'];
+
+/** @type {Record<string, Arquetipo>} */
+const ARQUETIPOS = {
+  espada1M: {
+    id: 'espada1M', nome: 'Espada de uma mão', maos: 'direita', maosPermitidas: ['direita'],
+    encaixe: PUNHO, pegada: PEGADA, pegadaSecundaria: null,
+    envelope: { min: [-2, -5, -3], max: [2, 26, 3] },
+    pontos: { ponta: [0, 25, 0], laminaInicio: [0, 3, 0], laminaFim: [0, 25, 0] },
+    clipes: BASICOS,
+  },
+  espada2M: {
+    id: 'espada2M', nome: 'Espada de duas mãos', maos: 'duas', maosPermitidas: ['direita'],
+    encaixe: PUNHO, pegada: PEGADA, pegadaSecundaria: [0, -4, 0],
+    envelope: { min: [-1, -7, -4], max: [1, 40, 4] },
+    pontos: { ponta: [0, 39, 0], laminaInicio: [0, 3, 0], laminaFim: [0, 39, 0] },
+    clipes: BASICOS,
+  },
+  escudo: {
+    id: 'escudo', nome: 'Escudo', maos: 'esquerda', maosPermitidas: ['esquerda'],
+    encaixe: { x: [0, 1, 0], y: [0, 0, 1], z: [1, 0, 0] }, pegada: PEGADA, pegadaSecundaria: null,
+    envelope: { min: [-9, -9, -1], max: [9, 9, 7] },
+    pontos: { centro: [0, 0, 6] },
+    clipes: [...BASICOS, 'Block'],
+  },
+  lanca: {
+    id: 'lanca', nome: 'Lança', maos: 'direita', maosPermitidas: ['direita'],
+    encaixe: PUNHO, pegada: PEGADA, pegadaSecundaria: null,
+    envelope: { min: [-2, -14, -3], max: [2, 40, 3] },
+    pontos: { ponta: [0, 39, 0], laminaInicio: [0, 31, 0], laminaFim: [0, 39, 0] },
+    clipes: BASICOS,
+  },
+  machado2M: {
+    id: 'machado2M', nome: 'Machado de duas mãos', maos: 'duas', maosPermitidas: ['direita'],
+    encaixe: PUNHO, pegada: PEGADA, pegadaSecundaria: [0, -4, 0],
+    envelope: { min: [-1, -6, -4], max: [1, 24, 9] },
+    pontos: { ponta: [0, 23, 0], laminaInicio: [0, 14, 8], laminaFim: [0, 22, 8] },
+    clipes: BASICOS,
+  },
+  arco: {
+    id: 'arco', nome: 'Arco', maos: 'esquerda', maosPermitidas: ['esquerda'],
+    encaixe: PUNHO, pegada: PEGADA, pegadaSecundaria: [0, 0, -5],
+    envelope: { min: [-2, -19, -6], max: [2, 19, 3] },
+    pontos: { disparo: [0, 3.5, 1], ponta: [0, 18, -4] },
+    corda: { cordaSup: [0, 17, -5], cordaInf: [0, -17, -5] },
+    clipes: [...BASICOS, 'Aim'],
+  },
+  besta: {
+    id: 'besta', nome: 'Besta', maos: 'duas', maosPermitidas: ['direita'],
+    encaixe: { x: [-1, 0, 0], y: [0, -1, 0], z: [0, 0, 1] }, pegada: PEGADA, pegadaSecundaria: [0, 5, -1],
+    envelope: { min: [-6, -2, -3], max: [6, 18, 4] },
+    pontos: { disparo: [0, 17, 2] },
+    clipes: [...BASICOS, 'Aim'],
+  },
+  cajado: {
+    id: 'cajado', nome: 'Cajado', maos: 'direita', maosPermitidas: ['direita'],
+    encaixe: PUNHO, pegada: PEGADA, pegadaSecundaria: null,
+    envelope: { min: [-3, -16, -3], max: [3, 30, 3] },
+    pontos: { efeito: [0, 27, 0], ponta: [0, 29, 0] },
+    clipes: BASICOS,
+  },
+  adaga: {
+    id: 'adaga', nome: 'Adaga', maos: 'direita', maosPermitidas: ['direita', 'esquerda'],
+    encaixe: PUNHO, pegada: PEGADA, pegadaSecundaria: null,
+    envelope: { min: [-2, -4, -3], max: [2, 14, 3] },
+    pontos: { ponta: [0, 13, 0], laminaInicio: [0, 3, 0], laminaFim: [0, 13, 0] },
+    clipes: BASICOS,
+  },
+  varinha: {
+    id: 'varinha', nome: 'Varinha', maos: 'direita', maosPermitidas: ['direita'],
+    encaixe: PUNHO, pegada: PEGADA, pegadaSecundaria: null,
+    envelope: { min: [-2, -4, -2], max: [2, 16, 2] },
+    pontos: { efeito: [0, 15, 0], ponta: [0, 15, 0] },
+    clipes: BASICOS,
+  },
+};
+
+/** Lista dos ids de arquétipo, na ordem da interface. */
+const IDS_ARQUETIPOS = Object.keys(ARQUETIPOS);
+
+/**
+ * Devolve o arquétipo (ou undefined).
+ * @param {string} id
+ * @returns {Arquetipo | undefined}
+ */
+function arquetipo(id) { return ARQUETIPOS[id]; }
+
+/**
+ * Eixos de encaixe para um lado: no lado oposto ao padrão do arquétipo, espelha em X.
+ * @param {Arquetipo} a
+ * @param {'direita' | 'esquerda'} lado
+ * @returns {{ x: Vec3, y: Vec3, z: Vec3 }}
+ */
+function encaixeDoLado(a, lado) {
+  const padrao = a.maos === 'esquerda' ? 'esquerda' : 'direita';
+  const { x, y, z } = a.encaixe;
+  if (lado === padrao) return { x, y, z };
+  const S = (v) => /** @type {Vec3} */ ([-v[0], v[1], v[2]]);
+  const nx = S(x);
+  return { x: /** @type {Vec3} */ ([-nx[0], -nx[1], -nx[2]]), y: S(y), z: S(z) };
+}
+
+// armas/registro.js — registro de armas (básicas e personalizadas), validação, criação da malha
+// e encaixe nas mãos de um personagem já criado.
+//
+//   import { registrarArma, criarArma, equiparArmas } from './armas/index.js';
+//   registrarArma({ id: 'minhaEspada', arquetipo: 'espada1M', nome: 'Minha espada',
+//                   construir: ({ cor1, cor2 }) => ({ voxels }) });
+//   const p = equiparArmas(criarPersonagem(cfg), { ...cfg, armaD: 'minhaEspada' });
+//
+// Na mão, a arma fica num osso próprio ('ArmaD' / 'ArmaE', filho do antebraço, no centro do punho).
+// As animações de arma giram esse osso (o "pulso"); com a rotação zero, a arma segue o encaixe do
+// arquétipo. A malha da arma é filha desse osso e leva em userData:
+//   { arma, arquetipo, lado, pontos: { nome: THREE.Vector3 (metros, local à malha) }, envelope }
+// O arco tem ainda a corda ('CordaSup', 'CordaInf') e a flecha ('Flecha'), animadas pelos clipes.
+
+
+/** @typedef {import('./arquetipos.js').Arquetipo} Arquetipo */
+/** @typedef {[number, number, number]} Vec3 */
+
+/**
+ * @typedef {object} OpcoesArma
+ * @property {string} [cor1] metal / lâmina / madeira principal (hex sem #); vazio = cor padrão da arma
+ * @property {string} [cor2] detalhe / empunhadura
+ * @property {number} [semente] para variações determinísticas
+ * @property {number} [assar] variação de cor gravada nos vértices (para exportar GLB)
+ */
+
+/**
+ * @typedef {object} DefinicaoArma
+ * @property {string} id ex.: 'espadaFlamejante'
+ * @property {string} arquetipo ex.: 'espada2M' (define encaixe, mãos, envelope e animações)
+ * @property {string} nome texto da interface
+ * @property {(opcoes: { cor1: string, cor2: string, semente: number }) => { voxels: Voxels }} construir voxels no sistema de encaixe
+ * @property {[string, string]} [cores] cores padrão [cor1, cor2]
+ * @property {Record<string, Vec3>} [pontos] sobrescreve/acrescenta pontos do arquétipo (voxels)
+ * @property {(malha: THREE.Mesh) => void} [aoCriar] ex.: userData para efeitos do jogo
+ */
+
+const ARMAS = new Map();
+const CORES_PADRAO = ['B9C1CA', '6B4423'];
+
+// ---------------------------------------------------------------------------------------
+// validação e registro
+// ---------------------------------------------------------------------------------------
+const dentroCaixa = (p, min, max) => p[0] >= min[0] && p[1] >= min[1] && p[2] >= min[2] && p[0] <= max[0] && p[1] <= max[1] && p[2] <= max[2];
+
+/**
+ * Pontos da arma (padrão do arquétipo + os da definição), em voxels.
+ * @param {DefinicaoArma} def
+ * @returns {Record<string, Vec3>}
+ */
+function pontosDaArma(def) {
+  const a = ARQUETIPOS[def.arquetipo];
+  return { ...(a ? a.pontos : {}), ...(def.pontos || {}) };
+}
+
+/**
+ * Confere se uma definição segue o arquétipo. Devolve a lista de erros (vazia = válida).
+ * Erros: arquétipo inexistente, construir ausente ou sem voxels, voxels fora do envelope,
+ * nenhum voxel na pegada (e na pegada secundária das armas de duas mãos), pontos fora do envelope.
+ * @param {DefinicaoArma} def
+ * @returns {string[]}
+ */
+function validarArma(def) {
+  const erros = [];
+  if (!def || typeof def !== 'object') return ['definição ausente'];
+  if (!def.id || typeof def.id !== 'string') erros.push('id ausente');
+  if (!def.nome) erros.push('nome ausente');
+  const a = ARQUETIPOS[def.arquetipo];
+  if (!a) { erros.push(`arquétipo inexistente: "${def.arquetipo}" (use ${Object.keys(ARQUETIPOS).join(', ')})`); return erros; }
+  if (typeof def.construir !== 'function') { erros.push('construir ausente'); return erros; }
+  let voxels;
+  try { voxels = def.construir({ cor1: (def.cores || CORES_PADRAO)[0], cor2: (def.cores || CORES_PADRAO)[1], semente: 1 })?.voxels; }
+  catch (e) { erros.push('construir falhou: ' + e.message); return erros; }
+  if (!voxels || !voxels.v || !voxels.v.size) { erros.push('construir não devolveu voxels'); return erros; }
+  const { min, max } = a.envelope;
+  let fora = 0, exemplo = null, naPegada = false, naSecundaria = false;
+  const sec = a.maos === 'duas' && a.pegadaSecundaria;
+  for (const { x, y, z } of voxels.v.values()) {
+    if (x < min[0] || y < min[1] || z < min[2] || x + 1 > max[0] || y + 1 > max[1] || z + 1 > max[2]) { fora++; exemplo = exemplo || [x, y, z]; }
+    if (x >= a.pegada.min[0] && x < a.pegada.max[0] && y >= a.pegada.min[1] && y < a.pegada.max[1] && z >= a.pegada.min[2] && z < a.pegada.max[2]) naPegada = true;
+    if (sec && Math.abs(x + 0.5 - sec[0]) <= 1 && Math.abs(y + 0.5 - sec[1]) <= 2 && Math.abs(z + 0.5 - sec[2]) <= 1) naSecundaria = true;
+  }
+  if (fora) erros.push(`${fora} voxel(s) fora do envelope de ${a.id} (min ${min.join(',')} / max ${max.join(',')}), ex.: ${exemplo.join(',')}`);
+  if (!naPegada) erros.push(`nenhum voxel na pegada (x ${a.pegada.min[0]}..${a.pegada.max[0]}, y ${a.pegada.min[1]}..${a.pegada.max[1]}, z ${a.pegada.min[2]}..${a.pegada.max[2]})`);
+  if (sec && !naSecundaria) erros.push(`nenhum voxel na pegada secundária (${sec.join(',')})`);
+  for (const [nome, p] of Object.entries(pontosDaArma(def))) {
+    if (!Array.isArray(p) || p.length !== 3 || p.some((v) => !Number.isFinite(v))) erros.push(`ponto "${nome}" inválido`);
+    else if (!dentroCaixa(p, min, max)) erros.push(`ponto "${nome}" (${p.join(',')}) fora do envelope`);
+  }
+  return erros;
+}
+
+/**
+ * Valida e registra uma arma; ela passa a aparecer em listarArmas() (e nas opções do criador).
+ * Uma arma com o mesmo id substitui a anterior. Lança um erro com a lista de problemas se for inválida.
+ * @param {DefinicaoArma} def
+ * @returns {DefinicaoArma}
+ */
+function registrarArma(def) {
+  const erros = validarArma(def);
+  if (erros.length) throw new Error(`arma "${def && def.id}" inválida:\n - ` + erros.join('\n - '));
+  ARMAS.set(def.id, def);
+  return def;
+}
+
+/**
+ * Armas registradas (todas ou de um arquétipo), na ordem de registro.
+ * @param {string} [idArquetipo]
+ * @returns {Array<{ id: string, nome: string, arquetipo: string, maos: string }>}
+ */
+function listarArmas(idArquetipo) {
+  return [...ARMAS.values()].filter((d) => !idArquetipo || d.arquetipo === idArquetipo)
+    .map((d) => ({ id: d.id, nome: d.nome, arquetipo: d.arquetipo, maos: ARQUETIPOS[d.arquetipo].maos }));
+}
+
+/**
+ * Definição registrada (ou undefined).
+ * @param {string} id
+ * @returns {DefinicaoArma | undefined}
+ */
+function definicaoArma(id) { return ARMAS.get(id); }
+
+// ---------------------------------------------------------------------------------------
+// malha da arma
+// ---------------------------------------------------------------------------------------
+function malhaVoxels(v, assar) {
+  const g = v.geometria({ tamanho: S, origem: 'nenhuma', assarRuido: assar || 0 });
+  const me = new THREE.Mesh(g, materiais(S, assar ? 0 : 0.04));
+  me.castShadow = true; me.receiveShadow = true;
+  return me;
+}
+
+// Corda do arco: duas metades, cada uma um osso na ponta do arco (girar + esticar em Y as leva até a
+// mão que puxa). A flecha é outro osso, que anda ao longo de -Z (fica escondida fora do Aim/Attack).
+function montarCordaEFlecha(malha, def, opcoes) {
+  const a = ARQUETIPOS.arco, p = pontosDaArma(def);
+  const sup = p.cordaSup || a.corda.cordaSup, inf = p.cordaInf || a.corda.cordaInf;
+  const corCorda = 'E8E2D0';
+  for (const [nome, ponta, sinal] of [['CordaSup', sup, -1], ['CordaInf', inf, 1]]) {
+    const comp = Math.round(Math.abs(ponta[1]));
+    const v = new Voxels();
+    // a metade vai da ponta (origem) até o meio do arco (y = 0 do arco); 1 voxel de espessura
+    for (let i = 0; i < comp; i++) v.set(0, sinal < 0 ? -1 - i : i, 0, corCorda);
+    const g = new THREE.Group(); g.name = nome;
+    g.position.set(ponta[0] * S, ponta[1] * S, ponta[2] * S);
+    const me = malhaVoxels(v, opcoes.assar); me.position.set(-0.5 * S, 0, -0.5 * S);
+    g.add(me); malha.add(g);
+  }
+  // flecha: deitada ao longo de +Z, com o entalhe na origem do osso
+  const F = new Voxels(), haste = '8B5A2B', pena = 'C0392B', ponta = '9AA3AD';
+  for (let z = 0; z < 22; z++) F.set(0, 0, z, z < 4 ? escurecerHex(haste) : haste);
+  for (const [x, y] of [[-1, 0], [1, 0], [0, 1], [0, -1]]) for (let z = 1; z < 4; z++) F.set(x, y, z, pena);
+  F.caixa(-1, -1, 22, 2, 2, 23, ponta); F.set(0, 0, 23, ponta);
+  const fl = new THREE.Group(); fl.name = 'Flecha'; fl.visible = false;
+  fl.position.set(0, p.disparo[1] * S, sup[2] * S);
+  const mf = malhaVoxels(F, opcoes.assar); mf.position.set(-0.5 * S, -0.5 * S, 0);
+  fl.add(mf); malha.add(fl);
+}
+const escurecerHex = (h) => { const n = parseInt(h, 16); const f = (c) => Math.round(((n >> c) & 255) * 0.7); return ((f(16) << 16) | (f(8) << 8) | f(0)).toString(16).padStart(6, '0'); };
+
+/**
+ * Cria a malha de uma arma registrada, sozinha (para mostrar no chão, "pegar item", ou prender numa mão).
+ * A malha está no sistema de encaixe (origem no centro da pegada, 1 voxel = 2,5 cm).
+ * @param {string} id
+ * @param {OpcoesArma} [opcoes]
+ * @returns {{ malha: THREE.Mesh, pontos: Record<string, THREE.Vector3> }} pontos em metros, locais à malha
+ */
+function criarArma(id, opcoes = {}) {
+  const def = ARMAS.get(id);
+  if (!def) throw new Error(`arma não registrada: "${id}"`);
+  const a = ARQUETIPOS[def.arquetipo];
+  const cores = def.cores || CORES_PADRAO;
+  const cor1 = opcoes.cor1 || cores[0], cor2 = opcoes.cor2 || cores[1];
+  const { voxels } = def.construir({ cor1, cor2, semente: opcoes.semente ?? 1 });
+  const malha = malhaVoxels(voxels, opcoes.assar);
+  malha.name = 'Arma_' + def.id;
+  const pontos = {};
+  for (const [n, p] of Object.entries(pontosDaArma(def))) pontos[n] = new THREE.Vector3(p[0] * S, p[1] * S, p[2] * S);
+  malha.userData = {
+    arma: def.id, arquetipo: a.id, pontos,
+    envelope: { min: a.envelope.min.map((v) => v * S), max: a.envelope.max.map((v) => v * S) },
+  };
+  if (a.id === 'arco') montarCordaEFlecha(malha, def, opcoes);
+  if (def.aoCriar) def.aoCriar(malha);
+  return { malha, pontos };
+}
+
+// ---------------------------------------------------------------------------------------
+// configuração
+// ---------------------------------------------------------------------------------------
+/** Campos de arma da configuração do personagem e seus valores padrão (sem armas). */
+const PADRAO_ARMAS = { armaD: '', armaE: '', arquetipoD: '', arquetipoE: '', corArmaD1: '', corArmaD2: '', corArmaE1: '', corArmaE2: '' };
+
+/**
+ * Completa os campos de arma de uma configuração e aplica o fallback: arma personalizada não
+ * registrada → a arma básica do mesmo arquétipo (o arquétipo vai salvo em arquetipoD/E), com aviso.
+ * O arquétipo salvo é atualizado a partir da arma registrada. Não altera a entrada.
+ * @param {object} cfg configuração (pode ser antiga, sem campos de arma)
+ * @param {string[]} [avisos] se dado, recebe os avisos (senão eles vão para console.warn)
+ * @returns {object} cópia de cfg com armaD, armaE, arquetipoD, arquetipoE, corArmaD1/2, corArmaE1/2
+ */
+function normalizarArmas(cfg = {}, avisos) {
+  const c = { ...PADRAO_ARMAS, ...cfg };
+  const avisar = (m) => (avisos ? avisos.push(m) : console.warn('[armas] ' + m));
+  for (const L of ['D', 'E']) {
+    const id = c['arma' + L];
+    if (!id) { c['arma' + L] = ''; c['arquetipo' + L] = ''; continue; }
+    const def = ARMAS.get(id);
+    if (def) { c['arquetipo' + L] = def.arquetipo; continue; }
+    const arq = c['arquetipo' + L];
+    const basica = arq && ARMAS.get(arq) && ARMAS.get(arq).arquetipo === arq ? arq : [...ARMAS.values()].find((d) => d.arquetipo === arq)?.id;
+    if (basica) { avisar(`arma "${id}" não registrada: usando a básica "${basica}" (${arq})`); c['arma' + L] = basica; }
+    else { avisar(`arma "${id}" não registrada e arquétipo "${arq || '?'}" desconhecido: mão ${L === 'D' ? 'direita' : 'esquerda'} sem arma`); c['arma' + L] = ''; c['arquetipo' + L] = ''; }
+  }
+  return c;
+}
+
+/**
+ * Decide o que vai em cada mão: { D: { def, arquetipo } | null, E: … }. Arma de duas mãos vai na
+ * direita e a outra arma é ignorada; o arco vai na esquerda e também ocupa a direita (que puxa a corda). Uma arma posta na mão errada (ex.: escudo em
+ * armaD) passa para a mão permitida se ela estiver livre; senão é ignorada, com aviso.
+ * @param {object} cfg
+ * @param {string[]} [avisos]
+ * @returns {{ D: { def: DefinicaoArma, arquetipo: Arquetipo } | null, E: { def: DefinicaoArma, arquetipo: Arquetipo } | null }}
+ */
+function armasDasMaos(cfg, avisos) {
+  const c = normalizarArmas(cfg, avisos);
+  const avisar = (m) => (avisos ? avisos.push(m) : console.warn('[armas] ' + m));
+  const ladoDe = { D: 'direita', E: 'esquerda' };
+  const out = { D: null, E: null };
+  const pedidos = ['D', 'E'].map((L) => { const def = ARMAS.get(c['arma' + L]); return def ? { L, def, a: ARQUETIPOS[def.arquetipo] } : null; }).filter(Boolean);
+  // arma de duas mãos (e o arco, cuja corda é puxada pela direita) ocupa as duas mãos
+  const duas = pedidos.find((p) => p.a.maos === 'duas') || pedidos.find((p) => p.a.id === 'arco');
+  if (duas) {
+    const outra = pedidos.find((p) => p !== duas);
+    if (outra) avisar(`${duas.def.id} ocupa as duas mãos: ${outra.def.id} ignorada`);
+    if (duas.a.id === 'arco') out.E = { def: duas.def, arquetipo: duas.a }; else out.D = { def: duas.def, arquetipo: duas.a };
+    return out;
+  }
+  for (const p of pedidos) {
+    let L = p.L;
+    if (!p.a.maosPermitidas.includes(ladoDe[L])) {
+      const outro = L === 'D' ? 'E' : 'D';
+      if (p.a.maosPermitidas.includes(ladoDe[outro]) && !pedidos.some((q) => q.L === outro)) { avisar(`${p.def.id} vai na mão ${ladoDe[outro]}`); L = outro; }
+      else { avisar(`${p.def.id} não pode ir na mão ${ladoDe[L]}: ignorada`); continue; }
+    }
+    out[L] = { def: p.def, arquetipo: p.a };
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------
+// encaixe nas mãos
+// ---------------------------------------------------------------------------------------
+/**
+ * Posição (local ao antebraço, metros) do centro do punho: meio voxel além de userData.mao.
+ * @param {THREE.Object3D} antebraco
+ * @returns {THREE.Vector3}
+ */
+function centroDoPunho(antebraco) {
+  const m = antebraco.userData.mao || [0, 0, 0];
+  return new THREE.Vector3(m[0] + 0.5 * S, m[1] + 0.5 * S, m[2] + 0.5 * S);
+}
+
+/**
+ * Rotação fixa da malha da arma dentro do osso ArmaD/ArmaE (eixos do encaixe do arquétipo).
+ * @param {Arquetipo} a
+ * @param {'direita' | 'esquerda'} lado
+ * @returns {THREE.Quaternion}
+ */
+function quaternionEncaixe(a, lado) {
+  const e = encaixeDoLado(a, lado);
+  const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(...e.x), new THREE.Vector3(...e.y), new THREE.Vector3(...e.z));
+  return new THREE.Quaternion().setFromRotationMatrix(m);
+}
+
+/**
+ * Prende as armas da configuração nos antebraços (sem refazer os clipes). Tira as armas anteriores.
+ * Use antes de criarClipes (é o que a montagem do personagem deve fazer).
+ * @param {THREE.Object3D} grupo raiz do personagem
+ * @param {object} cfg configuração com armaD/armaE…
+ * @param {{ assar?: number, avisos?: string[] }} [opcoes]
+ * @returns {{ D: THREE.Mesh | null, E: THREE.Mesh | null }} malhas presas
+ */
+function prenderArmas(grupo, cfg, { assar = 0, avisos } = {}) {
+  const c = normalizarArmas(cfg, avisos);
+  const maos = armasDasMaos(c, avisos);
+  const out = { D: null, E: null };
+  for (const L of ['D', 'E']) {
+    const velho = grupo.getObjectByName('Arma' + L);
+    if (velho) { velho.parent.remove(velho); velho.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); }
+    const it = maos[L];
+    const ante = grupo.getObjectByName('Antebraco' + L);
+    if (!it || !ante) continue;
+    const lado = L === 'D' ? 'direita' : 'esquerda';
+    const { malha } = criarArma(it.def.id, { cor1: c['corArma' + L + '1'], cor2: c['corArma' + L + '2'], assar });
+    const pulso = new THREE.Group(); pulso.name = 'Arma' + L;
+    pulso.position.copy(centroDoPunho(ante));
+    malha.quaternion.copy(quaternionEncaixe(it.arquetipo, lado));
+    malha.userData.lado = lado;
+    pulso.add(malha); ante.add(pulso);
+    out[L] = malha;
+  }
+  return out;
+}
+
+/**
+ * Prende as armas num personagem já criado e refaz os clipes (com as animações de arma).
+ * Devolve o mesmo personagem, com `armas` ({ D, E }: malhas) e config atualizada.
+ * @template {{ grupo: THREE.Object3D, medidas: object, config: object, clipes: Record<string, THREE.AnimationClip> }} P
+ * @param {P} personagem
+ * @param {object} [cfg] campos de arma (padrão: os da própria configuração do personagem)
+ * @param {{ assar?: number, avisos?: string[] }} [opcoes]
+ * @returns {P & { armas: { D: THREE.Mesh | null, E: THREE.Mesh | null } }}
+ */
+function equiparArmas(personagem, cfg = personagem.config, opcoes = {}) {
+  const c = normalizarArmas({ ...personagem.config, ...cfg }, opcoes.avisos);
+  const armas = prenderArmas(personagem.grupo, c, opcoes);
+  Object.assign(personagem.config, c);
+  personagem.clipes = criarClipes(personagem.grupo, personagem.medidas, personagem.config);
+  return Object.assign(personagem, { armas });
+}
+
 // opcoes.js — opções do criador, paletas, conjuntos de roupa, raças, padrão, normalizar() e medidas do corpo.
 // A configuração do personagem é um objeto simples (salve como JSON); normalizar() abre configs antigas.
+
 
 // ======================================================================================
 // OPÇÕES
@@ -583,6 +1158,8 @@ const PADRAO = {
   boca: 'pequena', rubor: true, corAcessorio: '3A2A3A',
   // detalhes de rosto (desligados por padrão)
   sardas: false, cicatriz: 'nenhuma', pinturaFacial: 'nenhuma', corPintura: 'B53A2E',
+  // armas (sem armas por padrão; ver armas/registro.js)
+  ...PADRAO_ARMAS,
   ...comConjunto('aventureira'),
 };
 
@@ -604,7 +1181,8 @@ function normalizar(cfg) {
     if (r._capa) acc.add('capa'); if (r._aljava) acc.add('aljava');
     delete r._capa; delete r._aljava; Object.assign(c, r); c.acessorios = [...acc];
   }
-  return c;
+  // armas: completa os campos e troca arma personalizada não registrada pela básica do mesmo arquétipo
+  return normalizarArmas(c);
 }
 
 const IDX = (lista, v) => Math.max(0, lista.findIndex(o => o[0] === v));
@@ -1268,104 +1846,183 @@ function resolver(nome, cfg) {
   return cor(BASE[nome] || nome);
 }
 
-// animacoes/base.js — construção de clipes, registro de animações e os clipes básicos
-// (mesmos nomes da aventureira: Idle, Walk, Run, Attack).
-//
-// Convenções de rotação (graus, Euler XYZ local de cada osso):
-//  - X negativo leva pernas e braços para a frente; o tronco inclina para a frente com X positivo;
-//  - braço direito para fora = Z negativo.
-//
-// Outros módulos acrescentam clipes com registrarClipes(fabrica): a fábrica recebe o contexto
-// (veja criarClipes) e devolve { Nome: AnimationClip, ... }. Um clipe com o mesmo nome substitui o anterior.
+// armas/basicas.js — as 10 armas básicas, uma por arquétipo (o id da básica é o id do arquétipo).
+// Desenhadas em voxels no sistema de encaixe (veja arquetipos.js), cada uma dentro do envelope do
+// seu arquétipo. cor1 = metal / lâmina / madeira principal; cor2 = detalhe / empunhadura.
 
 
-const OSSOS = ['Quadril', 'Tronco', 'Cabeca', 'BracoD', 'BracoE', 'AntebracoD', 'AntebracoE', 'PernaD', 'PernaE', 'Capa', 'AsaD', 'AsaE', 'Rabo'];
-const REGISTRO = [];
+const claro = (c, t = 0.35) => misturar(c, 'FFFFFF', t);
+const OURO = 'C9A227';
 
-/**
- * Registra uma fábrica de clipes, chamada a cada personagem criado.
- * @param {(ctx: object) => Record<string, THREE.AnimationClip>} fabrica
- */
-function registrarClipes(fabrica) { REGISTRO.push(fabrica); }
-
-/**
- * Cria todos os clipes registrados para um personagem.
- * @param {THREE.Object3D} raiz grupo do personagem (para saber quais ossos existem)
- * @param {object} m medidas do corpo
- * @param {object} [cfg] configuração (ex.: para variar o Attack conforme a arma)
- */
-function criarClipes(raiz, m, cfg = {}) {
-  const tem = (n) => !!raiz.getObjectByName(n);
-  const baseY = m.perna * S;
-  const q = new THREE.Quaternion(), e = new THREE.Euler();
-  // chaves: [{ t, x?, y?, z? (deslocamento do quadril em metros), p: { Osso: [rx, ry, rz] graus } }]
-  // loop: false = toca uma vez (o jogo deve usar LoopOnce + clampWhenFinished); fica em clip.userData.loop
-  function clipe(nome, dur, chaves, loop = true) {
-    const nos = new Set(); chaves.forEach(k => Object.keys(k.p).forEach(n => nos.add(n)));
-    OSSOS.forEach(n => nos.add(n));
-    const tracks = [];
-    for (const n of nos) {
-      if (!tem(n)) continue;
-      const t = [], v = [];
-      for (const k of chaves) {
-        const r = k.p[n] || [0, 0, 0];
-        e.set(THREE.MathUtils.degToRad(r[0]), THREE.MathUtils.degToRad(r[1]), THREE.MathUtils.degToRad(r[2]));
-        q.setFromEuler(e); t.push(k.t); v.push(q.x, q.y, q.z, q.w);
-      }
-      tracks.push(new THREE.QuaternionKeyframeTrack(n + '.quaternion', t, v));
-    }
-    tracks.push(new THREE.VectorKeyframeTrack('Quadril.position', chaves.map(k => k.t), chaves.flatMap(k => [k.x || 0, baseY + (k.y || 0), k.z || 0])));
-    const c = new THREE.AnimationClip(nome, dur, tracks);
-    c.userData = { loop };
+// empunhadura enrolada (faixas alternadas) ao longo de y0..y1, seção 2×2
+function cabo(V, y0, y1, c, faixas = true) {
+  V.caixa(-1, y0, -1, 1, y1, 1, (x, y) => (faixas && (y & 1) ? escurecer(c, 0.78) : c));
+}
+// lâmina reta de y0 a y1, largura 2·m (em z), 2 de espessura; fio claro, sulco central escuro
+function lamina(V, y0, y1, m, c, sulco = true) {
+  V.caixa(-1, y0, -m, 1, y1, m, (x, y, z) => {
+    if (z === -m || z === m - 1) return claro(c, 0.38);
+    if (sulco && y < y1 - 3 && m > 1 && (z === -1 || z === 0) && x === 0) return escurecer(c, 0.82);
     return c;
-  }
-  const asas = (t, rapido) => { const a = Math.sin(t * Math.PI * 2 * (rapido ? 4 : 1.5)) * (rapido ? 28 : 18); return { AsaD: [0, -12 - a, 0], AsaE: [0, 12 + a, 0] }; };
-  const rabo = (t, f = 1) => ({ Rabo: [8 * Math.sin(t * Math.PI * 2 * f) + 5, 15 * Math.sin(t * Math.PI * 2 * f + 1), 0] });
-  const fada = tem('AsaD') && raiz.getObjectByName('AsaD').children[0]?.geometry.groups.length > 1;
-  const ctx = { raiz, m, cfg, tem, baseY, clipe, asas, rabo, fada };
-  const out = {};
-  for (const f of REGISTRO) Object.assign(out, f(ctx));
-  return out;
+  });
+}
+// ponta afinando: a cada `passo` voxels, a largura cai 1
+function ponta(V, y0, m, c, passo = 2) {
+  let y = y0;
+  for (let w = m; w > 0; w--) { V.caixa(-1, y, -w, 1, y + passo, w, (x, yy, z) => (z === -w || z === w - 1 ? claro(c, 0.38) : c)); y += passo; }
+  return y;
 }
 
-// ---------------- clipes básicos ----------------
-registrarClipes(({ clipe, asas, rabo, fada }) => {
-  // Parado
-  const idle = [];
-  for (let i = 0; i <= 8; i++) {
-    const t = i / 8 * 2, b = Math.sin(i / 8 * Math.PI * 2);
-    idle.push({ t, y: -0.006 * (1 - Math.cos(i / 8 * Math.PI * 2)) / 2, p: {
-      Tronco: [1.5 * (1 - Math.cos(i / 8 * Math.PI * 2)) / 2, 0, 0], Cabeca: [-1.5 * b, 0, 0],
-      BracoD: [-2 * b, 0, -3], BracoE: [2 * b, 0, 3], AntebracoD: [-8, 0, 0], AntebracoE: [-8, 0, 0], Capa: [3 + 2 * b, 0, 0],
-      ...asas(t / 2, fada), ...rabo(t / 2) } });
-  }
-  // Andar e correr
-  function passo(dur, perna, braco, ante, sobe, incl, capa, n = 8) {
-    const out = [];
-    for (let i = 0; i <= n; i++) {
-      const f = i / n, ph = Math.cos(f * Math.PI * 2), up = Math.abs(Math.sin(f * Math.PI * 2));
-      out.push({ t: f * dur, y: sobe * up, p: {
-        PernaD: [-perna * ph, 0, 0], PernaE: [perna * ph, 0, 0], BracoD: [braco * ph, 0, -4], BracoE: [-braco * ph, 0, 4],
-        AntebracoD: [-ante, 0, 0], AntebracoE: [-ante, 0, 0], Tronco: [incl, 3 * ph, 0], Cabeca: [-incl * 0.5, -3 * ph, 0],
-        Capa: [capa + 4 * up, 0, 3 * ph], ...asas(f, fada), ...rabo(f, 1) } });
-    }
-    return out;
-  }
-  // Atacar
-  const atk = [
-    { t: 0, p: { AntebracoD: [-8, 0, 0], AntebracoE: [-8, 0, 0] } },
-    { t: 0.25, p: { BracoD: [-140, 0, -35], AntebracoD: [-15, 0, 0], AntebracoE: [-20, 0, 0], Tronco: [-4, 14, 0], Cabeca: [0, -8, 0], Capa: [6, 0, 0] } },
-    { t: 0.42, y: -0.02, p: { BracoD: [-45, 0, 0], AntebracoD: [-5, 0, 0], AntebracoE: [-20, 0, 0], Tronco: [8, -14, 0], PernaD: [-18, 0, 0], PernaE: [10, 0, 0], Capa: [16, 0, 0] } },
-    { t: 0.58, y: -0.015, p: { BracoD: [-35, 0, 0], AntebracoD: [-10, 0, 0], AntebracoE: [-15, 0, 0], Tronco: [6, -10, 0], PernaD: [-15, 0, 0], PernaE: [8, 0, 0], Capa: [12, 0, 0] } },
-    { t: 0.92, p: { AntebracoD: [-8, 0, 0], AntebracoE: [-8, 0, 0] } },
-  ];
-  return {
-    Idle: clipe('Idle', 2, idle),
-    Walk: clipe('Walk', 1, passo(1, 28, 17, 12, 0.02, 0, 14)),
-    Run: clipe('Run', 0.66, passo(0.66, 45, 40, 70, 0.035, 10, 34)),
-    Attack: clipe('Attack', 0.92, atk, false),
-  };
-});
+const BASICAS = [
+  {
+    id: 'espada1M', arquetipo: 'espada1M', nome: 'Espada', cores: ['C8CED6', '6B4423'],
+    construir({ cor1, cor2 }) {
+      const V = new Voxels();
+      V.caixa(-1, -4, -2, 1, -2, 2, (x, y, z) => (y === -4 && Math.abs(z + 0.5) > 1 ? null : escurecer(cor1, 0.7)));   // pomo
+      cabo(V, -2, 2, cor2);
+      V.caixa(-1, 2, -3, 1, 3, 3, (x, y, z) => (Math.abs(z + 0.5) > 2 ? claro(escurecer(cor1, 0.75), 0.2) : escurecer(cor1, 0.75)));   // guarda
+      lamina(V, 3, 21, 2, cor1);
+      ponta(V, 21, 2, cor1, 2);
+      return { voxels: V };
+    },
+  },
+  {
+    id: 'espada2M', arquetipo: 'espada2M', nome: 'Montante', cores: ['B9C1CA', '3A2A2A'],
+    construir({ cor1, cor2 }) {
+      const V = new Voxels();
+      V.caixa(-1, -7, -2, 1, -5, 2, (x, y, z) => (y === -7 && Math.abs(z + 0.5) > 1 ? null : OURO));   // pomo
+      cabo(V, -5, 2, cor2);
+      V.caixa(-1, 2, -4, 1, 4, 4, (x, y, z) => (y === 3 && Math.abs(z + 0.5) < 2.5 ? null : (Math.abs(z + 0.5) > 2.5 ? claro(OURO, 0.2) : OURO)));   // guarda
+      V.caixa(-1, 3, -1, 1, 4, 1, OURO);
+      V.caixa(-1, 4, -1, 1, 7, 1, escurecer(cor1, 0.85));   // ricasso
+      lamina(V, 7, 33, 2, cor1);
+      ponta(V, 33, 2, cor1, 3);
+      return { voxels: V };
+    },
+  },
+  {
+    id: 'escudo', arquetipo: 'escudo', nome: 'Escudo redondo', cores: ['8B5A2B', 'B9C1CA'],
+    construir({ cor1, cor2 }) {
+      const V = new Voxels();
+      // tábua redonda (face em +Z) com aro e cravos de metal
+      for (let x = -9; x < 9; x++) for (let y = -9; y < 9; y++) {
+        const r = Math.hypot(x + 0.5, y + 0.5);
+        if (r > 8.6) continue;
+        const aro = r > 7.3, cravo = !aro && r > 6 && hash(Math.round(Math.atan2(y + 0.5, x + 0.5) * 2.5), 7) > 0.6 && Math.abs(r - 6.6) < 0.5;
+        const tabua = escurecer(cor1, ((x + 9) >> 2) & 1 ? 0.86 : 1);
+        V.set(x, y, 3, aro ? escurecer(cor2, 0.8) : tabua);
+        V.set(x, y, 4, aro ? cor2 : cravo ? claro(cor2, 0.3) : (Math.abs(x + 0.5) < 1 || Math.abs(y + 0.5) < 1) && r < 6 ? escurecer(cor1, 0.7) : tabua);
+      }
+      V.elipsoide(0, 0, 5, 2.6, 2.6, 1.6, (x, y, z) => (z >= 6 ? claro(cor2, 0.3) : cor2));   // umbo
+      for (const k of [...V.v.keys()]) { const e = V.v.get(k); if (e.z >= 7 || e.z < 3) V.v.delete(k); }
+      // alça (atravessa o punho) e suportes até a tábua
+      V.caixa(-1, -3, -1, 1, 3, 1, (x, y) => (y & 1 ? escurecer('6B4423', 0.8) : '6B4423'));
+      V.caixa(-1, -3, 1, 1, -2, 3, escurecer(cor2, 0.7)); V.caixa(-1, 2, 1, 1, 3, 3, escurecer(cor2, 0.7));
+      return { voxels: V };
+    },
+  },
+  {
+    id: 'lanca', arquetipo: 'lanca', nome: 'Lança', cores: ['9AA3AD', '7A5230'],
+    construir({ cor1, cor2 }) {
+      const V = new Voxels();
+      V.caixa(-1, -14, -1, 1, -12, 1, escurecer(cor1, 0.7));   // ponteira
+      V.caixa(-1, -12, -1, 1, 30, 1, (x, y, z) => (y >= -2 && y < 2 ? ((y & 1) ? escurecer(cor2, 0.6) : escurecer(cor2, 0.75)) : escurecer(cor2, 0.95 + 0.1 * hash(x, y >> 2, z))));
+      V.caixa(-1, 28, -2, 1, 29, 2, OURO);   // anel
+      V.caixa(-1, 30, -1, 1, 32, 1, escurecer(cor1, 0.75));   // alvado
+      const perfil = [2, 3, 3, 2, 2, 1, 1, 1];
+      perfil.forEach((w, i) => V.caixa(-1, 32 + i, -w, 1, 33 + i, w, (x, y, z) => (z === -w || z === w - 1 ? claro(cor1, 0.4) : cor1)));
+      return { voxels: V };
+    },
+  },
+  {
+    id: 'machado2M', arquetipo: 'machado2M', nome: 'Machado de guerra', cores: ['A9B0B8', '6B4423'],
+    construir({ cor1, cor2 }) {
+      const V = new Voxels();
+      V.caixa(-1, -6, -1, 1, -5, 1, escurecer(cor1, 0.7));
+      V.caixa(-1, -5, -1, 1, 21, 1, (x, y) => (y >= -5 && y < 2 ? ((y & 1) ? escurecer(cor2, 0.6) : escurecer(cor2, 0.75)) : cor2));
+      V.caixa(-1, 14, -2, 1, 22, 2, escurecer(cor1, 0.8));   // olho
+      V.caixa(-1, 21, -1, 1, 23, 1, escurecer(cor1, 0.7));   // topo
+      // lâmina em cunha (abre para a frente, +Z), com fio claro
+      for (let z = 2; z < 9; z++) {
+        const h = 2.5 + (z - 2) * 0.6;
+        for (let y = Math.round(18 - h); y < Math.round(18 + h); y++) V.caixa(-1, y, z, 1, y + 1, z + 1, z >= 7 ? claro(cor1, 0.4) : cor1);
+      }
+      // esporão atrás
+      V.caixa(-1, 16, -4, 1, 20, -2, escurecer(cor1, 0.85)); V.caixa(-1, 17, -4, 1, 19, -3, null);
+      for (const k of [...V.v.keys()]) { const e = V.v.get(k); if (e.z === -4 && (e.y < 17 || e.y > 18)) V.v.delete(k); }
+      return { voxels: V };
+    },
+  },
+  {
+    id: 'arco', arquetipo: 'arco', nome: 'Arco curto', cores: ['8B5A2B', '3A2A1A'],
+    construir({ cor1, cor2 }) {
+      const V = new Voxels();
+      const pts = [[0, 2, 0], [0, 7, 1], [0, 12, 0.6], [0, 15.5, -1.8], [0, 17.5, -4.6]];
+      V.curva(pts, 1.05, 0.55, (x, y, z) => escurecer(cor1, 0.9 + 0.12 * hash(y, z, 3)));
+      V.curva(pts.map(([x, y, z]) => [x, -y, z]), 1.05, 0.55, (x, y, z) => escurecer(cor1, 0.9 + 0.12 * hash(y, z, 3)));
+      cabo(V, -3, 3, cor2);
+      for (const s of [1, -1]) V.caixa(-1, s > 0 ? 16 : -18, -6, 1, s > 0 ? 18 : -16, -4, escurecer(cor2, 0.9));   // pontas (onde a corda prende)
+      for (const k of [...V.v.keys()]) { const e = V.v.get(k); if (e.x < -2 || e.x > 1 || e.z < -6 || e.z > 2 || e.y < -19 || e.y > 18) V.v.delete(k); }
+      return { voxels: V };
+    },
+  },
+  {
+    id: 'besta', arquetipo: 'besta', nome: 'Besta', cores: ['6B4423', '7D8691'],
+    construir({ cor1, cor2 }) {
+      const V = new Voxels();
+      V.caixa(-1, -1, -2, 1, 1, 1, escurecer(cor1, 0.8));                 // empunhadura (vertical, atravessa o punho)
+      V.caixa(-1, -2, 1, 1, 15, 3, (x, y) => (y < 0 ? escurecer(cor1, 0.85) : cor1));   // coronha e trilho
+      V.caixa(-1, 3, -1, 1, 8, 1, escurecer(cor1, 0.8));                  // pega da frente (pegada secundária)
+      V.caixa(-1, -1, -3, 1, 0, -2, cor2);                                // gatilho
+      // arco da besta (prod), com as pontas para trás
+      for (let x = -6; x < 6; x++) { const ax = Math.abs(x + 0.5), y = 14 - (ax > 3 ? 1 : 0) - (ax > 5 ? 1 : 0); V.caixa(x, y, 1, x + 1, y + 1, 3, ax > 5 ? escurecer(cor2, 0.7) : cor2); }
+      // corda: das pontas até a trava
+      for (const s of [-1, 1]) V.linha(s * 5.5, 12.5, 2.5, s * 1, 5.5, 2.5, 0.2, 0.2, 'E8E2D0');
+      V.caixa(-1, 4, 3, 1, 6, 4, cor2);   // trava
+      V.caixa(0, 6, 3, 1, 16, 4, '8B5A2B'); V.set(0, 16, 3, claro(cor2, 0.3)); V.set(0, 17, 3, claro(cor2, 0.3));   // virote
+      for (const k of [...V.v.keys()]) { const e = V.v.get(k); if (e.z < -3 || e.z > 3) V.v.delete(k); }
+      return { voxels: V };
+    },
+  },
+  {
+    id: 'cajado', arquetipo: 'cajado', nome: 'Cajado', cores: ['7A5230', '5FD4E8'],
+    construir({ cor1, cor2 }) {
+      const V = new Voxels();
+      V.caixa(-1, -16, -1, 1, -15, 1, escurecer(cor1, 0.6));
+      V.caixa(-1, -15, -1, 1, 24, 1, (x, y, z) => (y >= -2 && y < 2 ? escurecer(cor1, (y & 1) ? 0.6 : 0.72) : escurecer(cor1, 0.9 + 0.15 * hash(x, y >> 1, z, 5))));
+      V.caixa(-2, 23, -2, 2, 25, 2, escurecer(cor1, 0.8));   // copa
+      for (const [x, z] of [[-2, -2], [1, -2], [-2, 1], [1, 1]]) V.caixa(x, 25, z, x + 1, 29, z + 1, (xx, y) => (y === 28 ? escurecer(cor1, 0.7) : escurecer(cor1, 0.85)));   // garras
+      V.caixa(-1, 25, -1, 1, 29, 1, (x, y, z) => (y === 25 || y === 28 ? cor2 : claro(cor2, 0.45)), true);   // gema (brilho)
+      return { voxels: V };
+    },
+  },
+  {
+    id: 'adaga', arquetipo: 'adaga', nome: 'Adaga', cores: ['D0D6DC', '5A3A22'],
+    construir({ cor1, cor2 }) {
+      const V = new Voxels();
+      V.caixa(-1, -3, -1, 1, -2, 1, OURO);
+      cabo(V, -2, 2, cor2);
+      V.caixa(-1, 2, -3, 1, 3, 3, (x, y, z) => (Math.abs(z + 0.5) > 2 ? claro(OURO, 0.2) : OURO));
+      lamina(V, 3, 10, 1, cor1, false);
+      V.caixa(-1, 10, -1, 1, 12, 0, claro(cor1, 0.38)); V.caixa(-1, 10, 0, 1, 11, 1, cor1); V.set(0, 12, -1, claro(cor1, 0.38));
+      return { voxels: V };
+    },
+  },
+  {
+    id: 'varinha', arquetipo: 'varinha', nome: 'Varinha', cores: ['5A3A22', 'E8D06A'],
+    construir({ cor1, cor2 }) {
+      const V = new Voxels();
+      V.caixa(-1, -4, -1, 1, -3, 1, cor2);
+      V.caixa(-1, -3, -1, 1, 3, 1, (x, y) => (y === 2 ? cor2 : (y & 1) ? escurecer(cor1, 0.8) : cor1));
+      V.caixa(-1, 3, -1, 0, 13, 0, (x, y) => escurecer(cor1, 1.1 - y * 0.02));   // haste fina
+      V.caixa(-1, 13, -1, 1, 15, 1, (x, y, z) => (x + y + z) & 1 ? cor2 : claro(cor2, 0.5), true);   // ponta (brilho)
+      V.set(-1, 15, -1, claro(cor2, 0.6), true);
+      return { voxels: V };
+    },
+  },
+];
+
+for (const def of BASICAS) registrarArma(def);
 
 // animacoes/acoes.js — animações gerais de ação, para todo personagem:
 //   Jump (pular), Roll (rolar/esquivar), Hit (levar dano), Death (morrer),
@@ -1629,6 +2286,580 @@ registrarClipes(({ raiz, m, baseY, clipe, asas, rabo, fada }) => {
     Sit: mk('Sit', DUR_SIT, sit),
   };
 });
+
+// animacoes/armas.js — animações de uso de cada arquétipo de arma (registrarClipes).
+//
+// Com arma equipada na configuração (armaD / armaE), substitui Idle, Walk e Run pela pose de segurar
+// a arma (as de duas mãos vão de lado, na mão principal; as duas mãos só se juntam na besta, no Aim),
+// troca o Attack pela variante do arquétipo e acrescenta
+// Block (escudo) e Aim (arco e besta). Sem arma, não devolve nada: os clipes ficam como na base.
+//
+//  - espada1M: corte diagonal de uma mão          - espada2M: golpe por cima, pela direita
+//  - machado2M: golpe pesado de cima, com pausa   - lanca: estocada com avanço
+//  - adaga: estocada rápida (dupla)               - arco: puxar e soltar a flecha (Aim: puxar e segurar)
+//  - besta: mirar, disparar com coice (Aim: mirar e segurar)
+//  - cajado: magia (erguer e apontar a gema)      - varinha: floreio e apontar
+//  - escudo: Block (erguer, sem loop: a defesa fica no fim) e, sozinho, um empurrão no Attack
+//
+// As poses do braço armado são escritas como ALVOS no sistema do tronco: onde fica a mão (em frações
+// do comprimento do braço, a partir do ombro: x para a esquerda do personagem, y para cima, z para a
+// frente) e para onde aponta a arma (`ponta` = +Y da arma, `fio` = +Z da arma, opcional). Um
+// solucionador acha os ângulos de Braco, Antebraco e do pulso (osso Arma{D,E}) para o esqueleto real
+// do personagem, então a pose vale para todas as alturas e larguras. A mão que segura a pegada
+// secundária (armas de duas mãos; no arco, a mão que puxa a corda) é posta no lugar a cada amostra;
+// por isso os clipes de arma são amostrados densamente (AMOSTRAS por segundo).
+//
+// Convenções (graus, Euler XYZ local): X negativo leva braços e pernas para a frente; o tronco inclina
+// para a frente com X positivo; braço direito para fora = Z negativo; Y positivo no tronco gira a frente
+// para a esquerda do personagem.
+
+
+const AMOSTRAS = 30;
+// braço (ombro → centro do punho) abaixo disto = corpo de braço curto (as alturas baixas, ex.: anão):
+// usa a variante `curto` dos alvos, quando houver. Nesses corpos as duas mãos não se encontram à
+// frente do peito, então as armas de duas mãos ficam de lado e a mão secundária pode soltar (livre).
+const BRACO_CURTO = 12;
+const D2R = Math.PI / 180;
+
+// ---------------------------------------------------------------------------------------
+// poses de cada arquétipo (no lado padrão do arquétipo; a adaga na esquerda usa o espelho)
+// ---------------------------------------------------------------------------------------
+// segurar / correr: alvo do braço armado (+ corpo, opcional) no Idle/Walk e no Run.
+// balanco: fração do balanço de braço do andar que continua no braço armado.
+// ataque: { dur, chaves }; cada chave tem t, y (quadril, m), p (ângulos dos outros ossos; ausente = 0)
+// e D / E (alvo do braço armado). 'segurar' numa chave = repete a pose de segurar.
+// Num alvo: meio = x medido do meio do peito (não do ombro); livre = a mão secundária (armas de duas
+// mãos) solta da arma; curto = { ... } substitui campos do alvo nos corpos de braço curto (BRACO_CURTO).
+// As armas de duas mãos ficam de lado, só na mão principal, no Idle/Walk/Run: com o envelope inteiro,
+// não há lugar à frente do peito que as duas mãos alcancem sem a arma tocar tronco, barba ou chapéu.
+// As poses foram ajustadas (com testes/colisao_armas.mjs) para o envelope ficar a ≥ 1 voxel do corpo.
+const BRACO_LIVRE = { BracoE: [0, 0, 4], AntebracoE: [-12, 0, 0] };
+const POSES = {
+  espada1M: {
+    segurar: { D: { mao: [-0.35, -0.75, 0.42], ponta: [-0.15, 0.3, 1] } },
+    correr: { D: { mao: [-0.35, -0.65, 0.35], ponta: [-0.2, 0.2, 1] } },
+    balanco: 0.35,
+    ataque: { dur: 0.9, chaves: [
+      { t: 0, segurar: true, p: { AntebracoE: [-8, 0, 0] } },
+      { t: 0.26, p: { Tronco: [-4, -20, 0], Cabeca: [0, 12, 0], BracoE: [-25, 0, 14], AntebracoE: [-35, 0, 0], PernaD: [8, 0, 0], PernaE: [-8, 0, 0] },
+        D: { mao: [-0.72, 0.2, 0.3], ponta: [-0.5, 0.75, -0.4], fio: [-0.6, -0.2, 0.4] } },
+      { t: 0.36, y: -0.01, p: { Tronco: [2, -6, 0], Cabeca: [0, 4, 0], BracoE: [0, 0, 16], AntebracoE: [-30, 0, 0], PernaD: [-10, 0, 0], PernaE: [4, 0, 0], Capa: [10, 0, 0] },
+        D: { mao: [-0.5, -0.42, 0.72], ponta: [-0.75, 0.05, 0.65], fio: [0.65, 0, 0.75] } },
+      { t: 0.46, y: -0.02, p: { Tronco: [5, 16, 0], Cabeca: [-5, -8, 0], BracoE: [12, 0, 16], AntebracoE: [-25, 0, 0], PernaD: [-22, 0, 0], PernaE: [12, 0, 0], Capa: [16, 0, 0] },
+        D: { mao: [-0.05, -0.46, 0.88], ponta: [0.7, -0.05, 0.7], fio: [0.7, 0, -0.7] } },
+      { t: 0.6, y: -0.022, p: { Tronco: [4, 14, 0], Cabeca: [-6, -8, 0], BracoE: [16, 0, 16], AntebracoE: [-25, 0, 0], PernaD: [-22, 0, 0], PernaE: [12, 0, 0], Capa: [12, 0, 0] },
+        D: { mao: [-0.15, -0.5, 0.9], ponta: [0.85, -0.2, 0.5], fio: [0.5, 0, -0.85] } },
+      { t: 0.76, y: -0.01, p: { Tronco: [2, 6, 0], Cabeca: [-2, -4, 0], AntebracoE: [-15, 0, 0], PernaD: [-8, 0, 0], PernaE: [4, 0, 0] },
+        D: { mao: [-0.3, -0.45, 0.85], ponta: [-0.1, 0.15, 1] } },
+      { t: 0.9, segurar: true, p: { AntebracoE: [-8, 0, 0] } },
+    ] },
+  },
+  espada2M: {
+    segurar: { D: { mao: [-0.5, -0.9, 0.2], ponta: [0, -0.35, -0.93], fio: [0, 1, -0.3], livre: true } },
+    correr: { D: { mao: [-0.5, -0.85, 0.25], ponta: [0, -0.3, -0.95], fio: [0, 1, -0.3], livre: true } },
+    balanco: 0.15,
+    ataque: { dur: 1.2, chaves: [
+      { t: 0, segurar: true },
+      // ergue a espada pela direita, por trás do ombro (de lado, na mão direita, pelo mesmo motivo do machado)
+      { t: 0.22, p: { Tronco: [-4, -6, 0], Cabeca: [0, 6, 0] },
+        D: { mao: [-0.997, -0.168, 0.389], ponta: [-0.517, 0.762, 0.867], fio: [-0.009, 0.857, -0.675], livre: true } },
+      { t: 0.42, y: 0.006, p: { Tronco: [-8, -10, 0], Cabeca: [-4, 10, 0], PernaD: [8, 0, 0], PernaE: [-8, 0, 0] },
+        D: { mao: [-0.635, 0.341, 0.283], ponta: [-0.179, 0.532, -0.833], fio: [-0.079, 0.558, 0.498], livre: true } },
+      // golpe para baixo e à frente, com o peso do corpo
+      { t: 0.58, y: -0.035, p: { Tronco: [18, 4, 0], Cabeca: [-14, -4, 0], PernaD: [-26, 0, 0], PernaE: [16, 0, 0], Capa: [20, 0, 0] },
+        D: { mao: [-0.535, -0.326, 0.633], ponta: [-0.076, -0.481, 0.957], fio: [0.06, -0.838, -0.656], livre: true } },
+      { t: 0.8, y: -0.035, p: { Tronco: [20, 4, 0], Cabeca: [-14, -4, 0], PernaD: [-26, 0, 0], PernaE: [16, 0, 0], Capa: [16, 0, 0] },
+        D: { mao: [-0.425, -0.596, 0.624], ponta: [0.022, -0.716, 0.669], fio: [0.039, -0.67, -0.518], livre: true } },
+      { t: 1.2, segurar: true },
+    ] },
+  },
+  machado2M: {
+    segurar: { D: { mao: [-0.5, -0.9, 0.2], ponta: [0, -0.35, -0.93], fio: [0, -0.93, 0.35], livre: true } },
+    correr: { D: { mao: [-0.5, -0.85, 0.25], ponta: [0, -0.3, -0.95], fio: [0, -0.95, 0.3], livre: true } },
+    balanco: 0.15,
+    ataque: { dur: 1.4, chaves: [
+      { t: 0, segurar: true },
+      // ergue o machado pela direita, por trás do ombro, pausa e desce com todo o peso (de lado, na mão
+      // direita: à frente do peito a lâmina e o cabo tocariam tronco, barba ou chapéu)
+      { t: 0.25, p: { Tronco: [-4, -8, 0], Cabeca: [0, 8, 0] },
+        D: { mao: [-0.688, -0.533, 0.738], ponta: [-0.397, 0.653, 0.702], fio: [-0.145, 0.808, -0.647], livre: true } },
+      { t: 0.5, y: 0.008, p: { Tronco: [-8, -14, 0], Cabeca: [-4, 12, 0], PernaD: [10, 0, 0], PernaE: [-10, 0, 0] },
+        D: { mao: [-0.824, 0.319, 0.398], ponta: [0.04, 0.593, -0.536], fio: [-0.077, 0.877, 0.525], livre: true } },
+      { t: 0.62, y: 0.008, p: { Tronco: [-8, -16, 0], Cabeca: [-4, 14, 0], PernaD: [10, 0, 0], PernaE: [-10, 0, 0] },
+        D: { mao: [-0.824, 0.319, 0.398], ponta: [0.04, 0.593, -0.536], fio: [-0.077, 0.877, 0.525], livre: true } },
+      { t: 0.78, y: -0.05, p: { Tronco: [24, 6, 0], Cabeca: [-18, -4, 0], PernaD: [-30, 0, 0], PernaE: [20, 0, 0], Capa: [24, 0, 0] },
+        D: { mao: [-0.795, -0.519, 0.895], ponta: [-0.27, -0.505, 0.663], fio: [-0.214, -0.849, -0.406], livre: true } },
+      { t: 1.04, y: -0.05, p: { Tronco: [24, 6, 0], Cabeca: [-18, -4, 0], PernaD: [-30, 0, 0], PernaE: [20, 0, 0], Capa: [18, 0, 0] },
+        D: { mao: [-0.795, -0.519, 0.895], ponta: [-0.27, -0.505, 0.663], fio: [-0.214, -0.849, -0.406], livre: true } },
+      // volta pela direita, com o machado de cabeça para baixo
+      { t: 1.2, p: { Tronco: [6, 0, 0], Cabeca: [-4, 0, 0] },
+        D: { mao: [-0.596, -0.724, 0.47], ponta: [-0.201, -0.822, 0.371], fio: [-0.008, 0.269, 1.02], livre: true } },
+      { t: 1.4, segurar: true },
+    ] },
+  },
+  lanca: {
+    segurar: { D: { mao: [-0.36, -0.68, 0.45], ponta: [0.12, 0.22, 1] } },
+    correr: { D: { mao: [-0.48, -0.62, 0.4], ponta: [0.12, 0.35, 1] } },
+    balanco: 0.3,
+    ataque: { dur: 0.85, chaves: [
+      { t: 0, segurar: true, p: { AntebracoE: [-8, 0, 0] } },
+      { t: 0.3, y: -0.01, p: { Tronco: [0, -18, 0], Cabeca: [0, 16, 0], BracoE: [-40, 0, 10], AntebracoE: [-40, 0, 0], PernaD: [10, 0, 0], PernaE: [-14, 0, 0] },
+        D: { mao: [-0.68, -0.5, -0.05], ponta: [0.05, 0.12, 1] } },
+      { t: 0.44, y: -0.035, p: { Tronco: [12, 14, 0], Cabeca: [-10, -12, 0], BracoE: [24, 0, 12], AntebracoE: [-20, 0, 0], PernaD: [-32, 0, 0], PernaE: [18, 0, 0], Capa: [18, 0, 0] },
+        D: { mao: [-0.5, -0.39, 0.97], ponta: [0.04, 0.02, 1] } },
+      { t: 0.56, y: -0.035, p: { Tronco: [12, 14, 0], Cabeca: [-10, -12, 0], BracoE: [24, 0, 12], AntebracoE: [-20, 0, 0], PernaD: [-32, 0, 0], PernaE: [18, 0, 0], Capa: [14, 0, 0] },
+        D: { mao: [-0.5, -0.39, 0.97], ponta: [0.04, 0.02, 1] } },
+      { t: 0.85, segurar: true, p: { AntebracoE: [-8, 0, 0] } },
+    ] },
+  },
+  adaga: {
+    segurar: { D: { mao: [-0.32, -0.6, 0.55], ponta: [0, 0.38, 0.9] } },
+    correr: { D: { mao: [-0.34, -0.62, 0.57], ponta: [0, 0.48, 0.92] } },
+    balanco: 0.5,
+    ataque: { dur: 0.55, chaves: [
+      { t: 0, segurar: true, p: { AntebracoE: [-30, 0, 0] } },
+      { t: 0.1, p: { Tronco: [0, -10, 0], Cabeca: [0, 8, 0], AntebracoE: [-40, 0, 0] }, D: { mao: [-0.422, -0.516, 0.216], ponta: [0.122, -0.173, 0.816] } },
+      { t: 0.18, y: -0.01, p: { Tronco: [6, 12, 0], Cabeca: [0, -10, 0], BracoE: [10, 0, 10], AntebracoE: [-40, 0, 0], PernaD: [-14, 0, 0], PernaE: [8, 0, 0] },
+        D: { mao: [-0.353, -0.378, 0.839], ponta: [-0.083, 0.322, 1.227] } },
+      { t: 0.27, p: { Tronco: [0, -8, 0], Cabeca: [0, 6, 0], AntebracoE: [-40, 0, 0] }, D: { mao: [-0.643, -0.209, 0.082], ponta: [0.267, 0.175, 0.985] } },
+      { t: 0.35, y: -0.012, p: { Tronco: [8, 14, 0], Cabeca: [0, -12, 0], BracoE: [12, 0, 10], AntebracoE: [-40, 0, 0], PernaD: [-16, 0, 0], PernaE: [8, 0, 0] },
+        D: { mao: [-0.476, -0.285, 0.83], ponta: [0.036, -0.125, 1.006] } },
+      { t: 0.55, segurar: true, p: { AntebracoE: [-30, 0, 0] } },
+    ] },
+  },
+  varinha: {
+    segurar: { D: { mao: [-0.22, -0.74, 0.5], ponta: [0, 0.43, 0.85] } },
+    correr: { D: { mao: [-0.34, -0.74, 0.42], ponta: [-0.12, 0.63, 0.72] } },
+    balanco: 0.5,
+    ataque: { dur: 1.0, chaves: [
+      { t: 0, segurar: true },
+      { t: 0.14, p: { Tronco: [0, -8, 0], Cabeca: [0, 6, 0] }, D: { mao: [-0.365, -0.315, 0.532], ponta: [-0.415, 0.482, 0.8] } },
+      { t: 0.26, p: { Tronco: [0, -4, 0], Cabeca: [0, 3, 0] }, D: { mao: [-0.402, -0.262, 0.909], ponta: [-0.176, 1.144, 0.618] } },
+      { t: 0.38, p: { Tronco: [0, 0, 0] }, D: { mao: [-0.385, -0.12, 0.904], ponta: [0.283, 0.643, 0.43] } },
+      { t: 0.5, p: { Tronco: [0, -2, 0] }, D: { mao: [-0.634, -0.33, 0.694], ponta: [-0.283, -0.182, 0.789] } },
+      { t: 0.6, y: -0.01, p: { Tronco: [4, 10, 0], Cabeca: [0, -8, 0], PernaD: [-12, 0, 0], PernaE: [6, 0, 0] }, D: { mao: [-0.296, -0.554, 0.822], ponta: [0.092, 0.078, 1.228] } },
+      { t: 0.76, y: -0.01, p: { Tronco: [4, 10, 0], Cabeca: [0, -8, 0], PernaD: [-12, 0, 0], PernaE: [6, 0, 0] }, D: { mao: [-0.296, -0.554, 0.822], ponta: [0.092, 0.078, 1.228] } },
+      { t: 1.0, segurar: true },
+    ] },
+  },
+  cajado: {
+    segurar: { D: { mao: [-0.66, -0.55, 0.38], ponta: [-0.12, 0.88, 0.12] } },
+    correr: { D: { mao: [-0.64, -0.5, 0.45], ponta: [-0.13, 0.85, 0.5] } },
+    balanco: 0.25,
+    ataque: { dur: 1.2, chaves: [
+      { t: 0, segurar: true },
+      { t: 0.35, y: 0.008, p: { Tronco: [-6, -10, 0], Cabeca: [-6, 8, 0], BracoE: [-50, 0, 30], AntebracoE: [-40, 0, 0] },
+        D: { mao: [-0.716, 0.236, 0.661], ponta: [-0.033, 1.237, 0.34] } },
+      { t: 0.5, y: 0.008, p: { Tronco: [-6, -10, 0], Cabeca: [-6, 8, 0], BracoE: [-55, 0, 32], AntebracoE: [-40, 0, 0] },
+        D: { mao: [-0.716, 0.236, 0.661], ponta: [-0.033, 1.237, 0.34] } },
+      { t: 0.68, y: -0.025, p: { Tronco: [12, 8, 0], Cabeca: [-8, -6, 0], BracoE: [-30, 0, 30], AntebracoE: [-60, 0, 0], PernaD: [-20, 0, 0], PernaE: [12, 0, 0], Capa: [14, 0, 0] },
+        D: { mao: [-0.528, -0.224, 0.812], ponta: [0.045, 0.482, 1.048] } },
+      { t: 0.9, y: -0.025, p: { Tronco: [12, 8, 0], Cabeca: [-8, -6, 0], BracoE: [-30, 0, 30], AntebracoE: [-60, 0, 0], PernaD: [-20, 0, 0], PernaE: [12, 0, 0], Capa: [10, 0, 0] },
+        D: { mao: [-0.528, -0.224, 0.812], ponta: [0.045, 0.482, 1.048] } },
+      { t: 1.2, segurar: true },
+    ] },
+  },
+  besta: {
+    segurar: { D: { mao: [-0.6, -0.85, 0.2], ponta: [0, -0.7, 0.7], fio: [-1, 0, 0], livre: true } },
+    correr: { D: { mao: [-0.72, -0.8, 0.25], ponta: [0, -0.6, 0.8], fio: [-1, 0, 0], livre: true } },
+    mirar: { D: { mao: [-0.45, -0.602, 0.663], ponta: [0.002, -0.06, 0.988], fio: [-0.071, 0.991, 0.012], livre: true }, corpo: { Tronco: [0.389, -2.26, -0.837], Cabeca: [0, 10, 0] } },
+    balanco: 0.15,
+    ataque: { dur: 1.0, chaves: [
+      { t: 0, segurar: true },
+      { t: 0.3, mirar: true },
+      { t: 0.5, mirar: true },
+      { t: 0.55, linear: true, p: { Tronco: [-3, -2, 0], Cabeca: [-4, 10, 0] },
+        D: { mao: [-0.459, -0.552, 0.626], ponta: [0.008, 0.248, 0.973], fio: [-0.07, 0.959, -0.251], livre: true } },
+      { t: 0.72, mirar: true },
+      { t: 1.0, segurar: true },
+    ] },
+  },
+  escudo: {
+    segurar: { E: { mao: [0.57, -0.8, 0.15], ponta: [0, 0.3, 1], fio: [1, 0, 0.25] } },
+    correr: { E: { mao: [0.57, -0.72, 0.2], ponta: [0, 0.4, 1], fio: [1, 0, 0.3] } },
+    defender: { E: { mao: [0.016, -0.031, 0.967], ponta: [0.005, 1.02, 0.01], fio: [0.011, -0.081, 0.97], curto: { mao: [0.643, -0.089, 0.63], ponta: [0.017, 0.986, 0.007], fio: [0.733, -0.018, 0.702] } }, corpo: { Tronco: [0.031, 9.381, -0.157], Cabeca: [0, -8, 0] } },
+    balanco: 0.3,
+    ataque: { dur: 0.7, chaves: [
+      { t: 0, segurar: true, p: { AntebracoD: [-8, 0, 0] } },
+      { t: 0.25, p: { Tronco: [0, 20, 0], Cabeca: [0, -16, 0], PernaE: [6, 0, 0], AntebracoD: [-20, 0, 0] }, E: { mao: [0.296, -0.139, 1], ponta: [-0.083, 1.279, 0.522], fio: [0, 0, 1], curto: { mao: [0.65, -0.302, 0.589], ponta: [0.077, 1.011, 0.01], fio: [0.783, -0.068, 0.725] } } },
+      { t: 0.38, y: -0.02, p: { Tronco: [8, -14, 0], Cabeca: [0, 10, 0], PernaE: [-24, 0, 0], PernaD: [12, 0, 0], AntebracoD: [-20, 0, 0] }, E: { mao: [-0.194, -0.139, 0.956], ponta: [-0.069, 1.239, -0.03], fio: [0, 0, 1], curto: { mao: [0.691, -0.101, 0.608], ponta: [0.075, 0.987, -0.019], fio: [0.815, -0.052, 0.717] } } },
+      { t: 0.48, y: -0.02, p: { Tronco: [8, -14, 0], Cabeca: [0, 10, 0], PernaE: [-24, 0, 0], PernaD: [12, 0, 0], AntebracoD: [-20, 0, 0] }, E: { mao: [-0.194, -0.139, 0.956], ponta: [-0.069, 1.239, -0.03], fio: [0, 0, 1], curto: { mao: [0.691, -0.101, 0.608], ponta: [0.075, 0.987, -0.019], fio: [0.815, -0.052, 0.717] } } },
+      { t: 0.7, segurar: true, p: { AntebracoD: [-8, 0, 0] } },
+    ] },
+  },
+  arco: {
+    segurar: { E: { mao: [0.47, -0.85, 0.22], ponta: [-0.12, 0.35, 1.06], fio: [0.18, -1.02, 0.18] } },
+    correr: { E: { mao: [0.59, -0.8, 0.15], ponta: [0, 0.28, 0.92], fio: [0.3, -1.02, 0.35] } },
+    // mirar: tronco de lado (o ombro esquerdo para o alvo), braço esquerdo estendido; a mão direita vai à corda
+    mirar: { E: { mao: [0.544, -0.371, 0.919], ponta: [-0.296, 0.797, 0.669], fio: [1.006, -0.216, 0.426], curto: { mao: [0.557, -0.801, 0.779], ponta: [-0.273, -0.138, 0.588], fio: [1.299, -0.085, 0.644] } }, corpo: { Tronco: [-1.258, -58.994, 0.56], Cabeca: [-1.621, 48.607, 2.719] } },
+    balanco: 0.3,
+  },
+};
+
+// ---------------------------------------------------------------------------------------
+// utilidades de pose
+// ---------------------------------------------------------------------------------------
+const suave = (t) => t * t * (3 - 2 * t);
+const somar = (a = [0, 0, 0], b = [0, 0, 0], k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const _e = new THREE.Euler();
+const qDe = (r, q = new THREE.Quaternion()) => q.setFromEuler(_e.set(r[0] * D2R, r[1] * D2R, r[2] * D2R));
+
+/** Interpola chaves { t, x?, y?, z?, corda?, mao?, w?, p } no tempo t (suave; osso ausente = 0). */
+function amostrarChaves(chaves, t) {
+  let i = 0;
+  while (i < chaves.length - 2 && t > chaves[i + 1].t) i++;
+  const a = chaves[i], b = chaves[Math.min(i + 1, chaves.length - 1)];
+  const u = b.t > a.t ? Math.min(1, Math.max(0, (t - a.t) / (b.t - a.t))) : 0;
+  const k = b.linear ? u : suave(u);
+  const p = {};
+  for (const n of new Set([...Object.keys(a.p), ...Object.keys(b.p)])) {
+    const ra = a.p[n] || [0, 0, 0], rb = b.p[n] || [0, 0, 0];
+    p[n] = [ra[0] + (rb[0] - ra[0]) * k, ra[1] + (rb[1] - ra[1]) * k, ra[2] + (rb[2] - ra[2]) * k];
+  }
+  const L = (c, pad = 0) => (a[c] ?? pad) + ((b[c] ?? pad) - (a[c] ?? pad)) * k;
+  const out = { t, x: L('x'), y: L('y'), z: L('z'), p };
+  for (const c of ['corda', 'mao', 'w', 'sec']) if (c in a || c in b) out[c] = L(c, c === 'sec' ? 1 : 0);
+  return out;
+}
+
+const trocaLado = (n) => (/(D|E)$/.test(n) && n !== 'Tronco' ? n.slice(0, -1) + (n.endsWith('D') ? 'E' : 'D') : n);
+/** Espelha ângulos (direita ↔ esquerda). */
+function espelharP(p) { const out = {}; for (const [n, r] of Object.entries(p)) out[trocaLado(n)] = [r[0], -r[1], -r[2]]; return out; }
+const espelharV = (v) => v && [-v[0], v[1], v[2]];
+const espelharAlvo = (a) => a && { ...a, mao: espelharV(a.mao), ponta: espelharV(a.ponta), fio: espelharV(a.fio), ...(a.curto ? { curto: espelharAlvo(a.curto) } : {}) };
+
+// ---------------------------------------------------------------------------------------
+// cadeia do braço no sistema do tronco (sem mexer na cena)
+// ---------------------------------------------------------------------------------------
+function cadeia(raiz, lado) {
+  const braco = raiz.getObjectByName('Braco' + lado), ante = raiz.getObjectByName('Antebraco' + lado);
+  if (!braco || !ante) return null;
+  const pB = braco.position.clone().divideScalar(S), pA = ante.position.clone().divideScalar(S), punho = centroDoPunho(ante).divideScalar(S);
+  const comp = pA.length() + punho.length();
+  const qb = new THREE.Quaternion(), qa = new THREE.Quaternion(), v = new THREE.Vector3();
+  return {
+    pB, comp, lado,
+    // centro do punho (voxels, sistema do tronco) e, se pedido, a rotação do antebraço
+    mao(b, a, saida = new THREE.Vector3(), qAnte = null) {
+      qDe(b, qb); qDe([a[0], a[1], 0], qa);
+      v.copy(punho).applyQuaternion(qa).add(pA).applyQuaternion(qb).add(pB);
+      if (qAnte) qAnte.copy(qb).multiply(qa);
+      return saida.copy(v);
+    },
+  };
+}
+
+// minimização por coordenadas com passo decrescente
+function minimizar(custo, x0, passo0 = 24, min = 0.1) {
+  let x = x0.slice(), melhor = custo(x);
+  for (let passo = passo0; passo >= min; passo /= 2) {
+    let mudou = true, voltas = 0;
+    while (mudou && voltas++ < 40) {
+      mudou = false;
+      for (let k = 0; k < x.length; k++) for (const s of [1, -1]) {
+        const y = x.slice(); y[k] += s * passo;
+        const c = custo(y);
+        if (c < melhor - 1e-10) { melhor = c; x = y; mudou = true; }
+      }
+    }
+  }
+  return { x, custo: melhor };
+}
+
+// penalidades de limites do braço (sinal: +1 esquerdo, -1 direito; "para fora" = sinal·Z)
+function limites(x, sinal) {
+  const fora = (v, a, b) => (v < a ? (a - v) ** 2 : v > b ? (v - b) ** 2 : 0);
+  let p = fora(x[0], -200, 70) + fora(sinal * x[2], -35, 170) + fora(x[1], -95, 95);
+  p += fora(x[3], -150, 0) + fora(x[4], -90, 90);
+  return p * 0.02;
+}
+
+/**
+ * Solucionador do braço armado: acha [braço x,y,z, antebraço x,y, pulso x,y,z] para um alvo
+ * { mao, ponta, fio } no sistema do tronco.
+ */
+function criarSolucionador(raiz, lado, arq) {
+  const c = cadeia(raiz, lado);
+  if (!c) return null;
+  const qEnc = quaternionEncaixe(arq, lado === 'D' ? 'direita' : 'esquerda');
+  const sinal = lado === 'E' ? 1 : -1;
+  const mao = new THREE.Vector3(), qA = new THREE.Quaternion(), qW = new THREE.Quaternion(), eixo = new THREE.Vector3();
+  const alvoP = new THREE.Vector3(), alvoY = new THREE.Vector3(), alvoZ = new THREE.Vector3();
+  const cache = new Map();
+  const curto = c.comp < BRACO_CURTO;
+  return (alvo, chute) => {
+    if (alvo.curto) alvo = curto ? { ...alvo, ...alvo.curto, curto: undefined } : { ...alvo, curto: undefined };
+    const chave = JSON.stringify(alvo) + '|' + (chute ? chute.map((v) => v.toFixed(0)).join(',') : '');
+    if (cache.has(chave)) return cache.get(chave);
+    // mao: a partir do ombro; com meio = true, x a partir do meio do peito (armas de duas mãos)
+    alvoP.set(...alvo.mao).multiplyScalar(c.comp).add(c.pB);
+    if (alvo.meio) alvoP.x -= c.pB.x;
+    alvoY.set(...alvo.ponta).normalize();
+    const temFio = !!alvo.fio; if (temFio) alvoZ.set(...alvo.fio).normalize();
+    const custo = (x) => {
+      c.mao([x[0], x[1], x[2]], [x[3], x[4]], mao, qA);
+      qA.multiply(qDe([x[5], x[6], x[7]], qW)).multiply(qEnc);
+      let r = mao.distanceToSquared(alvoP);
+      r += 60 * (1 - eixo.set(0, 1, 0).applyQuaternion(qA).dot(alvoY));
+      if (temFio) r += 25 * (1 - eixo.set(0, 0, 1).applyQuaternion(qA).dot(alvoZ));
+      r += 0.00015 * (x[5] * x[5] + x[6] * x[6] * 2 + x[7] * x[7] * 2) + 0.00005 * (x[1] * x[1] + x[4] * x[4]);
+      r += limites(x, sinal) + 0.02 * ((Math.abs(x[5]) > 110 ? (Math.abs(x[5]) - 110) ** 2 : 0) + (Math.abs(x[6]) > 70 ? (Math.abs(x[6]) - 70) ** 2 : 0) + (Math.abs(x[7]) > 60 ? (Math.abs(x[7]) - 60) ** 2 : 0));
+      if (chute) for (let k = 0; k < 8; k++) r += 0.00003 * (x[k] - chute[k]) ** 2;
+      return r;
+    };
+    const sementes = chute ? [chute] : [];
+    sementes.push([-30, 0, -sinal * 10, -60, 0, 40, 0, 0], [-90, 0, -sinal * 10, -30, 0, 60, 0, 0], [-140, 0, -sinal * 20, -40, 0, 0, 0, 0], [-60, 0, sinal * 60, -80, 0, 0, 0, 0], [-10, 0, sinal * 10, -90, 0, -40, 0, 0]);
+    let melhor = null;
+    for (const s of sementes) { const r = minimizar(custo, s, chute && s === chute ? 8 : 24); if (!melhor || r.custo < melhor.custo) melhor = r; }
+    const x = melhor.x.map((v) => Math.round(v * 100) / 100);
+    const res = { p: { ['Braco' + lado]: [x[0], x[1], x[2]], ['Antebraco' + lado]: [x[3], x[4], 0], ['Arma' + lado]: [x[5], x[6], x[7]] }, x, custo: melhor.custo };
+    cache.set(chave, res);
+    return res;
+  };
+}
+
+/**
+ * Mão secundária: põe o centro do punho do lado `livre` num ponto da arma presa no lado `fixo`
+ * (com o punho alinhado ao cabo, +Y da arma). Trabalha no sistema do tronco.
+ */
+function criarMaoSecundaria(raiz, fixo, livre, arq) {
+  const cf = cadeia(raiz, fixo), cl = cadeia(raiz, livre);
+  if (!cf || !cl) return null;
+  const qEnc = quaternionEncaixe(arq, fixo === 'D' ? 'direita' : 'esquerda');
+  const sinal = livre === 'E' ? 1 : -1;
+  const alvo = new THREE.Vector3(), eixoY = new THREE.Vector3(), mao = new THREE.Vector3(), q = new THREE.Quaternion(), qW = new THREE.Quaternion(), e = new THREE.Vector3();
+  return (pose, ponto, estado) => {
+    const b = pose.p['Braco' + fixo] || [0, 0, 0], a = pose.p['Antebraco' + fixo] || [0, 0, 0], w = pose.p['Arma' + fixo] || [0, 0, 0];
+    cf.mao(b, a, alvo, q);
+    q.multiply(qDe(w, qW)).multiply(qEnc);
+    alvo.add(e.set(...ponto).applyQuaternion(q));
+    eixoY.set(0, 1, 0).applyQuaternion(q);
+    const custo = (x) => {
+      cl.mao([x[0], x[1], x[2]], [x[3], x[4]], mao, q);
+      let r = mao.distanceToSquared(alvo) + 4 * (1 - e.set(0, 0, 1).applyQuaternion(q).dot(eixoY));
+      r += limites(x, sinal) + 0.00005 * (x[1] * x[1] + x[4] * x[4]);
+      return r;
+    };
+    let r;
+    if (estado.x) r = minimizar(custo, estado.x, 8, 0.05);
+    else for (const s of [[-60, 0, -sinal * 20, -70, 0], [-30, 0, -sinal * 30, -100, 0], [-100, 0, -sinal * 10, -40, 0]]) { const t = minimizar(custo, s, 32, 0.05); if (!r || t.custo < r.custo) r = t; }
+    estado.x = r.x;
+    cl.mao([r.x[0], r.x[1], r.x[2]], [r.x[3], r.x[4]], mao);
+    estado.erro = Math.max(estado.erro || 0, mao.distanceTo(alvo));
+    pose.p['Braco' + livre] = [r.x[0], r.x[1], r.x[2]];
+    pose.p['Antebraco' + livre] = [r.x[3], r.x[4], 0];
+    return pose;
+  };
+}
+
+// ---------------------------------------------------------------------------------------
+// fábrica de clipes
+// ---------------------------------------------------------------------------------------
+registrarClipes((ctx) => {
+  const { raiz, cfg, clipe, asas, rabo, fada } = ctx;
+  const maos = armasDasMaos(cfg, []);
+  if (!maos.D && !maos.E) return {};
+  const aD = maos.D && maos.D.arquetipo, aE = maos.E && maos.E.arquetipo;
+  const duas = aD && aD.maos === 'duas';
+  const arco = aE && aE.id === 'arco';
+  const temArma = { D: !!raiz.getObjectByName('ArmaD'), E: !!raiz.getObjectByName('ArmaE') };
+
+  // solucionadores de cada mão armada e da mão secundária
+  const sol = { D: aD ? criarSolucionador(raiz, 'D', aD) : null, E: aE ? criarSolucionador(raiz, 'E', aE) : null };
+  const secundaria = duas ? criarMaoSecundaria(raiz, 'D', 'E', aD) : arco ? criarMaoSecundaria(raiz, 'E', 'D', aE) : null;
+
+  // pose (definição) de um arquétipo para um lado, já espelhada quando a arma está na outra mão
+  const padraoDe = (a) => (a.maos === 'esquerda' ? 'E' : 'D');
+  const defPose = (a, lado, nome) => {
+    const P = POSES[a.id], d = P[nome] || P.segurar;
+    if (lado === padraoDe(a)) return d;
+    return { [lado]: espelharAlvo(d[padraoDe(a)]), corpo: d.corpo && espelharP(d.corpo) };
+  };
+  // resolve uma definição { D|E: alvo } → ângulos do braço, do antebraço e do pulso daquele lado
+  const resolver = (lado, d, chute) => {
+    const s = sol[lado], alvo = d && d[lado];
+    if (!s || !alvo) return { p: {}, x: chute };
+    const r = s(alvo, chute);
+    diag.push({ lado, alvo, custo: r.custo });
+    return r;
+  };
+  const diag = [];
+
+  // corda e flecha do arco
+  const cordaSup = raiz.getObjectByName('CordaSup'), cordaInf = raiz.getObjectByName('CordaInf'), flecha = raiz.getObjectByName('Flecha');
+  const yNock = flecha ? flecha.position.y / S : 3.5;
+  const cD = cadeia(raiz, 'D'), escalaPuxada = cD ? cD.comp / 14.5 : 1;   // 14,5 = braço da altura média
+  const curto = cD ? cD.comp < BRACO_CURTO : false;
+  // peso da mão secundária para uma definição (0 = solta: alvo.livre, ou alvo.curto.livre num corpo de braço curto)
+  const secDe = (d, L) => { const al = d && d[L]; return al && (al.livre || (curto && al.curto && al.curto.livre)) ? 0 : 1; };
+
+  // amostra uma função de pose em [0, dur], com a mão secundária posta a cada amostra
+  function amostrar(nome, dur, fn, loop = true) {
+    const n = Math.max(2, Math.round(dur * AMOSTRAS));
+    const chaves = [], estado = {};
+    for (let i = 0; i <= n; i++) {
+      const t = (i / n) * dur, pose = fn(t);
+      for (const L of ['D', 'E']) if (temArma[L] && !pose.p['Arma' + L]) pose.p['Arma' + L] = [0, 0, 0];
+      if (secundaria && duas && (pose.sec ?? 1) > 0) {
+        const k = pose.sec ?? 1, solto = { BracoE: pose.p.BracoE || [0, 0, 0], AntebracoE: pose.p.AntebracoE || [0, 0, 0] };
+        const erro = estado.erro;
+        secundaria(pose, aD.pegadaSecundaria, estado);
+        if (k < 0.999) estado.erro = erro;   // o erro só conta com a mão inteira na arma
+        if (k < 1) for (const nn of ['BracoE', 'AntebracoE']) pose.p[nn] = solto[nn].map((v, j) => v + (pose.p[nn][j] - v) * k);
+      }
+      if (secundaria && arco && pose.w > 0) {
+        const solto = { BracoD: pose.p.BracoD || [0, 0, 0], AntebracoD: pose.p.AntebracoD || [0, 0, 0] };
+        const erro = estado.erro;
+        secundaria(pose, [0, yNock, aE.pegadaSecundaria[2] - (pose.mao || 0) * escalaPuxada], estado);
+        if (pose.w < 0.999) estado.erro = erro;
+        for (const nn of ['BracoD', 'AntebracoD']) pose.p[nn] = solto[nn].map((v, j) => v + (pose.p[nn][j] - v) * pose.w);
+      }
+      chaves.push(pose);
+    }
+    const c = clipe(nome, dur, chaves, loop);
+    if (arco) faixasDoArco(c, chaves);
+    if (estado.erro !== undefined) c.userData.erroMaoSecundaria = estado.erro;
+    return c;
+  }
+
+  // pose.corda = quanto a corda foi puxada (voxels); pose.flecha = flecha visível
+  function faixasDoArco(c, chaves) {
+    const tempos = chaves.map((k) => k.t);
+    for (const osso of [cordaSup, cordaInf]) {
+      if (!osso) continue;
+      const yT = osso.position.y / S, zT = osso.position.z / S, L = Math.abs(yT), zc = aE.pegadaSecundaria[2];
+      const qs = [], es = [], sup = yT > 0;
+      for (const k of chaves) {
+        const dy = yNock - yT, dz = zc - (k.corda || 0) * escalaPuxada - zT, n = Math.hypot(dy, dz);
+        // a metade em repouso aponta para -Y (a de cima) ou +Y (a de baixo): gira em X até o entalhe e estica em Y
+        const ang = sup ? Math.atan2(-dz, -dy) : Math.atan2(dz, dy);
+        const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), ang);
+        qs.push(q.x, q.y, q.z, q.w); es.push(1, n / L, 1);
+      }
+      c.tracks.push(new THREE.QuaternionKeyframeTrack(osso.name + '.quaternion', tempos, qs));
+      c.tracks.push(new THREE.VectorKeyframeTrack(osso.name + '.scale', tempos, es));
+    }
+    if (flecha) {
+      const y = flecha.position.y, z0 = flecha.position.z / S;
+      c.tracks.push(new THREE.VectorKeyframeTrack('Flecha.position', tempos, chaves.flatMap((k) => [0, y, (z0 - (k.corda || 0) * escalaPuxada) * S])));
+      c.tracks.push(new THREE.BooleanKeyframeTrack('Flecha.visible', tempos, chaves.map((k) => !!k.flecha)));
+    }
+  }
+
+  // ---------- poses de segurar ----------
+  const lados = [];
+  if (aD) lados.push(['D', aD]);
+  if (aE) lados.push(['E', aE]);
+  const segurar = {}, correr = {}, corpoSeg = {}, corpoCor = {};
+  for (const [L, a] of lados) {
+    const ds = defPose(a, L, 'segurar'), dc = defPose(a, L, 'correr');
+    const rs = resolver(L, ds);
+    segurar[L] = rs.p; correr[L] = resolver(L, dc, rs.x).p;
+    if (L === 'D' || !aD) { Object.assign(corpoSeg, ds.corpo || {}); Object.assign(corpoCor, dc.corpo || {}); }
+  }
+  const secSeg = aD ? secDe(defPose(aD, 'D', 'segurar'), 'D') : 1, secCor = aD ? secDe(defPose(aD, 'D', 'correr'), 'D') : 1;
+  const bal = { D: aD ? POSES[aD.id].balanco : 1, E: aE ? POSES[aE.id].balanco : 1 };
+
+  // ---------- Idle / Walk / Run: corpo da base + braços segurando ----------
+  const comBracos = (p, seg, oscD, oscE) => {
+    for (const [L, angulos] of Object.entries(seg)) for (const [n, r] of Object.entries(angulos)) p[n] = n.startsWith('Braco') ? somar(r, [L === 'D' ? oscD : oscE, 0, 0]) : r.slice();
+    return p;
+  };
+  function idle(t) {
+    const f = t / 2, ang = f * Math.PI * 2, b = Math.sin(ang), c = (1 - Math.cos(ang)) / 2;
+    const p = {
+      Tronco: [1.5 * c, 0, 0], Cabeca: [-1.5 * b, 0, 0],
+      BracoD: [-2 * b, 0, -3], BracoE: [2 * b, 0, 3], AntebracoD: [-8, 0, 0], AntebracoE: [-8, 0, 0], Capa: [3 + 2 * b, 0, 0],
+      ...asas(f, fada), ...rabo(f),
+    };
+    for (const [n, r] of Object.entries(corpoSeg)) p[n] = somar(p[n], r);
+    return { t, y: -0.006 * c, sec: secSeg, p: comBracos(p, segurar, -1.5 * b, 1.5 * b) };
+  }
+  function passo(dur, perna, braco, ante, sobe, incl, capa, seg, corpo, sec) {
+    return (t) => {
+      const f = t / dur, ph = Math.cos(f * Math.PI * 2), up = Math.abs(Math.sin(f * Math.PI * 2));
+      const p = {
+        PernaD: [-perna * ph, 0, 0], PernaE: [perna * ph, 0, 0], BracoD: [braco * ph, 0, -4], BracoE: [-braco * ph, 0, 4],
+        AntebracoD: [-ante, 0, 0], AntebracoE: [-ante, 0, 0], Tronco: [incl, 3 * ph, 0], Cabeca: [-incl * 0.5, -3 * ph, 0],
+        Capa: [capa + 4 * up, 0, 3 * ph], ...asas(f, fada), ...rabo(f, 1),
+      };
+      for (const [n, r] of Object.entries(corpo)) p[n] = somar(p[n], r);
+      return { t, y: sobe * up, sec, p: comBracos(p, seg, braco * ph * bal.D, -braco * ph * bal.E) };
+    };
+  }
+  const out = {
+    Idle: amostrar('Idle', 2, idle),
+    Walk: amostrar('Walk', 1, passo(1, 28, 17, 12, 0.02, 0, 14, segurar, corpoSeg, secSeg)),
+    Run: amostrar('Run', 0.66, passo(0.66, 45, 40, 70, 0.035, 10, 34, correr, corpoCor, secCor)),
+  };
+
+  // ---------- chaves com alvos → chaves com ângulos ----------
+  // (a outra mão, se tiver arma própria, continua na pose de segurar)
+  function chavesDe(a, lado, lista) {
+    const outro = lado === 'D' ? 'E' : 'D';
+    const espelho = lado !== padraoDe(a);
+    let chute = resolver(lado, defPose(a, lado, 'segurar')).x;
+    return lista.map((k0) => {
+      const pk = espelho ? espelharP(k0.p || {}) : { ...(k0.p || {}) };
+      const k = { ...k0, p: {} };
+      let def = k0[padraoDe(a)] ? { [lado]: espelho ? espelharAlvo(k0[padraoDe(a)]) : k0[padraoDe(a)] } : null;
+      for (const nome of ['segurar', 'mirar', 'defender']) if (k0[nome]) { def = defPose(a, lado, nome); Object.assign(k.p, def.corpo || {}); }
+      Object.assign(k.p, pk);
+      if (def) { const r = resolver(lado, def, chute); Object.assign(k.p, r.p); chute = r.x; if (!('sec' in k0)) k.sec = secDe(def, lado); }
+      if (segurar[outro]) Object.assign(k.p, segurar[outro]);
+      return k;
+    });
+  }
+
+  // ---------- Attack ----------
+  const [ladoAtk, aAtk] = aD ? ['D', aD] : ['E', aE];
+  if (aAtk.id === 'arco') {
+    out.Attack = amostrar('Attack', 1.3, arcoAtaque(false), false);
+    out.Aim = amostrar('Aim', 0.8, arcoAtaque(true), false);
+  } else {
+    const A = POSES[aAtk.id].ataque;
+    const ch = chavesDe(aAtk, ladoAtk, A.chaves);
+    if (!aE && ladoAtk === 'D' && !duas) for (const k of ch) for (const [n, r] of Object.entries(BRACO_LIVRE)) if (!k.p[n]) k.p[n] = r.slice();
+    out.Attack = amostrar('Attack', A.dur, (t) => amostrarChaves(ch, t), false);
+  }
+  // ---------- Aim (besta) ----------
+  if (aD && aD.id === 'besta') {
+    const ch = chavesDe(aD, 'D', [{ t: 0, segurar: true }, { t: 0.45, mirar: true }]);
+    out.Aim = amostrar('Aim', 0.45, (t) => amostrarChaves(ch, t), false);
+  }
+  // ---------- Block (escudo) ----------
+  if (aE && aE.id === 'escudo') {
+    const ch = chavesDe(aE, 'E', [{ t: 0, segurar: true, p: { AntebracoD: [-8, 0, 0] } }, { t: 0.3, y: -0.012, defender: true, p: { PernaE: [-10, 0, 0], PernaD: [6, 0, 0], AntebracoD: [-20, 0, 0] } }]);
+    out.Block = amostrar('Block', 0.3, (t) => amostrarChaves(ch, t), false);
+  }
+
+  // arco: preparar, puxar, (segurar), soltar, voltar. somenteMirar = Aim (termina puxado).
+  // corda = quanto a corda está puxada; mao = quanto a mão direita está atrás do arco (voxels);
+  // w = peso da mão direita na corda (0 = braço solto, 1 = mão no entalhe)
+  function arcoAtaque(somenteMirar) {
+    const sg = chavesDe(aE, 'E', [{ t: 0, segurar: true }])[0].p;
+    const mi = chavesDe(aE, 'E', [{ t: 0, mirar: true }])[0].p;
+    const solta = { ...mi, BracoE: somar(mi.BracoE, [-4, 0, 0]), ArmaE: somar(mi.ArmaE, [6, 0, 0]) };
+    const livre = { BracoD: [0, 0, -4], AntebracoD: [-15, 0, 0] };
+    const k = somenteMirar
+      ? [{ t: 0, p: { ...sg, ...livre }, corda: 0, mao: 0, w: 0 }, { t: 0.35, p: mi, corda: 0, mao: 0, w: 1 }, { t: 0.8, p: mi, corda: 16, mao: 16, w: 1 }]
+      : [{ t: 0, p: { ...sg, ...livre }, corda: 0, mao: 0, w: 0 }, { t: 0.3, p: mi, corda: 0, mao: 0, w: 1 }, { t: 0.65, p: mi, corda: 16, mao: 16, w: 1 },
+         { t: 0.8, p: mi, corda: 16, mao: 16, w: 1 }, { t: 0.83, linear: true, p: solta, corda: 0, mao: 18, w: 1 },
+         { t: 1.0, p: mi, corda: 0, mao: 14, w: 1 }, { t: 1.3, p: { ...sg, ...livre }, corda: 0, mao: 0, w: 0 }];
+    const tFlecha = k[1].t - 0.06, tSolta = somenteMirar ? Infinity : 0.815;
+    return (t) => {
+      const pose = amostrarChaves(k, t);
+      pose.flecha = t >= tFlecha && t < tSolta;
+      return pose;
+    };
+  }
+
+  // diagnóstico: custo dos alvos (≈ voxels² de erro da mão + desalinhamento da arma)
+  for (const c of Object.values(out)) c.userData.alvos = diag;
+  return out;
+});
+
+/** Poses (alvos) de cada arquétipo, para consulta. */
 
 // vida.js — "vida no rosto": piscar automático e boca falando, sem DOM e sem relógio global.
 //
@@ -2104,6 +3335,7 @@ function criarPersonagem(cfgEntrada = {}, { assar = 0 } = {}) {
   for (const a of partesAsas(ctx)) montarParte(a, tronco);
   montarParte(parteRabo(ctx), quadril);
 
+  prenderArmas(raiz, cfg, { assar });            // ossos ArmaD/ArmaE (precisam existir antes dos clipes)
   const clipes = criarClipes(raiz, m, cfg);
   const mc = cabeca.getObjectByName('Rosto');
   // troca só o rosto (rápido) — use no jogo para emoções e diálogos
@@ -2118,6 +3350,63 @@ function criarPersonagem(cfgEntrada = {}, { assar = 0 } = {}) {
   const ligarVida = (opcoes = {}) => (vida ??= criarVida(mc, cfg, { pele: ctx.pele, assar, ...opcoes }));
   return { grupo: raiz, clipes, config: cfg, medidas: m, alturaMetros: (m.perna + tL + 2 + 16) * S, mudarExpressao, criarVida: ligarVida };
 }
+
+// exemplos/espada_flamejante.js — exemplo de arma personalizada: espada de duas mãos flamejante.
+//
+// Basta declarar o arquétipo ('espada2M') e desenhar dentro do envelope dele: a arma herda o encaixe
+// nas duas mãos, a pegada secundária e todas as animações da espada de duas mãos, sem nenhum ajuste.
+//
+//   import 'guigo-voxel-character-creator/exemplos/espada_flamejante.js';   // (ou o caminho do arquivo)
+//   const cfg = { ...PADRAO, armaD: 'espadaFlamejante' };
+//   const p = equiparArmas(criarPersonagem(cfg), cfg);
+//   const malha = p.armas.D;                  // userData.chamas: pontos para as partículas do jogo
+//
+// No jogo: a cada quadro, para cada ponto em malha.userData.chamas.pontos, emita partículas em
+// malha.localToWorld(ponto.clone()); a cor e a intensidade sugeridas também ficam em userData.chamas.
+
+
+const BRASA = ['FFE07A', 'FFB13B', 'FF6A1F', 'E8381A'];
+
+const ESPADA_FLAMEJANTE = registrarArma({
+  id: 'espadaFlamejante',
+  arquetipo: 'espada2M',
+  nome: 'Espada flamejante',
+  cores: ['3A3438', 'B5482A'],   // cor1 = lâmina (aço escuro), cor2 = empunhadura
+  construir({ cor1, cor2, semente }) {
+    const V = new Voxels();
+    // pomo, cabo (até a pegada secundária, y = -4) e guarda em forma de chifres
+    V.caixa(-1, -7, -2, 1, -5, 2, (x, y, z) => (y === -7 && Math.abs(z + 0.5) > 1 ? null : 'E8381A'), true);
+    V.caixa(-1, -5, -1, 1, 2, 1, (x, y) => ((y & 1) ? escurecer(cor2, 0.7) : cor2));
+    for (const s of [-1, 1]) V.linha(0, 2.5, 0, 0, 4.5, s * 3.3, 0.6, 0.5, escurecer(cor1, 0.8));
+    V.caixa(-1, 2, -2, 1, 4, 2, escurecer(cor1, 0.7));
+    // lâmina: aço escuro com veios incandescentes (voxels de brilho) e fio em brasa
+    for (let y = 4; y < 38; y++) {
+      const w = y < 34 ? 2 : y < 36 ? 1 : 1;
+      for (let z = -w; z < w; z++) {
+        const fio = z === -w || z === w - 1;
+        const veio = !fio && hash(y >> 1, z, semente) > 0.55;
+        const c = fio ? BRASA[Math.min(3, Math.floor(hash(y, z, 3) * 2))] : veio ? BRASA[2 + (y & 1)] : misturar(cor1, '000000', 0.1 * hash(y, z));
+        V.caixa(-1, y, z, 1, y + 1, z + 1, c, fio || veio);
+      }
+    }
+    V.caixa(-1, 38, -1, 1, 39, 0, BRASA[0], true);
+    return { voxels: V };
+  },
+  // pontos extras para o jogo (em voxels, no sistema de encaixe)
+  pontos: { chamaBase: [0, 6, 0], chamaPonta: [0, 37, 0] },
+  aoCriar(malha) {
+    const S = PIXEL;
+    const pontos = [];
+    for (let y = 6; y <= 36; y += 3) for (const z of [-2, 2]) pontos.push(new THREE.Vector3(0, y * S, z * S));
+    malha.userData.chamas = {
+      pontos,                               // origens das partículas (metros, locais à malha)
+      cores: BRASA.slice(),
+      intensidade: 1,
+      luz: { cor: 'FF8A3A', intensidade: 1.6, alcance: 2.5, ponto: new THREE.Vector3(0, 22 * S, 0) },
+    };
+    malha.userData.emissiva = true;
+  },
+});
 
 // ===================== interface =====================
 
@@ -2162,6 +3451,7 @@ function reconstruir() {
 }
 function tocar(n, imediato) {
   if (!atual) return;
+  if (!atual.clipes[n]) n = 'Idle';   // ex.: Block sem escudo, Aim sem arco/besta
   const nova = mixer.clipAction(atual.clipes[n]);
   // animações de ação tocam uma vez e param na pose final (Sit e Death ficam sentado/no chão)
   const repete = atual.clipes[n].userData?.loop !== false;
@@ -2227,6 +3517,22 @@ document.querySelectorAll('#conjunto .op').forEach(b => b.onclick = () => {
   cfg = { ...cfg, ...r, acessorios: [...acc] }; sincronizar(); reconstruir();
 });
 grupoOpcoes('acessorios', OPCOES.acessorios, 'acessorios', true);
+// armas: a lista vem do registro (inclui armas personalizadas registradas, como a espada flamejante)
+const armasDaMao = (lado) => [['', 'Nenhuma'], ...listarArmas().filter(a => ARQUETIPOS[a.arquetipo].maosPermitidas.includes(lado)).map(a => [a.id, a.nome])];
+for (const [L, lado] of [['D', 'direita'], ['E', 'esquerda']]) {
+  grupoOpcoes('arma' + L, armasDaMao(lado), 'arma' + L);
+  document.querySelectorAll('#arma' + L + ' .op').forEach(b => b.onclick = () => {
+    cfg['arma' + L] = b.dataset.v;
+    // arma de duas mãos (e o arco, cuja corda é puxada pela direita) esvazia a outra mão
+    const a = b.dataset.v && ARQUETIPOS[definicaoArma(b.dataset.v).arquetipo];
+    if (a && (a.maos === 'duas' || a.id === 'arco')) cfg[L === 'D' ? 'armaE' : 'armaD'] = '';
+    else { const outra = cfg[L === 'D' ? 'armaE' : 'armaD'], ao = outra && ARQUETIPOS[definicaoArma(outra).arquetipo];
+      if (ao && (ao.maos === 'duas' || ao.id === 'arco')) cfg[L === 'D' ? 'armaE' : 'armaD'] = ''; }
+    sincronizar(); reconstruir();
+  });
+}
+const CORES_ARMA = ['B9C1CA', 'D8DCE0', '6E737A', 'C9A227', 'B87333', '6B4423', '3B2A1E', '2B2B33', '7A1A1F', '2F4F8F'];
+for (const k of ['corArmaD1', 'corArmaD2', 'corArmaE1', 'corArmaE2']) grupoCores(k, CORES_ARMA, k);
 grupoCores('pele', PALETAS.pele, 'pele');
 grupoCores('corCabelo', PALETAS.cabelo, 'corCabelo');
 grupoCores('corOlhos', PALETAS.olhos, 'corOlhos');
@@ -2241,7 +3547,7 @@ const FALAS = ['Olá, aventureiro! Bem-vindo à vila.', 'Cuidado com a floresta 
 let iFala = 0;
 $('falar').onclick = () => { if (vida) vida.falar(FALAS[iFala++ % FALAS.length]); };
 $('nome').oninput = (e) => { cfg.nome = e.target.value; };
-for (const [v, rot] of [['Idle', 'Parado'], ['Walk', 'Andar'], ['Run', 'Correr'], ['Attack', 'Atacar'], ['Jump', 'Pular'], ['Roll', 'Rolar'], ['Hit', 'Dano'], ['Death', 'Morrer'], ['Interact', 'Pegar'], ['Sit', 'Sentar']]) {
+for (const [v, rot] of [['Idle', 'Parado'], ['Walk', 'Andar'], ['Run', 'Correr'], ['Attack', 'Atacar'], ['Jump', 'Pular'], ['Roll', 'Rolar'], ['Hit', 'Dano'], ['Death', 'Morrer'], ['Interact', 'Pegar'], ['Sit', 'Sentar'], ['Block', 'Defender'], ['Aim', 'Mirar']]) {
   const b = document.createElement('button'); b.className = 'op'; b.textContent = rot; b.dataset.v = v; b.onclick = () => tocar(v); $('barra').appendChild(b);
 }
 const giro = document.createElement('button'); giro.className = 'op'; giro.textContent = '⟳ Girar'; giro.onclick = () => { controls.autoRotate = !controls.autoRotate; giro.classList.toggle('on', controls.autoRotate); };
@@ -2254,8 +3560,12 @@ function sincronizar() {
   marcar('olhos', cfg.olhos); marcar('boca', cfg.boca); marcar('acessorios', cfg.acessorios);
   marcar('cicatriz', cfg.cicatriz || 'nenhuma'); marcar('pinturaFacial', cfg.pinturaFacial || 'nenhuma');
   marcar('expressao', cfg.expressao || 'neutro'); marcar('sobrancelha', cfg.sobrancelha || 'fina');
-  for (const k of ['superior', 'inferior', 'sapatos', 'luvas', 'cabeca', 'conjunto']) marcar(k, cfg[k]);
-  for (const k of ['pele', 'corCabelo', 'corOlhos', 'corPintura', 'corAcessorio', 'corSuperior1', 'corSuperior2', 'corInferior1', 'corInferior2', 'corSapatos', 'corLuvas', 'corCabeca1', 'corCabeca2']) {
+  for (const k of ['superior', 'inferior', 'sapatos', 'luvas', 'cabeca', 'conjunto', 'armaD', 'armaE']) marcar(k, cfg[k] || '');
+  const avisos = []; armasDasMaos(cfg, avisos); $('avisoArmas').textContent = avisos.join(' · ');
+  // Defender só com escudo; Mirar só com arco ou besta
+  const tem = (id) => [cfg.armaD, cfg.armaE].some(x => x && definicaoArma(x)?.arquetipo === id);
+  for (const [v, ok] of [['Block', tem('escudo')], ['Aim', tem('arco') || tem('besta')]]) { const b = document.querySelector(`#barra .op[data-v="${v}"]`); if (b) b.style.display = ok ? '' : 'none'; }
+  for (const k of ['pele', 'corCabelo', 'corOlhos', 'corPintura', 'corAcessorio', 'corSuperior1', 'corSuperior2', 'corInferior1', 'corInferior2', 'corSapatos', 'corLuvas', 'corCabeca1', 'corCabeca2', 'corArmaD1', 'corArmaD2', 'corArmaE1', 'corArmaE2']) {
     document.querySelectorAll('#' + k + ' .amostra').forEach(a => a.classList.toggle('on', a.dataset.v.toUpperCase() === String(cfg[k]).toUpperCase()));
     const inp = document.querySelector('#' + k + ' input'); if (inp) inp.value = '#' + cfg[k];
   }
