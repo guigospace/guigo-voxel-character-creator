@@ -1,16 +1,16 @@
 // animations/weapons.js — animações de uso de cada arquétipo de arma (registerClips).
 //
-// Com arma equipada na configuração (armaD / armaE), substitui Idle, Walk e Run pela pose de segurar
+// Com arma equipada na configuração (rightWeapon / leftWeapon), substitui Idle, Walk e Run pela pose de segurar
 // a arma (as de duas mãos vão de lado, na mão principal; as duas mãos só se juntam na besta, no Aim),
 // troca o Attack pela variante do arquétipo e acrescenta
 // Block (escudo) e Aim (arco e besta). Sem arma, não devolve nada: os clipes ficam como na base.
 //
-//  - espada1M: corte diagonal de uma mão          - espada2M: golpe por cima, pela direita
-//  - machado2M: golpe pesado de cima, com pausa   - lanca: estocada com avanço
-//  - adaga: estocada rápida (dupla)               - arco: puxar e soltar a flecha (Aim: puxar e segurar)
-//  - besta: mirar, disparar com coice (Aim: mirar e segurar)
-//  - cajado: magia (erguer e apontar a gema)      - varinha: floreio e apontar
-//  - escudo: Block (erguer, sem loop: a defesa fica no fim) e, sozinho, um empurrão no Attack
+//  - sword1H: corte diagonal de uma mão           - sword2H: golpe por cima, pela direita
+//  - axe2H: golpe pesado de cima, com pausa       - spear: estocada com avanço
+//  - dagger: estocada rápida (dupla)              - bow: puxar e soltar a flecha (Aim: puxar e segurar)
+//  - crossbow: mirar, disparar com coice (Aim: mirar e segurar)
+//  - staff: magia (erguer e apontar a gema)       - wand: floreio e apontar
+//  - shield: Block (erguer, sem loop: a defesa fica no fim) e, sozinho, um empurrão no Attack
 //
 // As poses do braço armado são escritas como ALVOS no sistema do tronco: onde fica a mão (em frações
 // do comprimento do braço, a partir do ombro: x para a esquerda do personagem, y para cima, z para a
@@ -50,7 +50,7 @@ const D2R = Math.PI / 180;
 // As poses foram ajustadas (com testes/colisao_armas.mjs) para o envelope ficar a ≥ 1 voxel do corpo.
 const FREE_ARM = { BracoE: [0, 0, 4], AntebracoE: [-12, 0, 0] };
 const POSES = {
-  espada1M: {
+  sword1H: {
     hold: { D: { hand: [-0.35, -0.75, 0.42], tip: [-0.15, 0.3, 1] } },
     run: { D: { hand: [-0.35, -0.65, 0.35], tip: [-0.2, 0.2, 1] } },
     swing: 0.35,
@@ -69,7 +69,7 @@ const POSES = {
       { t: 0.9, hold: true, p: { AntebracoE: [-8, 0, 0] } },
     ] },
   },
-  espada2M: {
+  sword2H: {
     hold: { D: { hand: [-0.5, -0.9, 0.2], tip: [0, -0.35, -0.93], edge: [0, 1, -0.3], free: true } },
     run: { D: { hand: [-0.5, -0.85, 0.25], tip: [0, -0.3, -0.95], edge: [0, 1, -0.3], free: true } },
     swing: 0.15,
@@ -88,7 +88,7 @@ const POSES = {
       { t: 1.2, hold: true },
     ] },
   },
-  machado2M: {
+  axe2H: {
     hold: { D: { hand: [-0.5, -0.9, 0.2], tip: [0, -0.35, -0.93], edge: [0, -0.93, 0.35], free: true } },
     run: { D: { hand: [-0.5, -0.85, 0.25], tip: [0, -0.3, -0.95], edge: [0, -0.95, 0.3], free: true } },
     swing: 0.15,
@@ -112,7 +112,7 @@ const POSES = {
       { t: 1.4, hold: true },
     ] },
   },
-  lanca: {
+  spear: {
     hold: { D: { hand: [-0.36, -0.68, 0.45], tip: [0.12, 0.22, 1] } },
     run: { D: { hand: [-0.48, -0.62, 0.4], tip: [0.12, 0.35, 1] } },
     swing: 0.3,
@@ -127,7 +127,7 @@ const POSES = {
       { t: 0.85, hold: true, p: { AntebracoE: [-8, 0, 0] } },
     ] },
   },
-  adaga: {
+  dagger: {
     hold: { D: { hand: [-0.32, -0.6, 0.55], tip: [0, 0.38, 0.9] } },
     run: { D: { hand: [-0.34, -0.62, 0.57], tip: [0, 0.48, 0.92] } },
     swing: 0.5,
@@ -142,7 +142,7 @@ const POSES = {
       { t: 0.55, hold: true, p: { AntebracoE: [-30, 0, 0] } },
     ] },
   },
-  varinha: {
+  wand: {
     hold: { D: { hand: [-0.22, -0.74, 0.5], tip: [0, 0.43, 0.85] } },
     run: { D: { hand: [-0.34, -0.74, 0.42], tip: [-0.12, 0.63, 0.72] } },
     swing: 0.5,
@@ -157,7 +157,7 @@ const POSES = {
       { t: 1.0, hold: true },
     ] },
   },
-  cajado: {
+  staff: {
     hold: { D: { hand: [-0.66, -0.55, 0.38], tip: [-0.12, 0.88, 0.12] } },
     run: { D: { hand: [-0.64, -0.5, 0.45], tip: [-0.13, 0.85, 0.5] } },
     swing: 0.25,
@@ -174,7 +174,7 @@ const POSES = {
       { t: 1.2, hold: true },
     ] },
   },
-  besta: {
+  crossbow: {
     hold: { D: { hand: [-0.6, -0.85, 0.2], tip: [0, -0.7, 0.7], edge: [-1, 0, 0], free: true } },
     run: { D: { hand: [-0.72, -0.8, 0.25], tip: [0, -0.6, 0.8], edge: [-1, 0, 0], free: true } },
     aim: { D: { hand: [-0.45, -0.602, 0.663], tip: [0.002, -0.06, 0.988], edge: [-0.071, 0.991, 0.012], free: true }, body: { Tronco: [0.389, -2.26, -0.837], Cabeca: [0, 10, 0] } },
@@ -189,7 +189,7 @@ const POSES = {
       { t: 1.0, hold: true },
     ] },
   },
-  escudo: {
+  shield: {
     hold: { E: { hand: [0.57, -0.8, 0.15], tip: [0, 0.3, 1], edge: [1, 0, 0.25] } },
     run: { E: { hand: [0.57, -0.72, 0.2], tip: [0, 0.4, 1], edge: [1, 0, 0.3] } },
     block: { E: { hand: [0.016, -0.031, 0.967], tip: [0.005, 1.02, 0.01], edge: [0.011, -0.081, 0.97], short: { hand: [0.643, -0.089, 0.63], tip: [0.017, 0.986, 0.007], edge: [0.733, -0.018, 0.702] } }, body: { Tronco: [0.031, 9.381, -0.157], Cabeca: [0, -8, 0] } },
@@ -202,7 +202,7 @@ const POSES = {
       { t: 0.7, hold: true, p: { AntebracoD: [-8, 0, 0] } },
     ] },
   },
-  arco: {
+  bow: {
     hold: { E: { hand: [0.47, -0.85, 0.22], tip: [-0.12, 0.35, 1.06], edge: [0.18, -1.02, 0.18] } },
     run: { E: { hand: [0.59, -0.8, 0.15], tip: [0, 0.28, 0.92], edge: [0.3, -1.02, 0.35] } },
     // mirar: tronco de lado (o ombro esquerdo para o alvo), braço esquerdo estendido; a mão direita vai à corda
@@ -249,15 +249,15 @@ const mirrorTarget = (a) => a && { ...a, hand: mirrorVec(a.hand), tip: mirrorVec
 function armChain(root, side) {
   const arm = root.getObjectByName('Braco' + side), fore = root.getObjectByName('Antebraco' + side);
   if (!arm || !fore) return null;
-  const pB = arm.position.clone().divideScalar(S), pA = fore.position.clone().divideScalar(S), punho = fistCenter(fore).divideScalar(S);
-  const len = pA.length() + punho.length();
+  const pB = arm.position.clone().divideScalar(S), pA = fore.position.clone().divideScalar(S), fist = fistCenter(fore).divideScalar(S);
+  const len = pA.length() + fist.length();
   const qb = new THREE.Quaternion(), qa = new THREE.Quaternion(), v = new THREE.Vector3();
   return {
     pB, len, side,
     // centro do punho (voxels, sistema do tronco) e, se pedido, a rotação do antebraço
     hand(b, a, output = new THREE.Vector3(), qFore = null) {
       quatFrom(b, qb); quatFrom([a[0], a[1], 0], qa);
-      v.copy(punho).applyQuaternion(qa).add(pA).applyQuaternion(qb).add(pB);
+      v.copy(fist).applyQuaternion(qa).add(pA).applyQuaternion(qb).add(pB);
       if (qFore) qFore.copy(qb).multiply(qa);
       return output.copy(v);
     },
@@ -376,17 +376,17 @@ registerClips((ctx) => {
   if (!hands.D && !hands.E) return {};
   const aD = hands.D && hands.D.archetype, aE = hands.E && hands.E.archetype;
   const both = aD && aD.hands === 'both';
-  const arco = aE && aE.id === 'arco';
+  const bow = aE && aE.id === 'bow';
   const hasWeapon = { D: !!root.getObjectByName('ArmaD'), E: !!root.getObjectByName('ArmaE') };
 
   // solucionadores de cada mão armada e da mão secundária
   const sun = { D: aD ? createSolver(root, 'D', aD) : null, E: aE ? createSolver(root, 'E', aE) : null };
-  const secondary = both ? createSecondaryHand(root, 'D', 'E', aD) : arco ? createSecondaryHand(root, 'E', 'D', aE) : null;
+  const secondary = both ? createSecondaryHand(root, 'D', 'E', aD) : bow ? createSecondaryHand(root, 'E', 'D', aE) : null;
 
   // pose (definição) de um arquétipo para um lado, já espelhada quando a arma está na outra mão
   const defaultSideOf = (a) => (a.hands === 'left' ? 'E' : 'D');
-  const poseDef = (a, side, nome) => {
-    const P = POSES[a.id], d = P[nome] || P.hold;
+  const poseDef = (a, side, name) => {
+    const P = POSES[a.id], d = P[name] || P.hold;
     if (side === defaultSideOf(a)) return d;
     return { [side]: mirrorTarget(d[defaultSideOf(a)]), body: d.body && mirrorPose(d.body) };
   };
@@ -409,7 +409,7 @@ registerClips((ctx) => {
   const secFor = (d, L) => { const al = d && d[L]; return al && (al.free || (short && al.short && al.short.free)) ? 0 : 1; };
 
   // amostra uma função de pose em [0, dur], com a mão secundária posta a cada amostra
-  function sample(nome, dur, fn, loop = true) {
+  function sample(name, dur, fn, loop = true) {
     const n = Math.max(2, Math.round(dur * SAMPLES_PER_SECOND));
     const keys = [], state = {};
     for (let i = 0; i <= n; i++) {
@@ -422,7 +422,7 @@ registerClips((ctx) => {
         if (k < 0.999) state.error = error;   // o erro só conta com a mão inteira na arma
         if (k < 1) for (const nn of ['BracoE', 'AntebracoE']) pose.p[nn] = loose[nn].map((v, j) => v + (pose.p[nn][j] - v) * k);
       }
-      if (secondary && arco && pose.w > 0) {
+      if (secondary && bow && pose.w > 0) {
         const loose = { BracoD: pose.p.BracoD || [0, 0, 0], AntebracoD: pose.p.AntebracoD || [0, 0, 0] };
         const error = state.error;
         secondary(pose, [0, yNock, aE.secondaryGrip[2] - (pose.hand || 0) * drawScale], state);
@@ -431,8 +431,8 @@ registerClips((ctx) => {
       }
       keys.push(pose);
     }
-    const c = clip(nome, dur, keys, loop);
-    if (arco) bowTracks(c, keys);
+    const c = clip(name, dur, keys, loop);
+    if (bow) bowTracks(c, keys);
     if (state.error !== undefined) c.userData.secondaryHandError = state.error;
     return c;
   }
@@ -490,13 +490,13 @@ registerClips((ctx) => {
     for (const [n, r] of Object.entries(holdBody)) p[n] = addVec(p[n], r);
     return { t, y: -0.006 * c, sec: secHold, p: withArms(p, hold, -1.5 * b, 1.5 * b) };
   }
-  function step(dur, leg, arm, fore, rise, lean, capa, heldPose, body, sec) {
+  function step(dur, leg, arm, fore, rise, lean, cape, heldPose, body, sec) {
     return (t) => {
       const f = t / dur, ph = Math.cos(f * Math.PI * 2), up = Math.abs(Math.sin(f * Math.PI * 2));
       const p = {
         PernaD: [-leg * ph, 0, 0], PernaE: [leg * ph, 0, 0], BracoD: [arm * ph, 0, -4], BracoE: [-arm * ph, 0, 4],
         AntebracoD: [-fore, 0, 0], AntebracoE: [-fore, 0, 0], Tronco: [lean, 3 * ph, 0], Cabeca: [-lean * 0.5, -3 * ph, 0],
-        Capa: [capa + 4 * up, 0, 3 * ph], ...wings(f, isFairy), ...tail(f, 1),
+        Capa: [cape + 4 * up, 0, 3 * ph], ...wings(f, isFairy), ...tail(f, 1),
       };
       for (const [n, r] of Object.entries(body)) p[n] = addVec(p[n], r);
       return { t, y: rise * up, sec, p: withArms(p, heldPose, arm * ph * swingScale.D, -arm * ph * swingScale.E) };
@@ -518,7 +518,7 @@ registerClips((ctx) => {
       const pk = mirror ? mirrorPose(k0.p || {}) : { ...(k0.p || {}) };
       const k = { ...k0, p: {} };
       let def = k0[defaultSideOf(a)] ? { [side]: mirror ? mirrorTarget(k0[defaultSideOf(a)]) : k0[defaultSideOf(a)] } : null;
-      for (const nome of ['hold', 'aim', 'block']) if (k0[nome]) { def = poseDef(a, side, nome); Object.assign(k.p, def.body || {}); }
+      for (const name of ['hold', 'aim', 'block']) if (k0[name]) { def = poseDef(a, side, name); Object.assign(k.p, def.body || {}); }
       Object.assign(k.p, pk);
       if (def) { const r = resolve(side, def, guess); Object.assign(k.p, r.p); guess = r.x; if (!('sec' in k0)) k.sec = secFor(def, side); }
       if (hold[other]) Object.assign(k.p, hold[other]);
@@ -528,7 +528,7 @@ registerClips((ctx) => {
 
   // ---------- Attack ----------
   const [attackSide, attackArch] = aD ? ['D', aD] : ['E', aE];
-  if (attackArch.id === 'arco') {
+  if (attackArch.id === 'bow') {
     out.Attack = sample('Attack', 1.3, bowAttack(false), false);
     out.Aim = sample('Aim', 0.8, bowAttack(true), false);
   } else {
@@ -538,12 +538,12 @@ registerClips((ctx) => {
     out.Attack = sample('Attack', A.dur, (t) => sampleKeys(ch, t), false);
   }
   // ---------- Aim (besta) ----------
-  if (aD && aD.id === 'besta') {
+  if (aD && aD.id === 'crossbow') {
     const ch = keysFor(aD, 'D', [{ t: 0, hold: true }, { t: 0.45, aim: true }]);
     out.Aim = sample('Aim', 0.45, (t) => sampleKeys(ch, t), false);
   }
   // ---------- Block (escudo) ----------
-  if (aE && aE.id === 'escudo') {
+  if (aE && aE.id === 'shield') {
     const ch = keysFor(aE, 'E', [{ t: 0, hold: true, p: { AntebracoD: [-8, 0, 0] } }, { t: 0.3, y: -0.012, block: true, p: { PernaE: [-10, 0, 0], PernaD: [6, 0, 0], AntebracoD: [-20, 0, 0] } }]);
     out.Block = sample('Block', 0.3, (t) => sampleKeys(ch, t), false);
   }

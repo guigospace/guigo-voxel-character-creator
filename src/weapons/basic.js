@@ -29,7 +29,7 @@ function tip(V, y0, m, c, step = 2) {
 
 export const BASIC_WEAPONS = [
   {
-    id: 'espada1M', archetype: 'espada1M', nome: 'Espada', cores: ['C8CED6', '6B4423'],
+    id: 'sword1H', archetype: 'sword1H', name: 'Espada', colors: ['C8CED6', '6B4423'],
     build({ color1, color2 }) {
       const V = new Voxels();
       V.box(-1, -4, -2, 1, -2, 2, (x, y, z) => (y === -4 && Math.abs(z + 0.5) > 1 ? null : darken(color1, 0.7)));   // pomo
@@ -41,7 +41,7 @@ export const BASIC_WEAPONS = [
     },
   },
   {
-    id: 'espada2M', archetype: 'espada2M', nome: 'Montante', cores: ['B9C1CA', '3A2A2A'],
+    id: 'sword2H', archetype: 'sword2H', name: 'Montante', colors: ['B9C1CA', '3A2A2A'],
     build({ color1, color2 }) {
       const V = new Voxels();
       V.box(-1, -7, -2, 1, -5, 2, (x, y, z) => (y === -7 && Math.abs(z + 0.5) > 1 ? null : GOLD));   // pomo
@@ -55,7 +55,7 @@ export const BASIC_WEAPONS = [
     },
   },
   {
-    id: 'escudo', archetype: 'escudo', nome: 'Escudo redondo', cores: ['8B5A2B', 'B9C1CA'],
+    id: 'shield', archetype: 'shield', name: 'Escudo redondo', colors: ['8B5A2B', 'B9C1CA'],
     build({ color1, color2 }) {
       const V = new Voxels();
       // tábua redonda (face em +Z) com aro e cravos de metal
@@ -76,7 +76,7 @@ export const BASIC_WEAPONS = [
     },
   },
   {
-    id: 'lanca', archetype: 'lanca', nome: 'Lança', cores: ['9AA3AD', '7A5230'],
+    id: 'spear', archetype: 'spear', name: 'Lança', colors: ['9AA3AD', '7A5230'],
     build({ color1, color2 }) {
       const V = new Voxels();
       V.box(-1, -14, -1, 1, -12, 1, darken(color1, 0.7));   // ponteira
@@ -89,7 +89,7 @@ export const BASIC_WEAPONS = [
     },
   },
   {
-    id: 'machado2M', archetype: 'machado2M', nome: 'Machado de guerra', cores: ['A9B0B8', '6B4423'],
+    id: 'axe2H', archetype: 'axe2H', name: 'Machado de guerra', colors: ['A9B0B8', '6B4423'],
     build({ color1, color2 }) {
       const V = new Voxels();
       V.box(-1, -6, -1, 1, -5, 1, darken(color1, 0.7));
@@ -108,7 +108,7 @@ export const BASIC_WEAPONS = [
     },
   },
   {
-    id: 'arco', archetype: 'arco', nome: 'Arco curto', cores: ['8B5A2B', '3A2A1A'],
+    id: 'bow', archetype: 'bow', name: 'Arco curto', colors: ['8B5A2B', '3A2A1A'],
     build({ color1, color2 }) {
       const V = new Voxels();
       const pts = [[0, 2, 0], [0, 7, 1], [0, 12, 0.6], [0, 15.5, -1.8], [0, 17.5, -4.6]];
@@ -121,7 +121,7 @@ export const BASIC_WEAPONS = [
     },
   },
   {
-    id: 'besta', archetype: 'besta', nome: 'Besta', cores: ['6B4423', '7D8691'],
+    id: 'crossbow', archetype: 'crossbow', name: 'Besta', colors: ['6B4423', '7D8691'],
     build({ color1, color2 }) {
       const V = new Voxels();
       V.box(-1, -1, -2, 1, 1, 1, darken(color1, 0.8));                 // empunhadura (vertical, atravessa o punho)
@@ -139,7 +139,7 @@ export const BASIC_WEAPONS = [
     },
   },
   {
-    id: 'cajado', archetype: 'cajado', nome: 'Cajado', cores: ['7A5230', '5FD4E8'],
+    id: 'staff', archetype: 'staff', name: 'Cajado', colors: ['7A5230', '5FD4E8'],
     build({ color1, color2 }) {
       const V = new Voxels();
       V.box(-1, -16, -1, 1, -15, 1, darken(color1, 0.6));
@@ -151,7 +151,7 @@ export const BASIC_WEAPONS = [
     },
   },
   {
-    id: 'adaga', archetype: 'adaga', nome: 'Adaga', cores: ['D0D6DC', '5A3A22'],
+    id: 'dagger', archetype: 'dagger', name: 'Adaga', colors: ['D0D6DC', '5A3A22'],
     build({ color1, color2 }) {
       const V = new Voxels();
       V.box(-1, -3, -1, 1, -2, 1, GOLD);
@@ -163,7 +163,7 @@ export const BASIC_WEAPONS = [
     },
   },
   {
-    id: 'varinha', archetype: 'varinha', nome: 'Varinha', cores: ['5A3A22', 'E8D06A'],
+    id: 'wand', archetype: 'wand', name: 'Varinha', colors: ['5A3A22', 'E8D06A'],
     build({ color1, color2 }) {
       const V = new Voxels();
       V.box(-1, -4, -1, 1, -3, 1, color2);

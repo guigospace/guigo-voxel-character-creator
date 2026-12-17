@@ -15,27 +15,27 @@ const ok = (cond, m) => { if (!cond) falha(m); };
 const N = 1000;
 const nomes = (l) => new Set(l.map((o) => o[0]));
 const V = {
-  cabelos: nomes(OPTIONS.cabelos), olhos: nomes(OPTIONS.olhos), sobrancelhas: nomes(OPTIONS.sobrancelhas), bocas: nomes(OPTIONS.bocas),
-  superiores: nomes(OPTIONS.superiores), inferiores: nomes(OPTIONS.inferiores), sapatos: nomes(OPTIONS.sapatos), luvas: nomes(OPTIONS.luvas),
-  cabecas: nomes(OPTIONS.cabecas), conjuntos: nomes(OPTIONS.conjuntos), alturas: nomes(OPTIONS.alturas), larguras: nomes(OPTIONS.larguras),
-  bustos: nomes(OPTIONS.bustos), acessorios: nomes(OPTIONS.acessorios), expressoes: nomes(OPTIONS.expressoes),
+  hair: nomes(OPTIONS.hair), eyes: nomes(OPTIONS.eyes), brows: nomes(OPTIONS.brows), mouths: nomes(OPTIONS.mouths),
+  tops: nomes(OPTIONS.tops), bottoms: nomes(OPTIONS.bottoms), shoes: nomes(OPTIONS.shoes), gloves: nomes(OPTIONS.gloves),
+  headwear: nomes(OPTIONS.headwear), outfits: nomes(OPTIONS.outfits), heights: nomes(OPTIONS.heights), widths: nomes(OPTIONS.widths),
+  busts: nomes(OPTIONS.busts), accessories: nomes(OPTIONS.accessories), expressions: nomes(OPTIONS.expressions),
 };
 const HEX = /^[0-9A-Fa-f]{6}$/;
 const contar = (l, f) => { const m = new Map(); for (const x of l) { const k = f(x); m.set(k, (m.get(k) || 0) + 1); } return m; };
 const frac = (l, f) => l.filter(f).length / l.length;
 
 function validar(id, c) {
-  ok(typeof c.nome === 'string' && c.nome.length > 1, `${id}: nome inválido`);
-  for (const [campo, conj] of [['cabelo', 'cabelos'], ['olhos', 'olhos'], ['sobrancelha', 'sobrancelhas'], ['boca', 'bocas'], ['superior', 'superiores'],
-    ['inferior', 'inferiores'], ['sapatos', 'sapatos'], ['luvas', 'luvas'], ['cabeca', 'cabecas'], ['conjunto', 'conjuntos'], ['altura', 'alturas'],
-    ['largura', 'larguras'], ['busto', 'bustos'], ['expressao', 'expressoes']])
+  ok(typeof c.name === 'string' && c.name.length > 1, `${id}: nome inválido`);
+  for (const [campo, conj] of [['hair', 'hair'], ['eyes', 'eyes'], ['brows', 'brows'], ['mouth', 'mouths'], ['top', 'tops'],
+    ['bottom', 'bottoms'], ['shoes', 'shoes'], ['gloves', 'gloves'], ['headwear', 'headwear'], ['outfit', 'outfits'], ['height', 'heights'],
+    ['width', 'widths'], ['bust', 'busts'], ['expression', 'expressions']])
     ok(V[conj].has(c[campo]), `${id}: ${campo}="${c[campo]}" fora das opções`);
-  for (const campo of ['pele', 'corCabelo', 'corOlhos', 'corAcessorio', 'corSuperior1', 'corSuperior2', 'corInferior1', 'corInferior2', 'corSapatos', 'corLuvas', 'corCabeca1', 'corCabeca2'])
+  for (const campo of ['skin', 'hairColor', 'eyeColor', 'accessoryColor', 'topColor1', 'topColor2', 'bottomColor1', 'bottomColor2', 'shoeColor', 'gloveColor', 'headwearColor1', 'headwearColor2'])
     ok(HEX.test(c[campo] || ''), `${id}: cor inválida em ${campo} (${c[campo]})`);
-  ok(Array.isArray(c.acessorios) && c.acessorios.every((a) => V.acessorios.has(a)), `${id}: acessórios inválidos ${c.acessorios}`);
-  ok(new Set(c.acessorios).size === c.acessorios.length, `${id}: acessório repetido`);
-  ok(typeof c.seios === 'boolean' && typeof c.rubor === 'boolean', `${id}: seios/rubor não booleanos`);
-  ok(NPC_ROLES.includes(c.papel) && NPC_RACES.includes(c.raca), `${id}: raca/papel inválidos`);
+  ok(Array.isArray(c.accessories) && c.accessories.every((a) => V.accessories.has(a)), `${id}: acessórios inválidos ${c.accessories}`);
+  ok(new Set(c.accessories).size === c.accessories.length, `${id}: acessório repetido`);
+  ok(typeof c.breasts === 'boolean' && typeof c.blush === 'boolean', `${id}: seios/rubor não booleanos`);
+  ok(NPC_ROLES.includes(c.role) && NPC_RACES.includes(c.race), `${id}: raca/papel inválidos`);
   ok(JSON.stringify(c) === JSON.stringify(JSON.parse(JSON.stringify(c))), `${id}: não serializa em JSON`);
 }
 
@@ -60,71 +60,71 @@ for (const raca of NPC_RACES) {
   // distribuição: variedade sem repetir o mesmo valor sempre
   const dist = (f) => contar(lista, f);
   ok(new Set(lista.map((c) => JSON.stringify(c))).size > N * 0.99, `${raca}: configs repetidas demais`);
-  ok(dist((c) => c.corCabelo).size >= 6, `${raca}: poucas cores de cabelo (${dist((c) => c.corCabelo).size})`);
-  ok(dist((c) => c.cabelo).size >= 5, `${raca}: poucos estilos de cabelo (${dist((c) => c.cabelo).size})`);
-  ok(dist((c) => c.corOlhos).size >= 3, `${raca}: poucas cores de olhos`);
-  ok(dist((c) => c.pele).size >= 4, `${raca}: poucos tons de pele`);
-  ok(dist((c) => c.corSuperior1).size >= 5, `${raca}: poucas cores de roupa`);
-  ok(dist((c) => c.papel).size >= 4, `${raca}: poucos papéis`);
-  ok(new Set(lista.map((c) => c.nome)).size > 150, `${raca}: poucos nomes distintos`);
-  for (const [nomeCampo, f] of [['cabelo', (c) => c.cabelo], ['corCabelo', (c) => c.corCabelo], ['pele', (c) => c.pele], ['olhos', (c) => c.olhos]]) {
+  ok(dist((c) => c.hairColor).size >= 6, `${raca}: poucas cores de cabelo (${dist((c) => c.hairColor).size})`);
+  ok(dist((c) => c.hair).size >= 5, `${raca}: poucos estilos de cabelo (${dist((c) => c.hair).size})`);
+  ok(dist((c) => c.eyeColor).size >= 3, `${raca}: poucas cores de olhos`);
+  ok(dist((c) => c.skin).size >= 4, `${raca}: poucos tons de pele`);
+  ok(dist((c) => c.topColor1).size >= 5, `${raca}: poucas cores de roupa`);
+  ok(dist((c) => c.role).size >= 4, `${raca}: poucos papéis`);
+  ok(new Set(lista.map((c) => c.name)).size > 150, `${raca}: poucos nomes distintos`);
+  for (const [nomeCampo, f] of [['hair', (c) => c.hair], ['hairColor', (c) => c.hairColor], ['skin', (c) => c.skin], ['eyes', (c) => c.eyes]]) {
     const maior = Math.max(...dist(f).values()) / N;
     ok(maior < 0.6, `${raca}: ${nomeCampo} domina (${(maior * 100).toFixed(0)}%)`);
   }
 }
 
 // coerência com a raça
-const tem = (a) => (c) => c.acessorios.includes(a);
-ok(porRaca.elfo.every(tem('orelhasElficas')) && porRaca.elfo.every((c) => c.altura !== 'baixa'), 'elfo: orelhas e altura');
-ok(frac(porRaca.elfo, (c) => c.altura === 'alta') > 0.55 && frac(porRaca.elfo, (c) => c.largura === 'estreita') > 0.55, 'elfo: deveria ser alto e esguio');
-ok(porRaca.fada.every(tem('asasFada')) && frac(porRaca.fada, (c) => c.altura === 'baixa') > 0.8, 'fada: asas e baixa');
-ok(porRaca.felino.every(tem('orelhasFelinas')) && porRaca.felino.every(tem('raboFelino')), 'felino: orelhas e rabo');
-ok(porRaca.demonio.every((c) => tem('chifres')(c) || tem('chifresCarneiro')(c)), 'demônio: chifres');
-ok(frac(porRaca.demonio, tem('raboDragao')) > 0.5 && frac(porRaca.demonio, tem('asasMorcego')) > 0.3, 'demônio: rabo e asas');
-ok(porRaca.demonio.every((c) => !['chapeuMago', 'elmo', 'elmoViking', 'capuz', 'chapeuCacador'].includes(c.cabeca)), 'demônio: chapéu sobre os chifres');
-ok(porRaca.felino.every((c) => !['chapeuMago', 'elmo', 'elmoViking', 'capuz', 'chapeuCacador'].includes(c.cabeca)), 'felino: chapéu sobre as orelhas');
-ok(frac(porRaca.orc, (c) => c.pele !== 'A5A9AE') > 0.9 && frac(porRaca.orc, (c) => ['presas', 'caninos'].includes(c.boca)) > 0.7, 'orc: pele verde e presas');
-ok(frac(porRaca.orc, (c) => c.largura === 'larga') > 0.6 && frac(porRaca.orc, (c) => c.altura === 'alta') > 0.5, 'orc: grande e largo');
-ok(porRaca.anao.every((c) => c.altura === 'baixa') && frac(porRaca.anao, (c) => c.largura === 'larga') > 0.6, 'anão: baixo e largo');
-ok(frac(porRaca.anao.filter((c) => !c.seios), tem('barba')) > 0.8, 'anão: barba');
-ok(porRaca.anao.filter((c) => c.seios).every((c) => !tem('barba')(c)), 'anã com barba');
-for (const r of NPC_RACES) ok(porRaca[r].every((c) => !(c.seios && tem('barba')(c))), `${r}: barba em corpo feminino`);
-ok(porRaca.humano.every((c) => c.acessorios.every((a) => ['barba', 'capa', 'aljava'].includes(a))), 'humano com acessório de outra raça');
-ok(porRaca.humano.filter((c) => c.idade === 'idoso').every((c) => ['E8E8EE', 'D2D2DA', 'B8B8C4', '9A9AA6'].includes(c.corCabelo)), 'idosos sem cabelo grisalho');
-ok(frac(porRaca.humano, (c) => c.idade === 'idoso') > 0.1, 'humanos idosos raros demais');
-ok(frac(porRaca.humano, (c) => c.seios) > 0.35 && frac(porRaca.humano, (c) => c.seios) < 0.65, 'humano: proporção de seios');
+const tem = (a) => (c) => c.accessories.includes(a);
+ok(porRaca.elf.every(tem('elfEars')) && porRaca.elf.every((c) => c.height !== 'short'), 'elfo: orelhas e altura');
+ok(frac(porRaca.elf, (c) => c.height === 'tall') > 0.55 && frac(porRaca.elf, (c) => c.width === 'narrow') > 0.55, 'elfo: deveria ser alto e esguio');
+ok(porRaca.fairy.every(tem('fairyWings')) && frac(porRaca.fairy, (c) => c.height === 'short') > 0.8, 'fada: asas e baixa');
+ok(porRaca.feline.every(tem('catEars')) && porRaca.feline.every(tem('catTail')), 'felino: orelhas e rabo');
+ok(porRaca.demon.every((c) => tem('horns')(c) || tem('ramHorns')(c)), 'demônio: chifres');
+ok(frac(porRaca.demon, tem('dragonTail')) > 0.5 && frac(porRaca.demon, tem('batWings')) > 0.3, 'demônio: rabo e asas');
+ok(porRaca.demon.every((c) => !['wizardHat', 'helmet', 'vikingHelmet', 'hood', 'hunterHat'].includes(c.headwear)), 'demônio: chapéu sobre os chifres');
+ok(porRaca.feline.every((c) => !['wizardHat', 'helmet', 'vikingHelmet', 'hood', 'hunterHat'].includes(c.headwear)), 'felino: chapéu sobre as orelhas');
+ok(frac(porRaca.orc, (c) => c.skin !== 'A5A9AE') > 0.9 && frac(porRaca.orc, (c) => ['tusks', 'fangs'].includes(c.mouth)) > 0.7, 'orc: pele verde e presas');
+ok(frac(porRaca.orc, (c) => c.width === 'wide') > 0.6 && frac(porRaca.orc, (c) => c.height === 'tall') > 0.5, 'orc: grande e largo');
+ok(porRaca.dwarf.every((c) => c.height === 'short') && frac(porRaca.dwarf, (c) => c.width === 'wide') > 0.6, 'anão: baixo e largo');
+ok(frac(porRaca.dwarf.filter((c) => !c.breasts), tem('beard')) > 0.8, 'anão: barba');
+ok(porRaca.dwarf.filter((c) => c.breasts).every((c) => !tem('beard')(c)), 'anã com barba');
+for (const r of NPC_RACES) ok(porRaca[r].every((c) => !(c.breasts && tem('beard')(c))), `${r}: barba em corpo feminino`);
+ok(porRaca.human.every((c) => c.accessories.every((a) => ['beard', 'cape', 'quiver'].includes(a))), 'humano com acessório de outra raça');
+ok(porRaca.human.filter((c) => c.age === 'elder').every((c) => ['E8E8EE', 'D2D2DA', 'B8B8C4', '9A9AA6'].includes(c.hairColor)), 'idosos sem cabelo grisalho');
+ok(frac(porRaca.human, (c) => c.age === 'elder') > 0.1, 'humanos idosos raros demais');
+ok(frac(porRaca.human, (c) => c.breasts) > 0.35 && frac(porRaca.human, (c) => c.breasts) < 0.65, 'humano: proporção de seios');
 
 // papéis
-const roupaDoPapel = { guarda: ['cavaleiro'], mago: ['mago'], ladino: ['ladino'], clerigo: ['clerigo'], cacador: ['cacador'], barbaro: ['barbaro'], nobre: ['nobre', 'vestido'], campones: ['campones', 'vestido'], mercador: ['aventureira', 'campones', 'nobre', 'vestido'] };
+const roupaDoPapel = { guard: ['knight'], mage: ['mage'], rogue: ['rogue'], cleric: ['cleric'], hunter: ['hunter'], barbarian: ['barbarian'], noble: ['noble', 'dress'], peasant: ['peasant', 'dress'], merchant: ['adventurer', 'peasant', 'noble', 'dress'] };
 for (const papel of NPC_ROLES) for (const raca of NPC_RACES) {
   for (let i = 0; i < 40; i++) {
-    const c = randomNpc(raca, `p${i}`, { papel });
-    ok(c.papel === papel && c.raca === raca, `${raca}/${papel}: papel/raça não respeitados`);
-    ok(roupaDoPapel[papel].includes(c.conjunto), `${raca}/${papel}: conjunto ${c.conjunto}`);
-    if (c.conjunto === 'vestido') ok(c.seios, `${raca}/${papel}: vestido em corpo sem seios`);
+    const c = randomNpc(raca, `p${i}`, { role: papel });
+    ok(c.role === papel && c.race === raca, `${raca}/${papel}: papel/raça não respeitados`);
+    ok(roupaDoPapel[papel].includes(c.outfit), `${raca}/${papel}: conjunto ${c.outfit}`);
+    if (c.outfit === 'dress') ok(c.breasts, `${raca}/${papel}: vestido em corpo sem seios`);
     validar(`${raca}/${papel}#${i}`, c);
   }
 }
-for (const [alias, esperado] of [['camponês', 'campones'], ['clérigo', 'clerigo'], ['caçador', 'cacador'], ['bárbaro', 'barbaro'], ['Mago', 'mago']])
-  ok(randomNpc('humano', 1, { papel: alias }).papel === esperado, `papel com acento "${alias}"`);
-ok(randomNpc('anão', 3).raca === 'anao' && randomNpc('Demônio', 3).raca === 'demonio', 'raça com acento');
-ok(randomNpc('humano', 5, { idade: 'idoso' }).idade === 'idoso' && randomNpc('humano', 5, { genero: 'feminino' }).seios === true, 'opções idade/genero');
-ok(randomNpc('humano', 5, { expressao: 'feliz' }).expressao === 'feliz', 'opção expressao');
-for (const [args, nome] of [[['gnomo', 1], 'raça inválida'], [['humano', 1, { papel: 'rei' }], 'papel inválido']]) {
+for (const [alias, esperado] of [['camponês', 'peasant'], ['clérigo', 'cleric'], ['caçador', 'hunter'], ['bárbaro', 'barbarian'], ['Mago', 'mage']])
+  ok(randomNpc('human', 1, { role: alias }).role === esperado, `papel com acento "${alias}"`);
+ok(randomNpc('anão', 3).race === 'dwarf' && randomNpc('Demônio', 3).race === 'demon', 'raça com acento');
+ok(randomNpc('human', 5, { age: 'elder' }).age === 'elder' && randomNpc('human', 5, { gender: 'female' }).breasts === true, 'opções idade/genero');
+ok(randomNpc('human', 5, { expression: 'happy' }).expression === 'happy', 'opção expressao');
+for (const [args, nome] of [[['gnomo', 1], 'raça inválida'], [['human', 1, { role: 'rei' }], 'papel inválido']]) {
   let lancou = false; try { randomNpc(...args); } catch { lancou = true; }
   ok(lancou, `${nome} deveria lançar erro`);
 }
-ok(typeof randomNpc(undefined, 9).raca === 'string' && JSON.stringify(randomNpc(undefined, 9)) === JSON.stringify(randomNpc(undefined, 9)), 'raça sorteada determinística');
+ok(typeof randomNpc(undefined, 9).race === 'string' && JSON.stringify(randomNpc(undefined, 9)) === JSON.stringify(randomNpc(undefined, 9)), 'raça sorteada determinística');
 
 // multidão
 {
   const a = crowd(300, 'vila', {}), b = crowd(300, 'vila', {});
   ok(a.length === 300 && JSON.stringify(a) === JSON.stringify(b), 'multidão não determinística');
   ok(JSON.stringify(crowd(300, 'outra')) !== JSON.stringify(a), 'multidões de sementes diferentes iguais');
-  ok(new Set(a.map((c) => c.raca)).size === NPC_RACES.length, 'multidão sem todas as raças');
-  ok(frac(a, (c) => c.raca === 'humano') > 0.2, 'multidão: poucos humanos');
-  const m = crowd(100, 1, { racas: ['orc', 'anao'], papeis: ['guarda', 'mercador'] });
-  ok(m.every((c) => ['orc', 'anao'].includes(c.raca) && ['guarda', 'mercador'].includes(c.papel)), 'multidão ignorou racas/papeis');
+  ok(new Set(a.map((c) => c.race)).size === NPC_RACES.length, 'multidão sem todas as raças');
+  ok(frac(a, (c) => c.race === 'human') > 0.2, 'multidão: poucos humanos');
+  const m = crowd(100, 1, { races: ['orc', 'dwarf'], roles: ['guard', 'merchant'] });
+  ok(m.every((c) => ['orc', 'dwarf'].includes(c.race) && ['guard', 'merchant'].includes(c.role)), 'multidão ignorou racas/papeis');
   ok(crowd(0, 1).length === 0, 'multidão vazia');
   for (const [i, c] of a.entries()) validar(`multidao#${i}`, c);
 }
@@ -141,7 +141,7 @@ for (const raca of NPC_RACES) {
     } catch (e) { falha(`${raca}#${i}: criarPersonagem lançou ${e.message}`); }
   }
   for (const papel of NPC_ROLES) {
-    try { createCharacter(randomNpc(raca, 77, { papel })); criados++; } catch (e) { falha(`${raca}/${papel}: criarPersonagem lançou ${e.message}`); }
+    try { createCharacter(randomNpc(raca, 77, { role: papel })); criados++; } catch (e) { falha(`${raca}/${papel}: criarPersonagem lançou ${e.message}`); }
   }
 }
 // sanidade: as raças prontas continuam as mesmas

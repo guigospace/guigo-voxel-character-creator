@@ -12,7 +12,7 @@
 
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { lerArgs, carregar, malhasDe, RAIZ, formatarTempo } from './comum.mjs';
+import { lerArgs, carregar, malhasDe, RAIZ, formatarTempo, ant, novo } from './comum.mjs';
 
 const VOXEL = 0.025, FPS = 60;
 export const NOVOS = ['Jump', 'Roll', 'Hit', 'Death', 'Interact', 'Sit'];
@@ -23,8 +23,8 @@ const M = await carregar(args);
 const { P, THREE } = M;
 await import(pathToFileURL(path.resolve(RAIZ, 'src/animations/actions.js')).href);
 
-const racas = !args.raca || args.raca === 'todas' ? Object.keys(P.RACES) : String(args.raca).split(',');
-const alturas = args.altura ? String(args.altura).split(',') : ['baixa', 'media', 'alta'];
+const racas = !args.raca || args.raca === 'todas' ? Object.keys(P.RACES) : String(args.raca).split(',').map((r) => novo('race', r));
+const alturas = args.altura ? String(args.altura).split(',').map((a) => novo('height', a)) : ['short', 'medium', 'tall'];
 const clipes = args.clipe ? String(args.clipe).split(',') : NOVOS;
 
 const t0 = performance.now();
@@ -50,8 +50,8 @@ function temNaN(grupo) {
 }
 
 for (const raca of racas) for (const altura of alturas) {
-  const id = `${raca}/${altura}`;
-  const p = P.createCharacter({ ...P.DEFAULT_CONFIG, ...P.RACES[raca].config, altura });
+  const id = `${ant('race', raca)}/${ant('height', altura)}`;
+  const p = P.createCharacter({ ...P.DEFAULT_CONFIG, ...P.RACES[raca].config, height: altura });
   const baseY = p.measurements.leg * VOXEL;
   const quadril = p.group.getObjectByName('Quadril');
   const mixer = new THREE.AnimationMixer(p.group);

@@ -1,8 +1,10 @@
 # Migração para a API em inglês (0.1 → 0.2)
 
-A partir da 0.2 o código e a API do criador estão em inglês. Não há apelidos com os nomes antigos:
-troque os nomes pela tabela abaixo. A geometria e as animações não mudaram (os mesmos instantâneos
-passam antes e depois).
+A partir da 0.2 o código, a API e a configuração (JSON) do criador estão em inglês. No código não há
+apelidos com os nomes antigos: troque os nomes pelas tabelas abaixo. Já as **configurações salvas no
+formato antigo continuam abrindo**: `normalize()` converte as chaves e os valores antigos (veja
+[Configuração (JSON)](#configuração-json)). A geometria e as animações não mudaram (os mesmos instantâneos
+passam antes e depois; só o hash da própria config mudou).
 
 Ficaram em português, de propósito:
 
@@ -151,3 +153,114 @@ Opção `avisos` → `warnings`.
 `livre` → `free`, `meio` → `mid`, `curto` → `short`; nas chaves, `corpo` → `body`.
 
 **NPCs**: opção de `crowd` `pesosRacas` → `raceWeights`.
+
+**Tabelas de opções e dados** (os ids seguem a configuração, veja abaixo):
+`OPTIONS`: `cabelos` → `hair`, `expressoes` → `expressions`, `olhos` → `eyes`, `sobrancelhas` → `brows`, `bocas` → `mouths`,
+`superiores` → `tops`, `inferiores` → `bottoms`, `sapatos` → `shoes`, `luvas` → `gloves`, `cabecas` → `headwear`,
+`conjuntos` → `outfits`, `alturas` → `heights`, `larguras` → `widths`, `bustos` → `busts`, `acessorios` → `accessories`
+(o apelido antigo `OPTIONS.roupas` saiu). `PALETTES`: `pele` → `skin`, `cabelo` → `hair`, `olhos` → `eyes`, `roupa` → `clothes`.
+As chaves de `RACES` e `OUTFITS` são os ids novos de raça e de conjunto (`RACES.human`, `OUTFITS.knight`…).
+Em `RACES`, `CHARACTERS`, nos arquétipos e nas definições de arma, `nome` → `name`.
+`conjunto(id, P, Q)` → `outfit(id, P, Q)` (devolve os campos novos; `_cape` / `_quiver` não mudam).
+
+**Armas**: na definição, `nome` → `name`, `cores` → `colors`, `pontos` → `points` (também nos arquétipos, em `createWeapon()`,
+que devolve `{ mesh, points }`, e em `userData.points` da malha). Ids das armas e arquétipos: `espada1M` → `sword1H`, `espada2M` → `sword2H`,
+`escudo` → `shield`, `lanca` → `spear`, `machado2M` → `axe2H`, `arco` → `bow`, `besta` → `crossbow`, `cajado` → `staff`,
+`adaga` → `dagger`, `varinha` → `wand` (e a do exemplo, `espadaFlamejante` → `flamingSword`); a malha continua se chamando
+`Arma_<id>`, agora com o id novo. Novo: `WEAPON_KEYS` (`{ D: { weapon: 'rightWeapon', archetype, color1, color2 }, E: … }`).
+
+**Rosto**: no estado da vida no rosto e de `buildFace(cfg, state)`, `boca` → `mouth`; formas da boca (`MOUTH_SHAPES`)
+`'fechada'` / `'entreaberta'` / `'aberta'` / `'o'` → `'closed'` / `'ajar'` / `'open'` / `'o'`. Opção `pele` de `createFaceLife` → `skin`.
+`setExpression()` e a opção `expressao` → `expression` do retrato aceitam também os nomes antigos das expressões.
+
+**NPCs**: opções de `randomNpc` `papel` / `idade` / `genero` / `expressao` → `role` / `age` / `gender` / `expression`
+(`'feminino'` / `'masculino'` → `'female'` / `'male'`); opções de `crowd` `racas` / `papeis` → `races` / `roles`. Raças e papéis
+aceitam também os ids antigos (com ou sem acento). A config devolvida traz `race`, `role` e `age` (antes `raca`, `papel`, `idade`).
+
+## Configuração (JSON)
+
+As chaves e os valores da configuração do personagem também passaram para o inglês. **As configurações antigas continuam
+abrindo**: `normalize()` (chamada por `createCharacter()`) reconhece as chaves e os valores antigos e devolve tudo no formato novo,
+que é o que o criador salva. Uma config já no formato novo passa por `normalize()` sem mudar; se a mesma config tiver a chave antiga
+e a nova, vale a nova. O formato bem antigo (`roupa` + `corRoupa1` / `corRoupa2`) também continua aceito. A conversão fica em
+`src/legacyConfig.js` (`LEGACY_KEYS`, `LEGACY_VALUES`, `fromLegacy(cfg)`, `legacyValue(campo, valor)`, também exportados pelo pacote).
+O teste `npm run testar:compat` confere que 893 configs gravadas com o código antigo dão exatamente a mesma geometria.
+
+### Chaves
+
+| Antes | Agora |
+| --- | --- |
+| `nome` | `name` |
+| `altura` | `height` |
+| `largura` | `width` |
+| `seios` | `breasts` |
+| `busto` | `bust` |
+| `pele` | `skin` |
+| `cabelo` | `hair` |
+| `corCabelo` | `hairColor` |
+| `corCabelo2` | `hairColor2` |
+| `corMecha` | `streakColor` |
+| `expressao` | `expression` |
+| `olhos` | `eyes` |
+| `corOlhos` | `eyeColor` |
+| `corOlhos2` | `eyeColor2` |
+| `sobrancelha` | `brows` |
+| `boca` | `mouth` |
+| `rubor` | `blush` |
+| `corAcessorio` | `accessoryColor` |
+| `corAcessorio2` | `accessoryColor2` |
+| `sardas` | `freckles` |
+| `cicatriz` | `scar` |
+| `pinturaFacial` | `facePaint` |
+| `corPintura` | `paintColor` |
+| `armaD` | `rightWeapon` |
+| `armaE` | `leftWeapon` |
+| `arquetipoD` | `rightArchetype` |
+| `arquetipoE` | `leftArchetype` |
+| `corArmaD1` | `rightWeaponColor1` |
+| `corArmaD2` | `rightWeaponColor2` |
+| `corArmaE1` | `leftWeaponColor1` |
+| `corArmaE2` | `leftWeaponColor2` |
+| `conjunto` | `outfit` |
+| `superior` | `top` |
+| `corSuperior1` | `topColor1` |
+| `corSuperior2` | `topColor2` |
+| `inferior` | `bottom` |
+| `corInferior1` | `bottomColor1` |
+| `corInferior2` | `bottomColor2` |
+| `sapatos` | `shoes` |
+| `corSapatos` | `shoeColor` |
+| `luvas` | `gloves` |
+| `corLuvas` | `gloveColor` |
+| `cabeca` | `headwear` |
+| `corCabeca1` | `headwearColor1` |
+| `corCabeca2` | `headwearColor2` |
+| `acessorios` | `accessories` |
+| `raca` | `race` |
+| `papel` | `role` |
+| `idade` | `age` |
+
+### Valores
+
+- **Altura**: `baixa` → `short`, `media` → `medium`, `alta` → `tall`.
+- **Largura**: `estreita` → `narrow`, `media` → `medium`, `larga` → `wide`.
+- **Busto**: `pequeno` → `small`, `medio` → `medium`, `grande` → `large`.
+- **Cabelo**: `careca` → `bald`, `curto` → `short`, `espetado` → `spiky`, `chanel` → `bob`, `longo` → `long`, `rabo` → `ponytail`, `chiquinhas` → `pigtails`, `coque` → `bun`, `moicano` → `mohawk`, `cacheado` → `curly`, `tranca` → `braid`, `volumoso` → `voluminous`.
+- **Expressão**: `neutro` → `neutral`, `feliz` → `happy`, `triste` → `sad`, `raiva` → `angry`, `rindo` → `laughing`, `surpreso` → `surprised`, `babando` → `drooling`, `malicia` → `sly`, `tedio` → `bored`, `loucura` → `crazed`.
+- **Olhos**: `neutro` → `neutral`, `simples` → `simple`, `amendoado` → `almond`, `pontinho` → `dot`, `anime` → `anime`, `redondo` → `round`, `felino` → `feline`, `feliz` → `happy`, `sereno` → `serene`, `cruz` → `cross`, `arregalado` → `wide`.
+- **Sobrancelha**: `fina` → `thin`, `reta` → `straight`, `grossa` → `thick`, `arqueada` → `arched`, `curta` → `short`, `nenhuma` → `none`.
+- **Boca**: `pequena` → `small`, `sorriso` → `smile`, `aberta` → `open`, `presas` → `tusks`, `caninos` → `fangs`, `linha` → `line`, `triste` → `sad`, `lingua` → `tongue`, `dentes` → `teeth`, `gato` → `cat`.
+- **Parte de cima**: `tunica` → `tunic`, `camisa` → `shirt`, `regata` → `tankTop`, `armadura` → `armor`, `robe` → `robe`, `gibao` → `doublet`, `espartilho` → `corset`, `peles` → `furs`, `tabardo` → `tabard`, `nobre` → `noble`, `manto` → `mantle`, `gotico` → `gothic`.
+- **Parte de baixo**: `calca` → `pants`, `bermuda` → `shorts`, `saiaCurta` → `shortSkirt`, `saiaLonga` → `longSkirt`, `tanga` → `loincloth`, `armadura` → `armor`, `babados` → `ruffledSkirt`.
+- **Sapatos**: `botas` → `boots`, `botasAltas` → `tallBoots`, `sapatos` → `shoes`, `botasMetal` → `metalBoots`, `botasPelo` → `furBoots`, `descalco` → `barefoot`, `salto` → `heels`.
+- **Luvas**: `nenhuma` → `none`, `couro` → `leather`, `metal` → `metal`, `bracadeiras` → `bracers`, `longas` → `long`.
+- **Cabeça**: `nenhum` → `none`, `chapeuMago` → `wizardHat`, `chapeuCacador` → `hunterHat`, `capuz` → `hood`, `elmo` → `helmet`, `elmoViking` → `vikingHelmet`, `coroa` → `crown`, `bandana` → `bandana`.
+- **Conjunto**: `aventureira` → `adventurer`, `campones` → `peasant`, `cavaleiro` → `knight`, `mago` → `mage`, `ladino` → `rogue`, `vestido` → `dress`, `barbaro` → `barbarian`, `clerigo` → `cleric`, `nobre` → `noble`, `cacador` → `hunter`, `gotica` → `gothic`.
+- **Acessórios**: `orelhasElficas` → `elfEars`, `orelhasFelinas` → `catEars`, `chifres` → `horns`, `chifresCarneiro` → `ramHorns`, `asasFada` → `fairyWings`, `asasMorcego` → `batWings`, `raboFelino` → `catTail`, `raboRaposa` → `foxTail`, `raboDragao` → `dragonTail`, `barba` → `beard`, `capa` → `cape`, `aljava` → `quiver`, `chifresCurvos` → `curvedHorns`, `raboDemonio` → `demonTail`.
+- **Cicatriz**: `nenhuma` → `none`, `olho` → `eye`, `bochecha` → `cheek`, `queixo` → `chin`.
+- **Pintura facial**: `nenhuma` → `none`, `tribal` → `tribal`, `faixa` → `band`, `pontos` → `dots`, `riscas` → `stripes`.
+- **Armas (rightWeapon, leftWeapon, rightArchetype, leftArchetype)**: `espada1M` → `sword1H`, `espada2M` → `sword2H`, `escudo` → `shield`, `lanca` → `spear`, `machado2M` → `axe2H`, `arco` → `bow`, `besta` → `crossbow`, `cajado` → `staff`, `adaga` → `dagger`, `varinha` → `wand`, `espadaFlamejante` → `flamingSword`.
+- **Raça (NPCs: race)**: `humano` → `human`, `elfo` → `elf`, `fada` → `fairy`, `orc` → `orc`, `felino` → `feline`, `anao` → `dwarf`, `demonio` → `demon`.
+- **Papel (NPCs: role)**: `guarda` → `guard`, `campones` → `peasant`, `mago` → `mage`, `mercador` → `merchant`, `nobre` → `noble`, `ladino` → `rogue`, `clerigo` → `cleric`, `cacador` → `hunter`, `barbaro` → `barbarian`.
+- **Idade (NPCs: age)**: `jovem` → `young`, `adulto` → `adult`, `idoso` → `elder`.
+- **Cicatriz** `true` (formato bem antigo) continua valendo `'eye'`.

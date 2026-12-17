@@ -1,14 +1,14 @@
 // exemplos/espada_flamejante.js — exemplo de arma personalizada: espada de duas mãos flamejante.
 //
-// Basta declarar o arquétipo ('espada2M') e desenhar dentro do envelope dele: a arma herda o encaixe
+// Basta declarar o arquétipo ('sword2H') e desenhar dentro do envelope dele: a arma herda o encaixe
 // nas duas mãos, a pegada secundária e todas as animações da espada de duas mãos, sem nenhum ajuste.
 //
 //   import 'guigo-voxel-character-creator/exemplos/espada_flamejante.js';   // (ou o caminho do arquivo)
-//   const cfg = { ...DEFAULT_CONFIG, armaD: 'espadaFlamejante' };
+//   const cfg = { ...DEFAULT_CONFIG, rightWeapon: 'flamingSword' };
 //   const p = equipWeapons(createCharacter(cfg), cfg);
 //   const malha = p.weapons.D;                  // userData.chamas: pontos para as partículas do jogo
 //
-// No jogo: a cada quadro, para cada ponto em malha.userData.chamas.pontos, emita partículas em
+// No jogo: a cada quadro, para cada ponto em malha.userData.chamas.points, emita partículas em
 // malha.localToWorld(ponto.clone()); a cor e a intensidade sugeridas também ficam em userData.chamas.
 
 import * as THREE from 'three';
@@ -18,10 +18,10 @@ import { registerWeapon } from '../src/weapons/index.js';
 const BRASA = ['FFE07A', 'FFB13B', 'FF6A1F', 'E8381A'];
 
 export const ESPADA_FLAMEJANTE = registerWeapon({
-  id: 'espadaFlamejante',
-  archetype: 'espada2M',
-  nome: 'Espada flamejante',
-  cores: ['3A3438', 'B5482A'],   // color1 = lâmina (aço escuro), color2 = empunhadura
+  id: 'flamingSword',
+  archetype: 'sword2H',
+  name: 'Espada flamejante',
+  colors: ['3A3438', 'B5482A'],   // color1 = lâmina (aço escuro), color2 = empunhadura
   build({ color1, color2, seed }) {
     const V = new Voxels();
     // pomo, cabo (até a pegada secundária, y = -4) e guarda em forma de chifres
@@ -43,14 +43,14 @@ export const ESPADA_FLAMEJANTE = registerWeapon({
     return { voxels: V };
   },
   // pontos extras para o jogo (em voxels, no sistema de encaixe)
-  pontos: { chamaBase: [0, 6, 0], chamaPonta: [0, 37, 0] },
+  points: { chamaBase: [0, 6, 0], chamaPonta: [0, 37, 0] },
   onCreate(malha) {
     const S = PIXEL;
     const pontos = [];
     for (let y = 6; y <= 36; y += 3) for (const z of [-2, 2]) pontos.push(new THREE.Vector3(0, y * S, z * S));
     malha.userData.chamas = {
-      pontos,                               // origens das partículas (metros, locais à malha)
-      cores: BRASA.slice(),
+      points: pontos,                               // origens das partículas (metros, locais à malha)
+      colors: BRASA.slice(),
       intensidade: 1,
       light: { color: 'FF8A3A', intensidade: 1.6, alcance: 2.5, ponto: new THREE.Vector3(0, 22 * S, 0) },
     };

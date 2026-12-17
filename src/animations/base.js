@@ -32,7 +32,7 @@ export function createClips(root, m, cfg = {}) {
   const q = new THREE.Quaternion(), e = new THREE.Euler();
   // chaves: [{ t, x?, y?, z? (deslocamento do quadril em metros), p: { Osso: [rx, ry, rz] graus } }]
   // loop: false = toca uma vez (o jogo deve usar LoopOnce + clampWhenFinished); fica em clip.userData.loop
-  function clip(nome, dur, keys, loop = true) {
+  function clip(name, dur, keys, loop = true) {
     const nodes = new Set(); keys.forEach(k => Object.keys(k.p).forEach(n => nodes.add(n)));
     CLIP_BONES.forEach(n => nodes.add(n));
     const tracks = [];
@@ -47,7 +47,7 @@ export function createClips(root, m, cfg = {}) {
       tracks.push(new THREE.QuaternionKeyframeTrack(n + '.quaternion', t, v));
     }
     tracks.push(new THREE.VectorKeyframeTrack('Quadril.position', keys.map(k => k.t), keys.flatMap(k => [k.x || 0, baseY + (k.y || 0), k.z || 0])));
-    const c = new THREE.AnimationClip(nome, dur, tracks);
+    const c = new THREE.AnimationClip(name, dur, tracks);
     c.userData = { loop };
     return c;
   }
@@ -72,14 +72,14 @@ registerClips(({ clip, wings, tail, isFairy }) => {
       ...wings(t / 2, isFairy), ...tail(t / 2) } });
   }
   // Andar e correr
-  function step(dur, leg, arm, fore, rise, lean, capa, n = 8) {
+  function step(dur, leg, arm, fore, rise, lean, cape, n = 8) {
     const out = [];
     for (let i = 0; i <= n; i++) {
       const f = i / n, ph = Math.cos(f * Math.PI * 2), up = Math.abs(Math.sin(f * Math.PI * 2));
       out.push({ t: f * dur, y: rise * up, p: {
         PernaD: [-leg * ph, 0, 0], PernaE: [leg * ph, 0, 0], BracoD: [arm * ph, 0, -4], BracoE: [-arm * ph, 0, 4],
         AntebracoD: [-fore, 0, 0], AntebracoE: [-fore, 0, 0], Tronco: [lean, 3 * ph, 0], Cabeca: [-lean * 0.5, -3 * ph, 0],
-        Capa: [capa + 4 * up, 0, 3 * ph], ...wings(f, isFairy), ...tail(f, 1) } });
+        Capa: [cape + 4 * up, 0, 3 * ph], ...wings(f, isFairy), ...tail(f, 1) } });
     }
     return out;
   }

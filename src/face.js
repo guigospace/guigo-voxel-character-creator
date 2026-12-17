@@ -11,7 +11,7 @@ export const HW = 8, HC = 8, CH = 3, HZ = 7;
 export const inHead = (X, Y) => Math.abs(X) <= HW && Math.abs(Y - HC) <= HW && Math.abs(X) + Math.abs(Y - HC) <= 2 * HW - CH + 1e-9;
 export const cellInHead = (x, y, z) => z >= -HZ && z < HZ && inHead(x + 0.5, y + 0.5);
 
-export function headGeometry(face, pele, bake) {
+export function headGeometry(face, skin, bake) {
   const P = [], N = [], C = [], I = [];
   const quad = (pts, n, c, f = 1) => {
     const [a, b, d] = pts;
@@ -21,7 +21,7 @@ export function headGeometry(face, pele, bake) {
     for (const p of pts) { P.push(p[0] * S, p[1] * S, p[2] * S); N.push(...n); C.push(c[0] * f, c[1] * f, c[2] * f); }
     if (pts.length === 4) I.push(base, base + 1, base + 2, base, base + 2, base + 3); else I.push(base, base + 1, base + 2);
   };
-  const shade = (y) => y < 2 ? darken(pele, 0.93) : pele;
+  const shade = (y) => y < 2 ? darken(skin, 0.93) : skin;
   const nz = (x, y, z) => bake ? 1 + (hash(x, y, z, 11) * 2 - 1) * bake : 1;
   // frente e trás
   for (const side of [1, -1]) {
@@ -57,7 +57,7 @@ export function headGeometry(face, pele, bake) {
     }
     for (let x = -(HW - CH); x < HW - CH; x += bake ? 1 : 10) {
       const x2 = bake ? x + 1 : HW - CH;
-      quad([[x, 16, z], [x2, 16, z], [x2, 16, z2], [x, 16, z2]], [0, 1, 0], pele, nz(x, 16, z));
+      quad([[x, 16, z], [x2, 16, z], [x2, 16, z2], [x, 16, z2]], [0, 1, 0], skin, nz(x, 16, z));
       quad([[x, 0, z], [x2, 0, z], [x2, 0, z2], [x, 0, z2]], [0, -1, 0], shade(0), nz(x, -1, z));
     }
   }
@@ -72,7 +72,7 @@ export function headGeometry(face, pele, bake) {
       const b = [p0[0] + (p1[0] - p0[0]) * (i + 1) / heldPose, p0[1] + (p1[1] - p0[1]) * (i + 1) / heldPose];
       for (let z = -HZ; z < HZ; z += step) {
         const z2 = Math.min(HZ, z + step);
-        quad([[a[0], a[1], z], [b[0], b[1], z], [b[0], b[1], z2], [a[0], a[1], z2]], n, sy < 0 ? shade(0) : pele, nz(Math.round(a[0]), Math.round(a[1]), z));
+        quad([[a[0], a[1], z], [b[0], b[1], z], [b[0], b[1], z2], [a[0], a[1], z2]], n, sy < 0 ? shade(0) : skin, nz(Math.round(a[0]), Math.round(a[1]), z));
       }
     }
   }
@@ -88,176 +88,176 @@ export function headGeometry(face, pele, bake) {
 // ---------------- rosto ----------------
 export const EYES = {
   //        linhas de cima para baixo; colunas de fora (x=-6) para dentro (x=-3) no olho direito
-  neutro:    { y: 7, l: ['LLLL', 'SHDS', 'SDMS'] },
-  simples:   { y: 7, l: ['.HD.', '.DD.'] },
-  amendoado: { y: 7, l: ['.LLL', 'LSDH', '.SDM'] },
-  pontinho:  { y: 6, l: ['..D.', '..D.'] },
+  neutral:    { y: 7, l: ['LLLL', 'SHDS', 'SDMS'] },
+  simple:   { y: 7, l: ['.HD.', '.DD.'] },
+  almond: { y: 7, l: ['.LLL', 'LSDH', '.SDM'] },
+  dot:  { y: 6, l: ['..D.', '..D.'] },
   anime:     { y: 8, l: ['LLLL', 'LHDD', 'SDMD', 'SMGM', '.bb.'], lash: true },
-  redondo:   { y: 8, l: ['.LL.', 'LHMD', 'LMGD', 'LDDL', '.LL.'] },
-  felino:    { y: 8, l: ['LLLL', 'GGPG', 'MGPG', 'MMPM', '.LL.'], lash: true },
-  feliz:     { y: 7, l: ['.LL.', 'L..L'] },
-  sereno:    { y: 7, l: ['LLLL', 'SDMD', 'SMGM', '.bb.'] },
-  cruz:      { y: 8, l: ['LLLL', 'DMHD', 'MHHH', 'DMHD', '.DD.'], lash: true },
-  arregalado: { y: 8, l: ['LLLL', 'SSSS', 'SSMS', 'SSSS', '.LL.'] },
+  round:   { y: 8, l: ['.LL.', 'LHMD', 'LMGD', 'LDDL', '.LL.'] },
+  feline:    { y: 8, l: ['LLLL', 'GGPG', 'MGPG', 'MMPM', '.LL.'], lash: true },
+  happy:     { y: 7, l: ['.LL.', 'L..L'] },
+  serene:    { y: 7, l: ['LLLL', 'SDMD', 'SMGM', '.bb.'] },
+  cross:      { y: 8, l: ['LLLL', 'DMHD', 'MHHH', 'DMHD', '.DD.'], lash: true },
+  wide: { y: 8, l: ['LLLL', 'SSSS', 'SSMS', 'SSSS', '.LL.'] },
 };
 // sobrancelhas: [coluna (0 = fora … 3 = dentro), linha acima da base]
 export const BROWS = {
-  fina: [[1, 0], [2, 0]], reta: [[0, 0], [1, 0], [2, 0], [3, 0]],
-  grossa: [[0, 0], [1, 0], [2, 0], [3, 0], [1, 1], [2, 1], [3, 1]],
-  arqueada: [[0, 0], [1, 1], [2, 1], [3, 0]], curta: [[2, 0], [3, 0]], nenhuma: [],
+  thin: [[1, 0], [2, 0]], straight: [[0, 0], [1, 0], [2, 0], [3, 0]],
+  thick: [[0, 0], [1, 0], [2, 0], [3, 0], [1, 1], [2, 1], [3, 1]],
+  arched: [[0, 0], [1, 1], [2, 1], [3, 0]], short: [[2, 0], [3, 0]], none: [],
 };
 export const MOUTHS = {
-  pequena: [[-1, 1, 'm'], [0, 1, 'm']],
-  sorriso: [[-1, 1, 'm'], [0, 1, 'm'], [-2, 2, 'm'], [1, 2, 'm']],
-  aberta:  [[-1, 2, 'e'], [0, 2, 'e'], [-1, 1, 'l'], [0, 1, 'l']],
-  presas:  [[-2, 1, 'm'], [-1, 1, 'm'], [0, 1, 'm'], [1, 1, 'm'], [-2, 2, 'd'], [1, 2, 'd']],
-  caninos: [[-2, 2, 'm'], [-1, 2, 'm'], [0, 2, 'm'], [1, 2, 'm'], [-2, 1, 'd'], [1, 1, 'd']],
-  linha:   [[-2, 1, 'm'], [-1, 1, 'm'], [0, 1, 'm'], [1, 1, 'm']],
-  triste:  [[-1, 2, 'm'], [0, 2, 'm'], [-2, 1, 'm'], [1, 1, 'm']],
-  lingua:  [[-2, 2, 'm'], [-1, 2, 'm'], [0, 2, 'm'], [1, 2, 'm'], [-1, 1, 'l'], [0, 1, 'l']],
-  dentes:  [[-2, 2, 'd'], [-1, 2, 'd'], [0, 2, 'd'], [1, 2, 'd'], [-1, 1, 'e'], [0, 1, 'e']],
-  gato:    [[-3, 2, 'm'], [-2, 1, 'm'], [-1, 2, 'm'], [0, 2, 'm'], [1, 1, 'm'], [2, 2, 'm']],
+  small: [[-1, 1, 'm'], [0, 1, 'm']],
+  smile: [[-1, 1, 'm'], [0, 1, 'm'], [-2, 2, 'm'], [1, 2, 'm']],
+  open:  [[-1, 2, 'e'], [0, 2, 'e'], [-1, 1, 'l'], [0, 1, 'l']],
+  tusks:  [[-2, 1, 'm'], [-1, 1, 'm'], [0, 1, 'm'], [1, 1, 'm'], [-2, 2, 'd'], [1, 2, 'd']],
+  fangs: [[-2, 2, 'm'], [-1, 2, 'm'], [0, 2, 'm'], [1, 2, 'm'], [-2, 1, 'd'], [1, 1, 'd']],
+  line:   [[-2, 1, 'm'], [-1, 1, 'm'], [0, 1, 'm'], [1, 1, 'm']],
+  sad:  [[-1, 2, 'm'], [0, 2, 'm'], [-2, 1, 'm'], [1, 1, 'm']],
+  tongue:  [[-2, 2, 'm'], [-1, 2, 'm'], [0, 2, 'm'], [1, 2, 'm'], [-1, 1, 'l'], [0, 1, 'l']],
+  teeth:  [[-2, 2, 'd'], [-1, 2, 'd'], [0, 2, 'd'], [1, 2, 'd'], [-1, 1, 'e'], [0, 1, 'e']],
+  cat:    [[-3, 2, 'm'], [-2, 1, 'm'], [-1, 2, 'm'], [0, 2, 'm'], [1, 1, 'm'], [2, 2, 'm']],
   // usadas pelas expressões
-  risada:  [[-2, 2, 'e'], [-1, 2, 'e'], [0, 2, 'e'], [1, 2, 'e'], [-2, 1, 'e'], [-1, 1, 'l'], [0, 1, 'l'], [1, 1, 'e'], [-1, 0, 'e'], [0, 0, 'e']],
-  bravo:   [[-2, 2, 'm'], [-1, 2, 'm'], [0, 2, 'm'], [1, 2, 'm'], [-2, 1, 'd'], [-1, 1, 'd'], [0, 1, 'd'], [1, 1, 'd']],
+  laugh:  [[-2, 2, 'e'], [-1, 2, 'e'], [0, 2, 'e'], [1, 2, 'e'], [-2, 1, 'e'], [-1, 1, 'l'], [0, 1, 'l'], [1, 1, 'e'], [-1, 0, 'e'], [0, 0, 'e']],
+  snarl:   [[-2, 2, 'm'], [-1, 2, 'm'], [0, 2, 'm'], [1, 2, 'm'], [-2, 1, 'd'], [-1, 1, 'd'], [0, 1, 'd'], [1, 1, 'd']],
   oh:      [[-1, 2, 'e'], [0, 2, 'e'], [-1, 1, 'e'], [0, 1, 'e']],
   // 'g' = gosma escura dentro da boca, escorrendo pelo queixo
-  baba:    [[-2, 3, 'm'], [-1, 3, 'm'], [0, 3, 'm'], [1, 3, 'm'], [-2, 2, 'g'], [-1, 2, 'g'], [0, 2, 'g'], [1, 2, 'g'], [-1, 1, 'g'], [0, 1, 'g'], [-1, 0, 'g']],
-  sorrisoBaba: [[-3, 2, 'm'], [-2, 1, 'm'], [-1, 1, 'm'], [0, 1, 'm'], [1, 1, 'm'], [2, 2, 'm'], [-2, 0, 'g'], [1, 0, 'g']],
-  gritoBaba: [[-3, 3, 'm'], [-2, 3, 'm'], [-1, 3, 'm'], [0, 3, 'm'], [1, 3, 'm'], [2, 3, 'm'], [-3, 2, 'g'], [-2, 2, 'g'], [-1, 2, 'g'], [0, 2, 'g'], [1, 2, 'g'], [2, 2, 'g'],
+  drool:    [[-2, 3, 'm'], [-1, 3, 'm'], [0, 3, 'm'], [1, 3, 'm'], [-2, 2, 'g'], [-1, 2, 'g'], [0, 2, 'g'], [1, 2, 'g'], [-1, 1, 'g'], [0, 1, 'g'], [-1, 0, 'g']],
+  droolSmile: [[-3, 2, 'm'], [-2, 1, 'm'], [-1, 1, 'm'], [0, 1, 'm'], [1, 1, 'm'], [2, 2, 'm'], [-2, 0, 'g'], [1, 0, 'g']],
+  droolScream: [[-3, 3, 'm'], [-2, 3, 'm'], [-1, 3, 'm'], [0, 3, 'm'], [1, 3, 'm'], [2, 3, 'm'], [-3, 2, 'g'], [-2, 2, 'g'], [-1, 2, 'g'], [0, 2, 'g'], [1, 2, 'g'], [2, 2, 'g'],
     [-2, 1, 'g'], [-1, 1, 'g'], [0, 1, 'g'], [1, 1, 'g'], [-2, 0, 'g'], [1, 0, 'g']],
 };
 // Como cada expressão altera o rosto
 export const EXPRESSIONS = {
-  neutro:   {},
-  feliz:    { boca: (b) => (['presas', 'caninos', 'gato', 'dentes', 'lingua'].includes(b) ? b : 'sorriso'), olhos: 'semBaixo' },
-  triste:   { boca: () => 'triste', olhos: 'tristes', brow: (c) => (c >= 2 ? 1 : 0) },
-  raiva:    { boca: (b) => (b === 'presas' ? 'presas' : 'bravo'), olhos: 'bravos', brow: (c) => (c >= 2 ? -1 : 0) },
-  rindo:    { boca: () => 'risada', eyesOverride: 'feliz', brow: () => 1 },
-  surpreso: { boca: () => 'oh', brow: () => 1 },
+  neutral:   {},
+  happy:    { mouth: (b) => (['tusks', 'fangs', 'cat', 'teeth', 'tongue'].includes(b) ? b : 'smile'), eyes: 'noBottom' },
+  sad:   { mouth: () => 'sad', eyes: 'sad', brow: (c) => (c >= 2 ? 1 : 0) },
+  angry:    { mouth: (b) => (b === 'tusks' ? 'tusks' : 'snarl'), eyes: 'angry', brow: (c) => (c >= 2 ? -1 : 0) },
+  laughing:    { mouth: () => 'laugh', eyesOverride: 'happy', brow: () => 1 },
+  surprised: { mouth: () => 'oh', brow: () => 1 },
   // palpebra: quanto o olho fica fechado parado (1 = meio fechado); corar: rubor forte
-  babando:  { boca: () => 'baba', brow: () => 1, flush: true },
-  malicia:  { boca: () => 'sorrisoBaba', lid: 1, brow: (c) => (c >= 2 ? -1 : 0), flush: true },
-  tedio:    { boca: () => 'pequena', lid: 1 },
-  loucura:  { boca: () => 'gritoBaba', eyesOverride: 'arregalado', brow: () => 1, flush: true },
+  drooling:  { mouth: () => 'drool', brow: () => 1, flush: true },
+  sly:  { mouth: () => 'droolSmile', lid: 1, brow: (c) => (c >= 2 ? -1 : 0), flush: true },
+  bored:    { mouth: () => 'small', lid: 1 },
+  crazed:  { mouth: () => 'droolScream', eyesOverride: 'wide', brow: () => 1, flush: true },
 };
 // ---------------- vida no rosto: piscar, fala e detalhes ----------------
 /** Formas da boca durante a fala (além de 'fechada', que é a boca da config/expressão). */
-export const MOUTH_SHAPES = ['fechada', 'entreaberta', 'aberta', 'o'];
+export const MOUTH_SHAPES = ['closed', 'ajar', 'open', 'o'];
 const SPEECH = {
   // [x, y, tipo]; 'S' = lábio superior (vira dente em bocas de dentes)
-  entreaberta: [[-1, 2, 'S'], [0, 2, 'S'], [-1, 1, 'e'], [0, 1, 'e']],
-  aberta:      [[-1, 2, 'S'], [0, 2, 'S'], [-1, 1, 'e'], [0, 1, 'e'], [-1, 0, 'l'], [0, 0, 'l']],
+  ajar: [[-1, 2, 'S'], [0, 2, 'S'], [-1, 1, 'e'], [0, 1, 'e']],
+  open:      [[-1, 2, 'S'], [0, 2, 'S'], [-1, 1, 'e'], [0, 1, 'e'], [-1, 0, 'l'], [0, 0, 'l']],
   o:           [[-1, 2, 'e'], [0, 2, 'e'], [-1, 1, 'e'], [0, 1, 'e'], [-1, 0, 'm'], [0, 0, 'm']],
 };
-export const SCARS = ['nenhuma', 'olho', 'bochecha', 'queixo'];
-export const FACE_PAINTS = ['nenhuma', 'tribal', 'faixa', 'pontos', 'riscas'];
+export const SCARS = ['none', 'eye', 'cheek', 'chin'];
+export const FACE_PAINTS = ['none', 'tribal', 'band', 'dots', 'stripes'];
 
 /** Nome do estilo de olho efetivo (a expressão 'rindo' troca os olhos). */
-export const eyeStyle = (cfg) => ((EXPRESSIONS[cfg.expressao] || EXPRESSIONS.neutro).eyesOverride || cfg.olhos);
+export const eyeStyle = (cfg) => ((EXPRESSIONS[cfg.expression] || EXPRESSIONS.neutral).eyesOverride || cfg.eyes);
 /** Normaliza o estado: piscar 0|1|2 (olhos que já são fechados ignoram) e boca em MOUTH_SHAPES. */
 export function normalizeState(cfg, state = {}) {
   let blink = Math.max(0, Math.min(2, Math.round(Number(state.blink) || 0)));
-  if (eyeStyle(cfg) === 'feliz') blink = 0;
-  const boca = MOUTH_SHAPES.includes(state.boca) ? state.boca : 'fechada';
-  return { blink, boca };
+  if (eyeStyle(cfg) === 'happy') blink = 0;
+  const mouth = MOUTH_SHAPES.includes(state.mouth) ? state.mouth : 'closed';
+  return { blink, mouth };
 }
 
-// Aplica a pálpebra às linhas do olho. Devolve [{ i, linha }] (i = deslocamento abaixo do topo) e o i do "topo" visível.
+// Aplica a pálpebra às linhas do olho. Devolve [{ i, row }] (i = deslocamento abaixo do topo) e o i do "topo" visível.
 function lid(rows, blink) {
   const n = rows.length;
-  const all = rows.map((linha, i) => ({ i, linha }));
+  const all = rows.map((row, i) => ({ i, row }));
   if (!blink) return { rows: all, top: 0 };
-  if (blink === 1) {                       // meio fechado: some a metade de cima e a primeira linha restante vira cílio
+  if (blink === 1) {                       // meio fechado: some a metade de cima e a primeira row restante vira cílio
     const cut = n >= 3 ? Math.floor(n / 2) : n - 1;
-    const rows = all.slice(cut).map((r) => ({ i: r.i, linha: r.linha.slice() }));
-    if (n >= 3) rows[0].linha = rows[0].linha.map((ch) => (ch === '.' ? '.' : 'L'));
+    const rows = all.slice(cut).map((r) => ({ i: r.i, row: r.row.slice() }));
+    if (n >= 3) rows[0].row = rows[0].row.map((ch) => (ch === '.' ? '.' : 'L'));
     return { rows, top: cut };
   }
-  // fechado: uma linha de cílios na altura do "chão" do olho
+  // fechado: uma row de cílios na altura do "chão" do olho
   let a = 99, b = -1;
   for (const l of rows) l.forEach((ch, j) => { if (ch !== '.') { a = Math.min(a, j); b = Math.max(b, j); } });
   if (b - a < 2) { a = Math.max(0, a - 1); b = Math.min(3, b + 1); }
   const i = n >= 3 ? n - 2 : n - 1;
-  const linha = Array.from({ length: 4 }, (_, j) => (j >= a && j <= b ? 'L' : '.'));
-  return { rows: [{ i, linha }], top: i };
+  const row = Array.from({ length: 4 }, (_, j) => (j >= a && j <= b ? 'L' : '.'));
+  return { rows: [{ i, row }], top: i };
 }
 
 /**
  * Monta o mapa "x,y" → cor do rosto (pixels pintados na frente plana, grade 16×16, rosto em x -8..7).
  * @param {object} cfg configuração normalizada
- * @param {{ blink?: 0|1|2, boca?: 'fechada'|'entreaberta'|'aberta'|'o' }} [state] vida do rosto; vazio = rosto parado
+ * @param {{ blink?: 0|1|2, mouth?: 'closed'|'ajar'|'open'|'o' }} [state] vida do rosto; vazio = rosto parado
  */
 export function buildFace(cfg, state = {}) {
-  const { blink, boca: mouthShape } = normalizeState(cfg, state);
-  const r = new Map(), pele = color(cfg.pele), iris = color(cfg.corOlhos), hairCol = color(cfg.corCabelo);
-  const ex = EXPRESSIONS[cfg.expressao] || EXPRESSIONS.neutro;
+  const { blink, mouth: mouthShape } = normalizeState(cfg, state);
+  const r = new Map(), skin = color(cfg.skin), iris = color(cfg.eyeColor), hairCol = color(cfg.hairColor);
+  const ex = EXPRESSIONS[cfg.expression] || EXPRESSIONS.neutral;
   const palette = (c) => ({
     L: [0.025, 0.012, 0.008], H: [1, 1, 1], S: [0.88, 0.89, 0.92], P: [0.01, 0.01, 0.01],
-    D: darken(c, 0.45), M: c, G: mix(c, 'FFFFFF', 0.45), b: darken(pele, 0.62),
+    D: darken(c, 0.45), M: c, G: mix(c, 'FFFFFF', 0.45), b: darken(skin, 0.62),
   });
-  // corOlhos2 (opcional): heterocromia, pinta o olho esquerdo (x >= 0)
-  const pal = palette(iris), palL = cfg.corOlhos2 ? palette(color(cfg.corOlhos2)) : pal;
-  const o = EYES[ex.eyesOverride || cfg.olhos] || EYES.anime;
+  // eyeColor2 (opcional): heterocromia, pinta o olho esquerdo (x >= 0)
+  const pal = palette(iris), palL = cfg.eyeColor2 ? palette(color(cfg.eyeColor2)) : pal;
+  const o = EYES[ex.eyesOverride || cfg.eyes] || EYES.anime;
   let rows = o.l.map(l => [...l]);
   if (rows.length >= 3) {
-    if (ex.olhos === 'semBaixo') rows = rows.slice(0, -1);
-    if (ex.olhos === 'bravos') { rows[0][2] = '.'; rows[0][3] = '.'; rows[1][2] = 'L'; rows[1][3] = 'L'; }
-    if (ex.olhos === 'tristes') { rows[0][0] = '.'; rows[0][1] = '.'; rows[1][0] = 'L'; rows[1][1] = 'L'; }
+    if (ex.eyes === 'noBottom') rows = rows.slice(0, -1);
+    if (ex.eyes === 'angry') { rows[0][2] = '.'; rows[0][3] = '.'; rows[1][2] = 'L'; rows[1][3] = 'L'; }
+    if (ex.eyes === 'sad') { rows[0][0] = '.'; rows[0][1] = '.'; rows[1][0] = 'L'; rows[1][1] = 'L'; }
   }
-  const olhos = new Set();                   // células ocupadas pelos olhos (detalhes não pintam por cima)
+  const eyes = new Set();                   // células ocupadas pelos olhos (detalhes não pintam por cima)
   const lids = lid(rows, Math.max(blink, ex.lid || 0));
-  for (const { i, linha } of lids.rows) linha.forEach((ch, j) => {
+  for (const { i, row } of lids.rows) row.forEach((ch, j) => {
     if (ch === '.') return;
     const y = o.y - i;
     r.set((-6 + j) + ',' + y, pal[ch]); r.set((5 - j) + ',' + y, palL[ch]);
-    olhos.add((-6 + j) + ',' + y); olhos.add((5 - j) + ',' + y);
+    eyes.add((-6 + j) + ',' + y); eyes.add((5 - j) + ',' + y);
   });
-  if (o.lash && ex.olhos !== 'bravos' && ex.olhos !== 'tristes') {
+  if (o.lash && ex.eyes !== 'angry' && ex.eyes !== 'sad') {
     const yc = o.y - lids.top;
-    for (const x of [-7, 6]) { r.set(x + ',' + yc, pal.L); r.set(x + ',' + (yc + 1), pal.L); olhos.add(x + ',' + yc); olhos.add(x + ',' + (yc + 1)); }
+    for (const x of [-7, 6]) { r.set(x + ',' + yc, pal.L); r.set(x + ',' + (yc + 1), pal.L); eyes.add(x + ',' + yc); eyes.add(x + ',' + (yc + 1)); }
   }
   const brow = darken(mix(hairCol, [0.05, 0.03, 0.02], 0.4), 0.9);
   const browBase = o.y >= 8 ? 10 : 9;
-  for (const [c, dy] of BROWS[cfg.sobrancelha] || BROWS.fina) {
+  for (const [c, dy] of BROWS[cfg.brows] || BROWS.thin) {
     const y = browBase + dy + (ex.brow ? ex.brow(c) : 0);
     r.set((-6 + c) + ',' + y, brow); r.set((5 - c) + ',' + y, brow);
   }
   // sardas (sob o rubor): pontinhos nas bochechas, levemente assimétricos
-  const free = (x, y) => !olhos.has(x + ',' + y);
+  const free = (x, y) => !eyes.has(x + ',' + y);
   const dab = (list, c) => { for (const [x, y] of list) if (free(x, y)) r.set(x + ',' + y, c); };
-  if (cfg.sardas) dab([[-7, 3], [-6, 4], [-4, 3], [-5, 2], [-3, 4], [6, 3], [4, 4], [3, 3], [5, 2], [2, 2]], mix(pele, '8A4B2A', 0.5));
-  if (cfg.rubor || cfg.expressao === 'rindo') for (const x of [-6, -5, 4, 5]) r.set(x + ',3', mix(pele, 'E8737A', 0.45));
-  if (ex.flush) dab([[-7, 3], [-6, 3], [-5, 3], [-4, 3], [3, 3], [4, 3], [5, 3], [6, 3], [-6, 2], [-5, 2], [4, 2], [5, 2]], mix(pele, 'E8606A', 0.62));
+  if (cfg.freckles) dab([[-7, 3], [-6, 4], [-4, 3], [-5, 2], [-3, 4], [6, 3], [4, 4], [3, 3], [5, 2], [2, 2]], mix(skin, '8A4B2A', 0.5));
+  if (cfg.blush || cfg.expression === 'laughing') for (const x of [-6, -5, 4, 5]) r.set(x + ',3', mix(skin, 'E8737A', 0.45));
+  if (ex.flush) dab([[-7, 3], [-6, 3], [-5, 3], [-4, 3], [3, 3], [4, 3], [5, 3], [6, 3], [-6, 2], [-5, 2], [4, 2], [5, 2]], mix(skin, 'E8606A', 0.62));
   // pintura facial (sobre as bochechas, nunca sobre os olhos)
-  const paint = color(cfg.corPintura || 'B53A2E');
+  const paint = color(cfg.paintColor || 'B53A2E');
   const n = rows.length, bottom = o.y - n + 1;
   const mirror = (l) => l.flatMap(([x, y]) => [[x, y], [-1 - x, y]]);
-  switch (cfg.pinturaFacial) {
+  switch (cfg.facePaint) {
     case 'tribal': dab(mirror([[-7, 4], [-6, 4], [-5, 4], [-7, 2], [-6, 2], [-5, 2]]), paint); break;
-    case 'faixa': {
+    case 'band': {
       const m = o.y - Math.floor((n - 1) / 2);
       for (const y of [m + 1, m, m - 1]) for (let x = -8; x < 8; x++) if (free(x, y)) r.set(x + ',' + y, paint);
       break;
     }
-    case 'pontos': dab(mirror([[-7, 4], [-6, 2], [-4, 2]]).concat([[-1, 12], [0, 12]]), paint); break;
-    case 'riscas': dab(mirror([[-6, bottom - 1], [-6, bottom - 2], [-6, bottom - 3], [-4, bottom - 1], [-4, bottom - 2]]).filter(([, y]) => y >= 1), paint); break;
+    case 'dots': dab(mirror([[-7, 4], [-6, 2], [-4, 2]]).concat([[-1, 12], [0, 12]]), paint); break;
+    case 'stripes': dab(mirror([[-6, bottom - 1], [-6, bottom - 2], [-6, bottom - 3], [-4, bottom - 1], [-4, bottom - 2]]).filter(([, y]) => y >= 1), paint); break;
   }
   // cicatriz
-  const scarKind = cfg.cicatriz === true ? 'olho' : cfg.cicatriz;
-  const scarColor = darken(mix(pele, 'B03A3A', 0.55), 0.9);
-  if (scarKind === 'olho') for (const [x, y] of [[4, o.y + 1], [4, o.y], [3, o.y - 1], [3, o.y - 2], [2, o.y - 3]]) r.set(x + ',' + y, scarColor);
-  else if (scarKind === 'bochecha') dab([[-7, 4], [-6, 3], [-5, 2], [-4, 1]], scarColor);
-  else if (scarKind === 'queixo') dab([[3, 2], [3, 1], [3, 0]], scarColor);
+  const scarKind = cfg.scar === true ? 'eye' : cfg.scar;
+  const scarColor = darken(mix(skin, 'B03A3A', 0.55), 0.9);
+  if (scarKind === 'eye') for (const [x, y] of [[4, o.y + 1], [4, o.y], [3, o.y - 1], [3, o.y - 2], [2, o.y - 3]]) r.set(x + ',' + y, scarColor);
+  else if (scarKind === 'cheek') dab([[-7, 4], [-6, 3], [-5, 2], [-4, 1]], scarColor);
+  else if (scarKind === 'chin') dab([[3, 2], [3, 1], [3, 0]], scarColor);
   // boca (por último: nunca é coberta por detalhes)
-  const bc = { m: darken(mix(pele, 'A0403C', 0.6), 0.9), e: [0.12, 0.02, 0.02], l: color('D9666E'), d: [0.95, 0.95, 0.92], g: [0.05, 0.035, 0.05] };
-  const mouthName = ex.boca ? ex.boca(cfg.boca) : cfg.boca;
-  const base = MOUTHS[mouthName] || MOUTHS.pequena;
-  if (mouthShape === 'fechada') { for (const [x, y, t] of base) r.set(x + ',' + y, bc[t]); }
+  const bc = { m: darken(mix(skin, 'A0403C', 0.6), 0.9), e: [0.12, 0.02, 0.02], l: color('D9666E'), d: [0.95, 0.95, 0.92], g: [0.05, 0.035, 0.05] };
+  const mouthName = ex.mouth ? ex.mouth(cfg.mouth) : cfg.mouth;
+  const base = MOUTHS[mouthName] || MOUTHS.small;
+  if (mouthShape === 'closed') { for (const [x, y, t] of base) r.set(x + ',' + y, bc[t]); }
   else {
     // mantém os cantos/presas da boca atual (fora das 2 colunas centrais) e abre o meio
     for (const [x, y, t] of base) if (x < -1 || x > 0) r.set(x + ',' + y, bc[t]);
-    const upperLip = ['dentes', 'risada'].includes(mouthName) ? 'd' : 'm';
+    const upperLip = ['teeth', 'laugh'].includes(mouthName) ? 'd' : 'm';
     for (const [x, y, t] of SPEECH[mouthShape]) r.set(x + ',' + y, bc[t === 'S' ? upperLip : t]);
   }
   return r;
@@ -267,23 +267,23 @@ export function buildFace(cfg, state = {}) {
  * Cache das geometrias da cabeça por estado (piscar × boca) para uma configuração fixa.
  * Trocar `malha.geometry = cache.obter(estado)` não aloca nada depois que a geometria existe.
  * @param {object} cfg configuração normalizada (copiada: mudou a expressão/olhos? crie outro cache)
- * @param {THREE.ColorRepresentation|number[]} pele cor da pele do contexto (o mesmo que geometriaCabeca recebe)
+ * @param {THREE.ColorRepresentation|number[]} skin cor da pele do contexto (o mesmo que geometriaCabeca recebe)
  * @param {number} [bake]
  */
-export function faceGeometries(cfg, pele, bake = 0) {
+export function faceGeometries(cfg, skin, bake = 0) {
   const c = { ...cfg };
   /** @type {Map<string, THREE.BufferGeometry>} */
   const map = new Map();
   const cache = {
     /** Geometria do estado (criada na primeira vez). */
     get(state = {}) {
-      const e = normalizeState(c, state), k = e.blink + '|' + e.boca;
+      const e = normalizeState(c, state), k = e.blink + '|' + e.mouth;
       let g = map.get(k);
-      if (!g) { g = headGeometry(buildFace(c, e), pele, bake); map.set(k, g); }
+      if (!g) { g = headGeometry(buildFace(c, e), skin, bake); map.set(k, g); }
       return g;
     },
     /** Gera já todas as combinações (piscar × boca) para não haver pausa depois. */
-    prepare() { for (const blink of [0, 1, 2]) for (const boca of MOUTH_SHAPES) cache.get({ blink, boca }); return cache; },
+    prepare() { for (const blink of [0, 1, 2]) for (const mouth of MOUTH_SHAPES) cache.get({ blink, mouth }); return cache; },
     /** Quantas geometrias existem agora. */
     get size() { return map.size; },
     /** Libera todas as geometrias (GPU). */

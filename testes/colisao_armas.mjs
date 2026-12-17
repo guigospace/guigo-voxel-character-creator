@@ -21,7 +21,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { lerArgs, carregar, formatarTempo, RAIZ } from './comum.mjs';
+import { lerArgs, carregar, formatarTempo, RAIZ, ant } from './comum.mjs';
 import { registrarGrupo, registrarPar, medirPersonagem, PARES, GRUPOS } from './colisao.mjs';
 import { malhasDe, caminhoDe } from './comum.mjs';
 
@@ -35,31 +35,32 @@ const limite = (args.limite !== undefined ? Number(args.limite) : 1) * VOXEL;
 // ---------- grupos e pares só das armas ----------
 PARES.length = 0;
 registrarGrupo('envelope', (m) => !!m.userData.envelopeTeste);
-registrarGrupo('armaReal', (m, c, s) => m.userData.weapon === 'espadaFlamejante');
+registrarGrupo('armaReal', (m, c, s) => m.userData.weapon === 'flamingSword');
 const ALVOS = ['cabeca', 'tronco', 'pernaD', 'pernaE'];
 for (const b of ALVOS) { registrarPar('envelope', b); registrarPar('armaReal', b); }
 
 // ---------- configurações ----------
+// os ids (rótulos do relatório e argumentos --arma / --corpos) usam os valores antigos
 const MAOS = [
   ...A.ARCHETYPE_IDS.map((id) => {
     const a = A.ARCHETYPES[id];
-    return { id, cfg: a.hands === 'left' ? { armaE: id } : { armaD: id } };
+    return { id: ant('weapon', id), cfg: a.hands === 'left' ? { leftWeapon: id } : { rightWeapon: id } };
   }),
-  { id: 'espada1M+escudo', cfg: { armaD: 'espada1M', armaE: 'escudo' } },
-  { id: 'adaga+adaga', cfg: { armaD: 'adaga', armaE: 'adaga' } },
-  { id: 'espadaFlamejante', cfg: { armaD: 'espadaFlamejante' }, real: true },
+  { id: 'espada1M+escudo', cfg: { rightWeapon: 'sword1H', leftWeapon: 'shield' } },
+  { id: 'adaga+adaga', cfg: { rightWeapon: 'dagger', leftWeapon: 'dagger' } },
+  { id: 'espadaFlamejante', cfg: { rightWeapon: 'flamingSword' }, real: true },
 ];
 const HEADWEAR = [
-  { id: 'cacheado', cfg: { cabelo: 'cacheado', cabeca: 'nenhum' } },
-  { id: 'chapeuMago', cfg: { cabelo: 'longo', cabeca: 'chapeuMago' } },
-  { id: 'chifresCarneiro', cfg: { cabelo: 'cacheado', cabeca: 'nenhum', acessorios: ['chifresCarneiro'] } },
-  { id: 'elmoViking', cfg: { cabelo: 'longo', cabeca: 'elmoViking', acessorios: ['barba'] } },
-  { id: 'capuz', cfg: { cabelo: 'longo', cabeca: 'capuz' } },
+  { id: 'cacheado', cfg: { hair: 'curly', headwear: 'none' } },
+  { id: 'chapeuMago', cfg: { hair: 'long', headwear: 'wizardHat' } },
+  { id: 'chifresCarneiro', cfg: { hair: 'curly', headwear: 'none', accessories: ['ramHorns'] } },
+  { id: 'elmoViking', cfg: { hair: 'long', headwear: 'vikingHelmet', accessories: ['beard'] } },
+  { id: 'capuz', cfg: { hair: 'long', headwear: 'hood' } },
 ];
-const ALTURAS = ['baixa', 'media', 'alta'], LARGURAS = ['estreita', 'media', 'larga'];
+const ALTURAS = ['short', 'medium', 'tall'], LARGURAS = ['narrow', 'medium', 'wide'];
 const CORPOS = [];
-for (const altura of ALTURAS) for (const largura of LARGURAS) CORPOS.push({ id: `${altura}/${largura}`, cfg: { altura, largura } });
-for (const altura of ALTURAS) for (const c of HEADWEAR) CORPOS.push({ id: `${altura}/${c.id}`, cfg: { altura, largura: altura === 'baixa' ? 'larga' : 'media', ...c.cfg } });
+for (const height of ALTURAS) for (const width of LARGURAS) CORPOS.push({ id: `${ant('height', height)}/${ant('width', width)}`, cfg: { height, width } });
+for (const height of ALTURAS) for (const c of HEADWEAR) CORPOS.push({ id: `${ant('height', height)}/${c.id}`, cfg: { height, width: height === 'short' ? 'wide' : 'medium', ...c.cfg } });
 const corpos = args.corpos ? CORPOS.filter((c) => String(args.corpos).split(',').includes(c.id)) : args.rapido ? CORPOS.filter((c, i) => i % 3 === 0) : CORPOS;
 const maos = args.arma ? MAOS.filter((m) => String(args.arma).split(',').includes(m.id)) : MAOS;
 

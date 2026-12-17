@@ -52,23 +52,23 @@ const BANGS_VOLUMINOUS = [[-8, 2, 3], [-6, 1, 9], [-5, 2, 11], [-3, 2, 10], [-1,
 const BANGS_SIDE = [[-8, 2, 6], [-6, 2, 10], [-4, 2, 12], [-2, 2, 13], [0, 2, 13], [2, 2, 14], [4, 2, 14], [6, 2, 11]];
 
 export const HAIRSTYLES = {
-  careca() {},
-  curto(H, hc) {
+  bald() {},
+  short(H, hc) {
     hairShell(H, hc, (x, y, z) => y >= 14 || nape(x, y, z) || (side(x) && y >= 3 && z <= 7));
     bangs(H, hc, BANGS_SHORT);
   },
-  espetado(H, hc, cfg) {
-    HAIRSTYLES.curto(H, hc);
+  spiky(H, hc, cfg) {
+    HAIRSTYLES.short(H, hc);
     const sp = [[0, 17, 0, 0, 23, 1], [-4, 17, 1, -7, 22, 3], [4, 17, 1, 7, 22, 3], [-2, 17, -4, -4, 23, -7], [3, 17, -4, 5, 22, -8],
       [0, 15, -7, 0, 18, -13], [-6, 14, -5, -11, 17, -8], [6, 14, -5, 11, 17, -8], [-7, 15, 3, -11, 18, 5], [7, 15, 3, 11, 18, 5], [0, 16, 5, 1, 19, 10]];
     sp.forEach(([a, b, c, d, e, f], i) => H.line(a, b, c, d, e, f, 2, 0.4, (x, y, z) => hc(x, y, z, i)));
   },
-  chanel(H, hc) {
+  bob(H, hc) {
     hairShell(H, hc, (x, y, z) => y >= 13 || nape(x, y, z) || (side(x) && y >= 1), 1);
     for (const x of [-9, 8]) for (let y = 1; y < 17; y++) for (let z = -6; z < 8; z++) H.set(x, y, z, hc(x, y, z, 1, y < 3));
     bangs(H, hc, [[-8, 2, 2], [-6, 12, 11], [6, 2, 2]]);
   },
-  longo(H, hc) {
+  long(H, hc) {
     hairShell(H, hc, (x, y, z) => y >= 13 || z <= 0 || (side(x) && y >= 0));
     for (let x = -9; x < 9; x++) {
       const b = -15 + Math.floor(hash(x, 3) * 5);
@@ -82,20 +82,20 @@ export const HAIRSTYLES = {
     }
     bangs(H, hc, BANGS_ANIME);
   },
-  rabo(H, hc, cfg) {
+  ponytail(H, hc, cfg) {
     hairShell(H, hc, (x, y, z) => y >= 13 || nape(x, y, z) || (side(x) && y >= 2 && z <= 7));
     bangs(H, hc, BANGS_ANIME);
-    const ribbon = color(cfg.corSuperior2);
+    const ribbon = color(cfg.topColor2);
     H.box(-2, 10, -HZ - 3, 2, 13, -HZ - 1, (x, y) => y === 10 ? darken(ribbon, 0.75) : ribbon);
     for (let y = -14; y < 12; y++) {
       const zc = -HZ - 4 - Math.round(1.6 * Math.sin((12 - y) / 7)), w = y > 4 ? 2 : y > -6 ? 2 : 1;
       H.box(-w, y, zc - (y > 4 ? 1 : 0), w, y + 1, zc + 1, (x, yy, z) => hc(x, yy + 6, z, 11, yy < -12));
     }
   },
-  chiquinhas(H, hc, cfg) {
+  pigtails(H, hc, cfg) {
     hairShell(H, hc, (x, y, z) => y >= 13 || nape(x, y, z) || (side(x) && y >= 2 && z <= 7));
     bangs(H, hc, BANGS_ANIME);
-    const ribbon = color(cfg.corSuperior2);
+    const ribbon = color(cfg.topColor2);
     for (const s of [-1, 1]) {
       const xb = s < 0 ? -11 : 9;
       H.box(xb, 10, -2, xb + 2, 13, 1, ribbon);
@@ -105,20 +105,20 @@ export const HAIRSTYLES = {
       }
     }
   },
-  coque(H, hc, cfg) {
+  bun(H, hc, cfg) {
     hairShell(H, hc, (x, y, z) => y >= 13 || nape(x, y, z) || (side(x) && y >= 2 && z <= 7));
     bangs(H, hc, BANGS_SIDE);
     H.ellipsoid(0, 15, -8, 4.6, 4.2, 4.6, (x, y, z) => hc(x, y, z, 6), false, (x, y, z) => (noise(x, y, z, 2, 5) - 0.5) * 0.25);
-    H.box(-3, 13, -6, 3, 14, -4, color(cfg.corSuperior2));
+    H.box(-3, 13, -6, 3, 14, -4, color(cfg.topColor2));
   },
-  moicano(H, hc) {
+  mohawk(H, hc) {
     hairShell(H, hc, (x, y, z) => Math.abs(x + 0.5) <= 2.5 && y >= 13);
     for (let x = -2; x < 2; x++) for (let z = -8; z < 7; z++) {
       const h = 21 - Math.abs(z + 1) * 0.35 + (hash(x, z) - 0.5);
       for (let y = 16; y < h; y++) H.set(x, y, z, hc(x, y, z, 2, y > h - 2));
     }
   },
-  cacheado(H, hc) {
+  curly(H, hc) {
     H.ellipsoid(0, 10, -1, 12.5, 10.5, 11.5, (x, y, z) => {
       if (cellInHead(x, y, z)) return null;
       if (z >= 5 && y <= 12 && Math.abs(x + 0.5) <= 7.5) return null;
@@ -129,8 +129,8 @@ export const HAIRSTYLES = {
     bangs(H, hc, [[-8, 2, 8], [-6, 2, 11], [-4, 3, 12], [-1, 2, 11], [1, 3, 12], [4, 2, 11], [6, 2, 8]]);
   },
   // longo, armado e ondulado até o quadril, com mechas laterais que se abrem como orelhas (presas por grampos)
-  volumoso(H, hc, cfg) {
-    const background = cfg.corCabelo2 ? color(cfg.corCabelo2) : null;
+  voluminous(H, hc, cfg) {
+    const background = cfg.hairColor2 ? color(cfg.hairColor2) : null;
     // camada de dentro (perto do corpo) e as pontas puxam para a cor das pontas
     const shade = (x, y, z, strand, inner) => {
       const c = hc(x, y, z, strand, false);
@@ -177,7 +177,7 @@ export const HAIRSTYLES = {
       H.set(x, y, z, shade(x, y, z, 10 + s + (k >> 1), Math.max(0, (6 - y) / 14) + (z < -HZ ? 0.15 : 0)));
     }
     // mechas-orelha: saem dos lados, caem e viram a ponta para cima
-    const hairClip = color(cfg.corAcessorio || '3A2A3A');
+    const hairClip = color(cfg.accessoryColor || '3A2A3A');
     for (const s of [-1, 1]) {
       for (let i = 0; i <= 14; i++) {
         const t = i / 14, cx = s * (8 + 11 * t), cy = 12 - 7.5 * t + 6 * t ** 4;
@@ -189,55 +189,55 @@ export const HAIRSTYLES = {
     }
     bangs(H, hc, BANGS_VOLUMINOUS);
   },
-  tranca(H, hc, cfg) {
+  braid(H, hc, cfg) {
     hairShell(H, hc, (x, y, z) => y >= 13 || nape(x, y, z) || (side(x) && y >= 2 && z <= 7));
     bangs(H, hc, BANGS_SIDE);
     for (let y = -17; y < 10; y++) {
       const ph = Math.floor((y + 40) / 2) % 2, xc = ph ? 0 : -1;
       H.box(xc - 1, y, -HZ - 3, xc + 2, y + 1, -HZ - 1, (x, yy, z) => (yy % 2 === 0 ? darken(hc(x, yy + 6, z, 3), 0.82) : hc(x, yy + 6, z, 3)));
     }
-    H.box(-2, -18, -HZ - 3, 2, -16, -HZ - 1, color(cfg.corSuperior2));
+    H.box(-2, -18, -HZ - 3, 2, -16, -HZ - 1, color(cfg.topColor2));
     H.ellipsoid(-0.5, -20, -HZ - 2, 2, 2.5, 1.5, (x, y, z) => hc(x, y + 6, z, 9, true));
   },
 };
 
-// mecha de outra cor na franja (cfg.corMecha), por cima de qualquer cabelo
+// mecha de outra cor na franja (cfg.streakColor), por cima de qualquer cabelo
 export function hairStreak(H, cfg) {
-  if (!cfg.corMecha) return;
-  const c = color(cfg.corMecha);
+  if (!cfg.streakColor) return;
+  const c = color(cfg.streakColor);
   for (const e of H.cells.values()) if (e.z >= HZ && (e.x === 1 || e.x === 2) && e.y >= 9)
     H.set(e.x, e.y, e.z, darken(c, 0.9 + 0.1 * hash(e.x, e.y, 5)));
 }
 
 // ---------------- acessórios de cabeça ----------------
 export function headAccessories(H, cfg, hc) {
-  const acc = new Set(cfg.acessorios || []), pele = color(cfg.pele), ca = color(cfg.corAcessorio);
-  if (acc.has('orelhasElficas')) for (const s of [-1, 1]) for (let k = 0; k < 6; k++) {
+  const acc = new Set(cfg.accessories || []), skin = color(cfg.skin), ca = color(cfg.accessoryColor);
+  if (acc.has('elfEars')) for (const s of [-1, 1]) for (let k = 0; k < 6; k++) {
     const x = s < 0 ? -9 - k : 8 + k, y0 = 6 + Math.floor(k * 0.6), y1 = 9 + Math.floor(k * 0.9);
     for (let y = y0; y < y1 + (k === 5 ? 1 : 0); y++) for (let z = -2; z < 0; z++)
-      H.set(x, y, z, z === -1 && k < 4 && y > y0 && y < y1 - 1 ? mix(pele, 'D07070', 0.3) : pele);
+      H.set(x, y, z, z === -1 && k < 4 && y > y0 && y < y1 - 1 ? mix(skin, 'D07070', 0.3) : skin);
   }
-  if (acc.has('orelhasFelinas')) for (const s of [-1, 1]) for (let k = 0; k < 6; k++) {
+  if (acc.has('catEars')) for (const s of [-1, 1]) for (let k = 0; k < 6; k++) {
     const w = 6 - k, cx = s * 5.5 - 0.5;
     for (let x = Math.round(cx - w / 2); x < Math.round(cx - w / 2) + w; x++) for (let z = -2; z < 1; z++) {
       const edge = x === Math.round(cx - w / 2) || x === Math.round(cx - w / 2) + w - 1 || k >= 4;
       H.set(x, 16 + k, z, z === 0 && !edge ? color('F2A7B0') : hc(x, 16 + k, z, 9));
     }
   }
-  if (acc.has('chifres')) for (const s of [-1, 1])
+  if (acc.has('horns')) for (const s of [-1, 1])
     H.curve([[s * 4.5, 15, 3], [s * 5.5, 18, 3], [s * 6.5, 20.5, 0.5], [s * 6.8, 21.5, -2.5], [s * 6.2, 21.8, -5]], 1.9, 0.5,
       (x, y, z, t) => mix(ca, mix(ca, 'E8D8C0', 0.6), t));
-  // chifres curvos (de cabra): sobem, curvam para trás e descem; corAcessorio2 pinta o da esquerda
-  if (acc.has('chifresCurvos')) for (const s of [-1, 1]) {
-    const base = s < 0 ? ca : color(cfg.corAcessorio2 || cfg.corAcessorio), pale = mix(base, 'FFFFFF', 0.28);
+  // chifres curvos (de cabra): sobem, curvam para trás e descem; accessoryColor2 pinta o da esquerda
+  if (acc.has('curvedHorns')) for (const s of [-1, 1]) {
+    const base = s < 0 ? ca : color(cfg.accessoryColor2 || cfg.accessoryColor), pale = mix(base, 'FFFFFF', 0.28);
     H.curve([[s * 5, 15, 1], [s * 6.2, 18, 0.5], [s * 8.2, 19.4, -1.2], [s * 10.2, 18.8, -2.8], [s * 11.2, 16.8, -3], [s * 11, 14.8, -1.8], [s * 10.2, 13.6, -0.6]],
       2, 0.55, (x, y, z, t) => (Math.floor(t * 14) % 3 === 2 ? pale : mix(base, darken(base, 0.75), t)));
   }
-  if (acc.has('chifresCarneiro')) for (const s of [-1, 1]) {
+  if (acc.has('ramHorns')) for (const s of [-1, 1]) {
     const pts = []; for (let i = 0; i <= 14; i++) { const a = i / 14 * Math.PI * 1.7; pts.push([s * (8.5 + i * 0.22), 12 + 4.2 * Math.cos(a), -0.5 - 4.2 * Math.sin(a)]); }
     H.curve([[s * 6, 15, 1], ...pts], 2.2, 0.8, (x, y, z, t) => (Math.floor(t * 18) % 2 ? color('C8B48C') : color('A8946C')));
   }
-  if (acc.has('barba')) {
+  if (acc.has('beard')) {
     for (let x = -8; x < 8; x++) for (let y = -6; y < 9; y++) for (let z = 3; z < HZ + 2; z++) {
       if (cellInHead(x, y, z)) continue;
       const ax = Math.abs(x + 0.5);
@@ -249,7 +249,7 @@ export function headAccessories(H, cfg, hc) {
       if (ok) H.set(x, y, z, hc(x, y + 14, z, 8, y < -4));
     }
   }
-  if (cfg.boca === 'presas') for (const x of [-3, 2]) { H.set(x, 2, HZ, [0.95, 0.94, 0.86]); H.set(x, 3, HZ, [0.95, 0.94, 0.86]); }
+  if (cfg.mouth === 'tusks') for (const x of [-3, 2]) { H.set(x, 2, HZ, [0.95, 0.94, 0.86]); H.set(x, 3, HZ, [0.95, 0.94, 0.86]); }
 }
 
 // ======================================================================================
@@ -260,8 +260,8 @@ export function trim(H, yMin, keep) {
   for (const k of [...H.cells.keys()]) { const e = H.cells.get(k); if (e.y >= yMin && !(keep && keep(e.x, e.y, e.z))) H.cells.delete(k); }
 }
 export const HEADWEAR = {
-  nenhum() {},
-  chapeuMago(H, c1, c2) {
+  none() {},
+  wizardHat(H, c1, c2) {
     trim(H, 15, inBangs);
     for (let x = -14; x < 14; x++) for (let z = -14; z < 14; z++) {
       const d = Math.hypot(x + 0.5, z + 0.5);
@@ -274,7 +274,7 @@ export const HEADWEAR = {
     }
     for (const [x, y] of [[3, 21], [2, 22], [4, 22], [3, 23], [3, 22]]) H.set(x, y, Math.round(Math.sqrt(Math.max(0, 9.6 * 9.6 * Math.pow(1 - (y - 16) / 18, 2) - 9))) - 1, c2);
   },
-  chapeuCacador(H, c1, c2) {
+  hunterHat(H, c1, c2) {
     trim(H, 14, inBangs);
     for (let y = 14; y < 23; y++) {
       const t = (y - 14) / 8, rx = 9.9 - t * 6, rz = 10.3 - t * 4.5, cz = -t * 4;
@@ -287,7 +287,7 @@ export const HEADWEAR = {
     H.line(6, 17, -1, 12, 27, -9, 1.1, 0.4, c2);                                                          // pena
     H.line(6.5, 18, -1.5, 11, 25, -8, 0.6, 0.3, mix(c2, 'FFFFFF', 0.35));
   },
-  capuz(H, c1) {
+  hood(H, c1) {
     trim(H, 0, inBangs);
     const opening = (x, y, z) => z >= 4 && Math.abs(x + 0.5) <= 7.5 && y >= 1 && y <= 13;
     for (let x = -12; x < 12; x++) for (let y = -2; y < 22; y++) for (let z = -14; z < 11; z++) {
@@ -300,7 +300,7 @@ export const HEADWEAR = {
       H.set(x, y, z, edge ? darken(c1, 0.6) : mix(darken(c1, 0.82), c1, (y + 2) / 20));
     }
   },
-  elmo(H, c1, c2) {
+  helmet(H, c1, c2) {
     trim(H, 2, (x, y, z) => inBangs(x, y, z) && y <= 11 && Math.abs(x + 0.5) <= 6.5);
     for (let x = -11; x < 11; x++) for (let y = 2; y < 20; y++) for (let z = -11; z < 11; z++) {
       if (cellInHead(x, y, z) || headSdf(x, y, z, 10, 9.6, 9.2, 3) > 0) continue;
@@ -311,7 +311,7 @@ export const HEADWEAR = {
     }
     for (let z = -9; z < 7; z++) { const h = 3 - Math.abs(z + 1) * 0.2; for (let y = 18; y < 18 + h; y++) for (const x of [-1, 0]) H.set(x, y, z, darken(c2, 0.85 + 0.2 * hash(x, y, z))); }
   },
-  elmoViking(H, c1, c2) {
+  vikingHelmet(H, c1, c2) {
     trim(H, 11, inBangs);
     for (let x = -11; x < 11; x++) for (let y = 11; y < 20; y++) for (let z = -11; z < 11; z++) {
       if (cellInHead(x, y, z)) continue;
@@ -321,7 +321,7 @@ export const HEADWEAR = {
     H.box(-1, 5, 7, 1, 12, 9, c1);
     for (const s of [-1, 1]) H.curve([[s * 9.5, 13, 0], [s * 12.5, 15, 0], [s * 14.5, 19, -1], [s * 15, 23, -2.5]], 2.2, 0.6, (x, y, z, t) => mix('E9DEC6', 'FFFFFF', t * 0.6));
   },
-  coroa(H, c1, c2) {
+  crown(H, c1, c2) {
     for (let x = -9; x < 9; x++) for (let z = -8; z < 8; z++) {
       if (!(x === -9 || x === 8 || z === -8 || z === 7)) continue;
       H.set(x, 16, z, darken(c1, 0.8)); H.set(x, 17, z, (x + z) % 4 === 0 ? c2 : c1);

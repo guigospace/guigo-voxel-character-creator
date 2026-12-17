@@ -3,7 +3,8 @@
 // (usado por instantaneo.mjs) e `construir()` devolve os objetos Three (usado por gerar_todos e colisão).
 // Nada aqui usa Math.random: configurações e sementes são fixas.
 
-import { resumoGeometria, resumoObjeto, resumoClipe, resumoNumeros } from './comum.mjs';
+import { resumoGeometria, resumoObjeto, resumoClipe, resumoNumeros, ant } from './comum.mjs';
+// Os ids dos casos usam os valores antigos (em português) para não mudarem com a tradução da configuração.
 
 const N = (n) => Array.from({ length: n }, (_, i) => i);
 const chaves = (lista) => lista.map((o) => o[0]);
@@ -154,60 +155,64 @@ export function casosCenario(M) {
 // ======================================================================================
 // Reproduz o comConjunto interno (não exportado) usando a função pública `conjunto`.
 function comConjunto(P, nome, c1, c2, extra = {}) {
-  const r = P.conjunto(nome, c1, c2), acc = new Set(extra.acessorios || []);
-  if (r._cape) acc.add('capa'); if (r._quiver) acc.add('aljava');
+  const r = P.outfit(nome, c1, c2), acc = new Set(extra.accessories || []);
+  if (r._cape) acc.add('cape'); if (r._quiver) acc.add('quiver');
   delete r._cape; delete r._quiver;
-  return { ...r, ...extra, acessorios: [...acc] };
+  return { ...r, ...extra, accessories: [...acc] };
 }
-const ACESSORIOS_TODOS = ['orelhasElficas', 'orelhasFelinas', 'chifres', 'chifresCarneiro', 'asasFada', 'asasMorcego', 'raboFelino', 'raboRaposa', 'raboDragao', 'barba', 'capa', 'aljava'];
+const ACESSORIOS_TODOS = ['elfEars', 'catEars', 'horns', 'ramHorns', 'fairyWings', 'batWings', 'catTail', 'foxTail', 'dragonTail', 'beard', 'cape', 'quiver'];
 
 // Lista de { id, cfg, assar, depois? }. `depois(p)` roda após criar (ex.: mudarExpressao).
 export function configsPersonagem(M) {
   const { P } = M, O = P.OPTIONS, lista = [];
   const add = (id, cfg, extra = {}) => lista.push({ id: 'personagem:' + id, cfg, bake: 0, ...extra });
   const base = (o = {}) => ({ ...P.DEFAULT_CONFIG, ...o });
-  const alt = chaves(O.alturas), lar = chaves(O.larguras);
+  const alt = chaves(O.heights), lar = chaves(O.widths);
+  const H = (a) => ant('height', a), W = (l) => ant('width', l);
 
   // raças
-  for (const k of Object.keys(P.RACES)) add('raca:' + k, base(P.RACES[k].config));
+  for (const k of Object.keys(P.RACES)) add('raca:' + ant('race', k), base(P.RACES[k].config));
   // conjuntos × altura × largura
   for (const k of Object.keys(P.OUTFITS)) for (const a of alt) for (const l of lar)
-    add(`conjunto:${k}:${a}:${l}`, base({ ...comConjunto(P, k), altura: a, largura: l }));
+    add(`conjunto:${ant('outfit', k)}:${H(a)}:${W(l)}`, base({ ...comConjunto(P, k), height: a, width: l }));
   // cabelo × cabeça (chapéu)
-  for (const c of chaves(O.cabelos)) for (const h of chaves(O.cabecas))
-    add(`cabelo:${c}:cabeca:${h}`, base({ cabelo: c, cabeca: h, corCabeca1: 'B9C1CA', corCabeca2: 'C9A227' }));
+  for (const c of chaves(O.hair)) for (const h of chaves(O.headwear))
+    add(`cabelo:${ant('hair', c)}:cabeca:${ant('headwear', h)}`, base({ hair: c, headwear: h, headwearColor1: 'B9C1CA', headwearColor2: 'C9A227' }));
   // expressões × olhos, × boca, × sobrancelha
-  for (const e of chaves(O.expressoes)) {
-    for (const o of chaves(O.olhos)) add(`rosto:${e}:olhos:${o}`, base({ expressao: e, olhos: o }));
-    for (const b of chaves(O.bocas)) add(`rosto:${e}:boca:${b}`, base({ expressao: e, boca: b }));
-    for (const s of chaves(O.sobrancelhas)) add(`rosto:${e}:sobrancelha:${s}`, base({ expressao: e, sobrancelha: s }));
+  for (const e of chaves(O.expressions)) {
+    const E = ant('expression', e);
+    for (const o of chaves(O.eyes)) add(`rosto:${E}:olhos:${ant('eyes', o)}`, base({ expression: e, eyes: o }));
+    for (const b of chaves(O.mouths)) add(`rosto:${E}:boca:${ant('mouth', b)}`, base({ expression: e, mouth: b }));
+    for (const s of chaves(O.brows)) add(`rosto:${E}:sobrancelha:${ant('brows', s)}`, base({ expression: e, brows: s }));
   }
-  add('rosto:sem-rubor', base({ rubor: false }));
+  add('rosto:sem-rubor', base({ blush: false }));
   // acessórios: cada um × altura, e todos juntos
-  for (const a of ACESSORIOS_TODOS) for (const h of alt) add(`acessorio:${a}:${h}`, base({ altura: h, acessorios: [a] }));
-  add('acessorio:todos', base({ acessorios: ACESSORIOS_TODOS }));
-  add('acessorio:barba+presas', base({ acessorios: ['barba'], boca: 'presas' }));
-  add('acessorio:chifres+elmo', base({ acessorios: ['chifres', 'barba'], cabeca: 'elmo' }));
+  for (const a of ACESSORIOS_TODOS) for (const h of alt) add(`acessorio:${ant('accessories', a)}:${H(h)}`, base({ height: h, accessories: [a] }));
+  add('acessorio:todos', base({ accessories: ACESSORIOS_TODOS }));
+  add('acessorio:barba+presas', base({ accessories: ['beard'], mouth: 'tusks' }));
+  add('acessorio:chifres+elmo', base({ accessories: ['horns', 'beard'], headwear: 'helmet' }));
   // corpo: altura × largura (conjunto padrão)
-  for (const a of alt) for (const l of lar) add(`corpo:${a}:${l}`, base({ altura: a, largura: l }));
+  for (const a of alt) for (const l of lar) add(`corpo:${H(a)}:${W(l)}`, base({ height: a, width: l }));
   // busto × seios × largura × (túnica, peles)
-  for (const b of chaves(O.bustos)) for (const s of [true, false]) for (const l of lar) for (const sup of ['tunica', 'peles'])
-    add(`busto:${b}:${s ? 'seios' : 'sem'}:${l}:${sup}`, base({ busto: b, seios: s, largura: l, superior: sup }));
-  // componentes de roupa individuais × altura
-  const comp = (lista2, campo) => { for (const k of chaves(lista2)) for (const h of alt) add(`${campo}:${k}:${h}`, base({ [campo]: k, altura: h })); };
-  comp(O.superiores, 'superior'); comp(O.inferiores, 'inferior'); comp(O.sapatos, 'sapatos'); comp(O.luvas, 'luvas');
-  // config antiga (roupa + corRoupa1/2)
-  for (const k of Object.keys(P.OUTFITS)) add(`antiga:${k}`, { nome: 'Antiga', roupa: k, corRoupa1: 'A8282C', corRoupa2: 'C9A227' });
+  for (const b of chaves(O.busts)) for (const s of [true, false]) for (const l of lar) for (const sup of ['tunic', 'furs'])
+    add(`busto:${ant('bust', b)}:${s ? 'seios' : 'sem'}:${W(l)}:${ant('top', sup)}`, base({ bust: b, breasts: s, width: l, top: sup }));
+  // componentes de roupa individuais × altura (o id usa o nome antigo do campo)
+  const comp = (lista2, campo, campoAntigo) => {
+    for (const k of chaves(lista2)) for (const h of alt) add(`${campoAntigo}:${ant(campo, k)}:${H(h)}`, base({ [campo]: k, height: h }));
+  };
+  comp(O.tops, 'top', 'superior'); comp(O.bottoms, 'bottom', 'inferior'); comp(O.shoes, 'shoes', 'sapatos'); comp(O.gloves, 'gloves', 'luvas');
+  // config bem antiga (formato português com roupa + corRoupa1/2): passa por normalize()
+  for (const k of Object.keys(P.OUTFITS)) add(`antiga:${ant('outfit', k)}`, { nome: 'Antiga', roupa: ant('outfit', k), corRoupa1: 'A8282C', corRoupa2: 'C9A227' });
   // randomConfig com sementes fixas
   for (let s = 1; s <= 40; s++) add(`aleatorio:${s}`, P.randomConfig(s));
   // mudar expressão depois de criado
-  for (const e of chaves(O.expressoes)) add(`mudarExpressao:${e}`, base({ olhos: 'redondo' }), { depois: (p) => p.setExpression(e) });
+  for (const e of chaves(O.expressions)) add(`mudarExpressao:${ant('expression', e)}`, base({ eyes: 'round' }), { depois: (p) => p.setExpression(e) });
   // 'assar' (ruído gravado nas cores)
-  for (const k of Object.keys(P.RACES)) add(`assar:raca:${k}`, base(P.RACES[k].config), { bake: 0.04 });
-  for (const c of chaves(O.cabelos)) add(`assar:cabelo:${c}`, base({ cabelo: c, cabeca: c === 'curto' ? 'elmo' : 'nenhum' }), { bake: 0.04 });
-  for (const e of ['neutro', 'rindo', 'raiva']) add(`assar:expressao:${e}`, base({ expressao: e }), { bake: 0.04 });
-  add('assar:todos-acessorios', base({ acessorios: ACESSORIOS_TODOS }), { bake: 0.04 });
-  for (const k of ['cavaleiro', 'mago', 'barbaro']) add(`assar:conjunto:${k}`, base(comConjunto(P, k)), { bake: 0.04 });
+  for (const k of Object.keys(P.RACES)) add(`assar:raca:${ant('race', k)}`, base(P.RACES[k].config), { bake: 0.04 });
+  for (const c of chaves(O.hair)) add(`assar:cabelo:${ant('hair', c)}`, base({ hair: c, headwear: c === 'short' ? 'helmet' : 'none' }), { bake: 0.04 });
+  for (const e of ['neutral', 'laughing', 'angry']) add(`assar:expressao:${ant('expression', e)}`, base({ expression: e }), { bake: 0.04 });
+  add('assar:todos-acessorios', base({ accessories: ACESSORIOS_TODOS }), { bake: 0.04 });
+  for (const k of ['knight', 'mage', 'barbarian']) add(`assar:conjunto:${ant('outfit', k)}`, base(comConjunto(P, k)), { bake: 0.04 });
   return lista;
 }
 
@@ -230,18 +235,18 @@ export function casosPersonagem(M) {
 // ANIMAÇÕES: altura × largura × conjunto de ossos × clipe
 // ======================================================================================
 export const CONJUNTOS_DE_OSSOS = {
-  base: [], capa: ['capa'], asasFada: ['asasFada'], asasMorcego: ['asasMorcego'], rabo: ['raboFelino'],
-  capaAsasFadaRabo: ['capa', 'asasFada', 'raboDragao'], capaAsasMorcegoRabo: ['capa', 'asasMorcego', 'raboRaposa'],
+  base: [], capa: ['cape'], asasFada: ['fairyWings'], asasMorcego: ['batWings'], rabo: ['catTail'],
+  capaAsasFadaRabo: ['cape', 'fairyWings', 'dragonTail'], capaAsasMorcegoRabo: ['cape', 'batWings', 'foxTail'],
 };
 export const CLIPES = ['Idle', 'Walk', 'Run', 'Attack'];
 
 export function casosAnimacao(M) {
   const { P } = M, O = P.OPTIONS, lista = [];
-  for (const a of chaves(O.alturas)) for (const l of chaves(O.larguras)) for (const [nome, acc] of Object.entries(CONJUNTOS_DE_OSSOS)) {
-    // conjunto 'campones' não traz capa/aljava; os ossos extras vêm só dos acessórios pedidos
-    const cfg = { ...P.DEFAULT_CONFIG, ...comConjunto(P, 'campones'), altura: a, largura: l, acessorios: acc };
+  for (const a of chaves(O.heights)) for (const l of chaves(O.widths)) for (const [nome, acc] of Object.entries(CONJUNTOS_DE_OSSOS)) {
+    // conjunto 'peasant' não traz capa/aljava; os ossos extras vêm só dos acessórios pedidos
+    const cfg = { ...P.DEFAULT_CONFIG, ...comConjunto(P, 'peasant'), height: a, width: l, accessories: acc };
     lista.push({
-      id: `animacao:${a}:${l}:${nome}`, categoria: 'animacao', cfg,
+      id: `animacao:${ant('height', a)}:${ant('width', l)}:${nome}`, categoria: 'animacao', cfg,
       build: () => P.createCharacter(cfg),
       executar() {
         const p = this.build(), saida = {};

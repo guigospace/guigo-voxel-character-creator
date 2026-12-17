@@ -25,14 +25,14 @@
 /**
  * @typedef {object} Archetype
  * @property {string} id
- * @property {string} nome texto da interface
- * @property {'right' | 'left' | 'both'} hands mão padrão; 'duas' = presa na direita, a esquerda segura a pegadaSecundaria
- * @property {Array<'right' | 'left'>} allowedHands em quais mãos a arma pode ir (arma de duas mãos: só 'direita')
+ * @property {string} name texto da interface
+ * @property {'right' | 'left' | 'both'} hands mão padrão; 'both' = presa na direita, a esquerda segura a secondaryGrip
+ * @property {Array<'right' | 'left'>} allowedHands em quais mãos a arma pode ir (arma de duas mãos: só 'right')
  * @property {{ x: Vec3, y: Vec3, z: Vec3 }} mount eixos da arma no sistema do antebraço (do lado de `maos`)
  * @property {{ min: Vec3, max: Vec3 }} grip região (voxels) onde a mão fecha: precisa ter ao menos um voxel
  * @property {Vec3 | null} secondaryGrip onde a outra mão segura (voxels, posição fixa: as poses dependem dela)
  * @property {{ min: Vec3, max: Vec3 }} envelope caixa máxima em voxels (min incluso, max excluso)
- * @property {Record<string, Vec3>} pontos pontos nomeados padrão (voxels): ponta, laminaInicio, laminaFim, disparo, efeito, centro…
+ * @property {Record<string, Vec3>} points pontos nomeados padrão (voxels): ponta, laminaInicio, laminaFim, disparo, efeito, centro…
  * @property {string[]} clips clipes que o arquétipo substitui ou acrescenta (veja animations/weapons.js)
  * @property {Record<string, Vec3>} [bowstring] só no arco: pontas da corda (voxels); a corda e a flecha são montadas pelo registro
  */
@@ -43,75 +43,75 @@ const BASIC_CLIPS = ['Idle', 'Walk', 'Run', 'Attack'];
 
 /** @type {Record<string, Archetype>} */
 export const ARCHETYPES = {
-  espada1M: {
-    id: 'espada1M', nome: 'Espada de uma mão', hands: 'right', allowedHands: ['right'],
+  sword1H: {
+    id: 'sword1H', name: 'Espada de uma mão', hands: 'right', allowedHands: ['right'],
     mount: FIST, grip: GRIP, secondaryGrip: null,
     envelope: { min: [-2, -5, -3], max: [2, 26, 3] },
-    pontos: { tip: [0, 25, 0], bladeStart: [0, 3, 0], bladeEnd: [0, 25, 0] },
+    points: { tip: [0, 25, 0], bladeStart: [0, 3, 0], bladeEnd: [0, 25, 0] },
     clips: BASIC_CLIPS,
   },
-  espada2M: {
-    id: 'espada2M', nome: 'Espada de duas mãos', hands: 'both', allowedHands: ['right'],
+  sword2H: {
+    id: 'sword2H', name: 'Espada de duas mãos', hands: 'both', allowedHands: ['right'],
     mount: FIST, grip: GRIP, secondaryGrip: [0, -4, 0],
     envelope: { min: [-1, -7, -4], max: [1, 40, 4] },
-    pontos: { tip: [0, 39, 0], bladeStart: [0, 3, 0], bladeEnd: [0, 39, 0] },
+    points: { tip: [0, 39, 0], bladeStart: [0, 3, 0], bladeEnd: [0, 39, 0] },
     clips: BASIC_CLIPS,
   },
-  escudo: {
-    id: 'escudo', nome: 'Escudo', hands: 'left', allowedHands: ['left'],
+  shield: {
+    id: 'shield', name: 'Escudo', hands: 'left', allowedHands: ['left'],
     mount: { x: [0, 1, 0], y: [0, 0, 1], z: [1, 0, 0] }, grip: GRIP, secondaryGrip: null,
     envelope: { min: [-9, -9, -1], max: [9, 9, 7] },
-    pontos: { center: [0, 0, 6] },
+    points: { center: [0, 0, 6] },
     clips: [...BASIC_CLIPS, 'Block'],
   },
-  lanca: {
-    id: 'lanca', nome: 'Lança', hands: 'right', allowedHands: ['right'],
+  spear: {
+    id: 'spear', name: 'Lança', hands: 'right', allowedHands: ['right'],
     mount: FIST, grip: GRIP, secondaryGrip: null,
     envelope: { min: [-2, -14, -3], max: [2, 40, 3] },
-    pontos: { tip: [0, 39, 0], bladeStart: [0, 31, 0], bladeEnd: [0, 39, 0] },
+    points: { tip: [0, 39, 0], bladeStart: [0, 31, 0], bladeEnd: [0, 39, 0] },
     clips: BASIC_CLIPS,
   },
-  machado2M: {
-    id: 'machado2M', nome: 'Machado de duas mãos', hands: 'both', allowedHands: ['right'],
+  axe2H: {
+    id: 'axe2H', name: 'Machado de duas mãos', hands: 'both', allowedHands: ['right'],
     mount: FIST, grip: GRIP, secondaryGrip: [0, -4, 0],
     envelope: { min: [-1, -6, -4], max: [1, 24, 9] },
-    pontos: { tip: [0, 23, 0], bladeStart: [0, 14, 8], bladeEnd: [0, 22, 8] },
+    points: { tip: [0, 23, 0], bladeStart: [0, 14, 8], bladeEnd: [0, 22, 8] },
     clips: BASIC_CLIPS,
   },
-  arco: {
-    id: 'arco', nome: 'Arco', hands: 'left', allowedHands: ['left'],
+  bow: {
+    id: 'bow', name: 'Arco', hands: 'left', allowedHands: ['left'],
     mount: FIST, grip: GRIP, secondaryGrip: [0, 0, -5],
     envelope: { min: [-2, -19, -6], max: [2, 19, 3] },
-    pontos: { fire: [0, 3.5, 1], tip: [0, 18, -4] },
+    points: { fire: [0, 3.5, 1], tip: [0, 18, -4] },
     bowstring: { bowstringTop: [0, 17, -5], bowstringBottom: [0, -17, -5] },
     clips: [...BASIC_CLIPS, 'Aim'],
   },
-  besta: {
-    id: 'besta', nome: 'Besta', hands: 'both', allowedHands: ['right'],
+  crossbow: {
+    id: 'crossbow', name: 'Besta', hands: 'both', allowedHands: ['right'],
     mount: { x: [-1, 0, 0], y: [0, -1, 0], z: [0, 0, 1] }, grip: GRIP, secondaryGrip: [0, 5, -1],
     envelope: { min: [-6, -2, -3], max: [6, 18, 4] },
-    pontos: { fire: [0, 17, 2] },
+    points: { fire: [0, 17, 2] },
     clips: [...BASIC_CLIPS, 'Aim'],
   },
-  cajado: {
-    id: 'cajado', nome: 'Cajado', hands: 'right', allowedHands: ['right'],
+  staff: {
+    id: 'staff', name: 'Cajado', hands: 'right', allowedHands: ['right'],
     mount: FIST, grip: GRIP, secondaryGrip: null,
     envelope: { min: [-3, -16, -3], max: [3, 30, 3] },
-    pontos: { effect: [0, 27, 0], tip: [0, 29, 0] },
+    points: { effect: [0, 27, 0], tip: [0, 29, 0] },
     clips: BASIC_CLIPS,
   },
-  adaga: {
-    id: 'adaga', nome: 'Adaga', hands: 'right', allowedHands: ['right', 'left'],
+  dagger: {
+    id: 'dagger', name: 'Adaga', hands: 'right', allowedHands: ['right', 'left'],
     mount: FIST, grip: GRIP, secondaryGrip: null,
     envelope: { min: [-2, -4, -3], max: [2, 14, 3] },
-    pontos: { tip: [0, 13, 0], bladeStart: [0, 3, 0], bladeEnd: [0, 13, 0] },
+    points: { tip: [0, 13, 0], bladeStart: [0, 3, 0], bladeEnd: [0, 13, 0] },
     clips: BASIC_CLIPS,
   },
-  varinha: {
-    id: 'varinha', nome: 'Varinha', hands: 'right', allowedHands: ['right'],
+  wand: {
+    id: 'wand', name: 'Varinha', hands: 'right', allowedHands: ['right'],
     mount: FIST, grip: GRIP, secondaryGrip: null,
     envelope: { min: [-2, -4, -2], max: [2, 16, 2] },
-    pontos: { effect: [0, 15, 0], tip: [0, 15, 0] },
+    points: { effect: [0, 15, 0], tip: [0, 15, 0] },
     clips: BASIC_CLIPS,
   },
 };

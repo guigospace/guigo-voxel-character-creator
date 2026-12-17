@@ -70,7 +70,7 @@ function createMeter(root, m, baseY) {
   }
   const feetZ = () => {
     let z = 0, n = 0;
-    for (const nome of ['PernaD', 'PernaE']) if (bones[nome]) { pe.set(0, (-m.leg + 1) * S, 0).applyMatrix4(bones[nome].matrixWorld); z += pe.z; n++; }
+    for (const name of ['PernaD', 'PernaE']) if (bones[name]) { pe.set(0, (-m.leg + 1) * S, 0).applyMatrix4(bones[name].matrixWorld); z += pe.z; n++; }
     return n ? z / n : 0;
   };
 
@@ -118,9 +118,9 @@ registerClips(({ root, m, baseY, clip, wings, tail, isFairy }) => {
   const fore = (a = 8) => ({ AntebracoD: [-a, 0, 0], AntebracoE: [-a, 0, 0] });
   // chave: pose (graus por osso), opções do Quadril: alto (m acima do chão), zMode, dz (m), t (s)
   // `rot` gira o Quadril [x, y, z]. As partes soltas (asas, rabo) recebem o movimento padrão.
-  function key(t, p, { lift = 0, zMode = 0, dz = 0, rot = null, phase = t, fast = false, capa = 0, ra = 1 } = {}) {
+  function key(t, p, { lift = 0, zMode = 0, dz = 0, rot = null, phase = t, fast = false, cape = 0, ra = 1 } = {}) {
     const pose = {
-      BracoD: [0, 0, -3], BracoE: [0, 0, 3], ...fore(), Capa: [capa, 0, 0],
+      BracoD: [0, 0, -3], BracoE: [0, 0, 3], ...fore(), Capa: [cape, 0, 0],
       ...wings(phase, fast || isFairy), ...tail(phase, ra),
       ...p,
     };
@@ -137,9 +137,9 @@ registerClips(({ root, m, baseY, clip, wings, tail, isFairy }) => {
         const a = specs[i - 1], n = Math.max(1, Math.ceil((b.t - a.t) / dt));
         for (let k = 1; k < n; k++) {
           const f = k / n, pose = {};
-          for (const nome of new Set([...Object.keys(a.pose), ...Object.keys(b.pose)])) {
-            const ra = a.pose[nome] || [0, 0, 0], rb = b.pose[nome] || [0, 0, 0];
-            pose[nome] = [lerp(ra[0], rb[0], f), lerp(ra[1], rb[1], f), lerp(ra[2], rb[2], f)];
+          for (const name of new Set([...Object.keys(a.pose), ...Object.keys(b.pose)])) {
+            const ra = a.pose[name] || [0, 0, 0], rb = b.pose[name] || [0, 0, 0];
+            pose[name] = [lerp(ra[0], rb[0], f), lerp(ra[1], rb[1], f), lerp(ra[2], rb[2], f)];
           }
           list.push({ t: lerp(a.t, b.t, f), pose, lift: lerp(a.lift, b.lift, f), zMode: b.zMode || a.zMode, dz: lerp(a.dz, b.dz, f) });
         }
@@ -158,19 +158,19 @@ registerClips(({ root, m, baseY, clip, wings, tail, isFairy }) => {
   const jump = [
     key(0, {}),
     key(0.16, { Tronco: [32, 0, 0], Cabeca: [-22, 0, 0], PernaD: [-34, 0, -9], PernaE: [-34, 0, 9],
-      BracoD: [30, 0, -12], BracoE: [30, 0, 12], ...fore(25) }, { zMode: 'feet', capa: -2 }),
+      BracoD: [30, 0, -12], BracoE: [30, 0, 12], ...fore(25) }, { zMode: 'feet', cape: -2 }),
     key(T0, { Tronco: [8, 0, 0], Cabeca: [-8, 0, 0], PernaD: [-4, 0, -4], PernaE: [8, 0, 4],
-      BracoD: [-135, 0, -24], BracoE: [-135, 0, 24], ...fore(18) }, { zMode: 'feet', capa: 6 }),
+      BracoD: [-135, 0, -24], BracoE: [-135, 0, 24], ...fore(18) }, { zMode: 'feet', cape: 6 }),
     key(0.40, { Tronco: [8, 0, 0], PernaD: [-50, 0, -8], PernaE: [-38, 0, 8], Cabeca: [-6, 0, 0],
-      BracoD: [-150, 0, -30], BracoE: [-150, 0, 30], ...fore(14) }, { lift: flight(0.40), capa: 42, fast: true }),
+      BracoD: [-150, 0, -30], BracoE: [-150, 0, 30], ...fore(14) }, { lift: flight(0.40), cape: 42, fast: true }),
     key(0.52, { Tronco: [10, 0, 0], PernaD: [-62, 0, -8], PernaE: [-48, 0, 8], Cabeca: [-4, 0, 0],
-      BracoD: [-80, 0, -48], BracoE: [-80, 0, 48], ...fore(30) }, { lift: flight(0.52), capa: 48, fast: true }),
+      BracoD: [-80, 0, -48], BracoE: [-80, 0, 48], ...fore(30) }, { lift: flight(0.52), cape: 48, fast: true }),
     key(0.62, { Tronco: [10, 0, 0], PernaD: [-30, 0, -7], PernaE: [-18, 0, 7],
-      BracoD: [-40, 0, -52], BracoE: [-40, 0, 52], ...fore(20) }, { lift: flight(0.62), capa: 55, fast: true }),
+      BracoD: [-40, 0, -52], BracoE: [-40, 0, 52], ...fore(20) }, { lift: flight(0.62), cape: 55, fast: true }),
     key(T1, { Tronco: [18, 0, 0], PernaD: [-26, 0, -8], PernaE: [-32, 0, 8], Cabeca: [-10, 0, 0],
-      BracoD: [-18, 0, -38], BracoE: [-18, 0, 38], ...fore(14) }, { zMode: 'feet', capa: 22 }),
+      BracoD: [-18, 0, -38], BracoE: [-18, 0, 38], ...fore(14) }, { zMode: 'feet', cape: 22 }),
     key(0.84, { Tronco: [38, 0, 0], Cabeca: [-28, 0, 0], PernaD: [-42, 0, -11], PernaE: [-42, 0, 11],
-      BracoD: [12, 0, -22], BracoE: [12, 0, 22], ...fore(24) }, { zMode: 'feet', capa: 4 }),
+      BracoD: [12, 0, -22], BracoE: [12, 0, 22], ...fore(24) }, { zMode: 'feet', cape: 4 }),
     key(DUR_JUMP, {}, { phase: 1 }),
   ];
 
@@ -181,15 +181,15 @@ registerClips(({ root, m, baseY, clip, wings, tail, isFairy }) => {
   const roll = [
     key(0, {}),
     key(0.10, { Tronco: [40, 0, 0], Cabeca: [-18, 0, 0], PernaD: [-26, 0, -7], PernaE: [-26, 0, 7],
-      BracoD: [-48, 0, -14], BracoE: [-48, 0, 14], ...fore(14) }, { zMode: 'feet', capa: 2 }),
+      BracoD: [-48, 0, -14], BracoE: [-48, 0, 14], ...fore(14) }, { zMode: 'feet', cape: 2 }),
   ];
   const STEPS = 12, T_START = 0.20, T_END = 0.62;
   for (let i = 0; i <= STEPS; i++) {
     const f = i / STEPS, t = T_START + (T_END - T_START) * f;
-    roll.push(key(t, curled, { rot: [360 * f, 0, 0], zMode: 'center', capa: 10, phase: f, fast: true }));
+    roll.push(key(t, curled, { rot: [360 * f, 0, 0], zMode: 'center', cape: 10, phase: f, fast: true }));
   }
   roll.push(key(0.72, { Tronco: [30, 0, 0], Cabeca: [-12, 0, 0], PernaD: [-30, 0, -6], PernaE: [-30, 0, 6],
-    BracoD: [-20, 0, -26], BracoE: [-20, 0, 26], ...fore(16) }, { rot: [360, 0, 0], zMode: 'feet', capa: 20 }));
+    BracoD: [-20, 0, -26], BracoE: [-20, 0, 26], ...fore(16) }, { rot: [360, 0, 0], zMode: 'feet', cape: 20 }));
   roll.push(key(DUR_ROLL, {}, { rot: [360, 0, 0], phase: 1 }));
 
   // ---------------- Hit: tranco para trás e volta ----------------
@@ -197,11 +197,11 @@ registerClips(({ root, m, baseY, clip, wings, tail, isFairy }) => {
   const hit = [
     key(0, {}),
     key(0.07, { Tronco: [-18, 0, 4], Cabeca: [-26, 0, -4], PernaD: [-10, 0, -3], PernaE: [14, 0, 3],
-      BracoD: [-18, 0, -42], BracoE: [-18, 0, 42], ...fore(34) }, { rot: [-5, 0, 0], dz: -0.04, capa: -4 }),
+      BracoD: [-18, 0, -42], BracoE: [-18, 0, 42], ...fore(34) }, { rot: [-5, 0, 0], dz: -0.04, cape: -4 }),
     key(0.16, { Tronco: [-12, 0, 2], Cabeca: [-14, 0, -2], PernaD: [-8, 0, -4], PernaE: [12, 0, 4],
-      BracoD: [-10, 0, -36], BracoE: [-10, 0, 36], ...fore(26) }, { rot: [-3, 0, 0], dz: -0.06, capa: 10 }),
+      BracoD: [-10, 0, -36], BracoE: [-10, 0, 36], ...fore(26) }, { rot: [-3, 0, 0], dz: -0.06, cape: 10 }),
     key(0.32, { Tronco: [8, 0, 0], Cabeca: [4, 0, 0], PernaD: [-6, 0, -3], PernaE: [6, 0, 3],
-      BracoD: [-6, 0, -16], BracoE: [-6, 0, 16], ...fore(16) }, { rot: [2, 0, 0], dz: -0.03, capa: 24 }),
+      BracoD: [-6, 0, -16], BracoE: [-6, 0, 16], ...fore(16) }, { rot: [2, 0, 0], dz: -0.03, cape: 24 }),
     key(DUR_HIT, {}, { phase: 1 }),
   ];
 
@@ -211,11 +211,11 @@ registerClips(({ root, m, baseY, clip, wings, tail, isFairy }) => {
     BracoD: [b, 0, -8], BracoE: [26, 0, 14], AntebracoD: [-a, 0, 0], AntebracoE: [-24, 0, 0] });
   const interact = [
     key(0, {}),
-    key(0.28, reach(-72, 10), { zMode: 'feet', capa: 2 }),
-    key(0.46, reach(-88, 6), { zMode: 'feet', capa: 4 }),
-    key(0.58, reach(-88, 8), { zMode: 'feet', capa: 4 }),
+    key(0.28, reach(-72, 10), { zMode: 'feet', cape: 2 }),
+    key(0.46, reach(-88, 6), { zMode: 'feet', cape: 4 }),
+    key(0.58, reach(-88, 8), { zMode: 'feet', cape: 4 }),
     key(0.82, { Tronco: [14, 0, 0], Cabeca: [-6, 0, 0], PernaD: [-8, 0, -3], PernaE: [-8, 0, 3],
-      BracoD: [-48, 0, -10], BracoE: [8, 0, 8], AntebracoD: [-78, 0, 0], AntebracoE: [-10, 0, 0] }, { zMode: 'feet', capa: 6 }),
+      BracoD: [-48, 0, -10], BracoE: [8, 0, 8], AntebracoD: [-78, 0, 0], AntebracoE: [-10, 0, 0] }, { zMode: 'feet', cape: 6 }),
     key(DUR_INTERACT, {}, { phase: 1 }),
   ];
 
@@ -224,13 +224,13 @@ registerClips(({ root, m, baseY, clip, wings, tail, isFairy }) => {
   const sit = [
     key(0, {}),
     key(0.22, { Tronco: [14, 0, 0], PernaD: [-30, 0, -6], PernaE: [-30, 0, 6], Cabeca: [-8, 0, 0],
-      BracoD: [-16, 0, -10], BracoE: [-16, 0, 10] }, { zMode: 'feet', capa: 0 }),
+      BracoD: [-16, 0, -10], BracoE: [-16, 0, 10] }, { zMode: 'feet', cape: 0 }),
     key(0.5, { Tronco: [28, 0, 0], PernaD: [-62, 0, -8], PernaE: [-62, 0, 8], Cabeca: [-18, 0, 0],
-      BracoD: [-44, 0, -12], BracoE: [-44, 0, 12], ...fore(16) }, { zMode: 'feet', capa: 8 }),
+      BracoD: [-44, 0, -12], BracoE: [-44, 0, 12], ...fore(16) }, { zMode: 'feet', cape: 8 }),
     key(0.82, { Tronco: [14, 0, 0], PernaD: [-84, 0, -7], PernaE: [-84, 0, 7], Cabeca: [-8, 0, 0],
-      BracoD: [18, 0, -16], BracoE: [18, 0, 16], ...fore(10) }, { zMode: 'center', capa: 16 }),
+      BracoD: [18, 0, -16], BracoE: [18, 0, 16], ...fore(10) }, { zMode: 'center', cape: 16 }),
     key(DUR_SIT, { Tronco: [4, 0, 0], PernaD: [-86, 0, -8], PernaE: [-86, 0, 8], Cabeca: [2, 0, 0],
-      BracoD: [-28, 0, -13], BracoE: [-28, 0, 13], AntebracoD: [-38, 0, 0], AntebracoE: [-38, 0, 0], ...still }, { zMode: 'center', capa: 20 }),
+      BracoD: [-28, 0, -13], BracoE: [-28, 0, 13], AntebracoD: [-38, 0, 0], AntebracoE: [-38, 0, 0], ...still }, { zMode: 'center', cape: 20 }),
   ];
 
   // ---------------- Death: cai e fica no chão (de bruços); a última pose é a final ----------------
@@ -238,22 +238,22 @@ registerClips(({ root, m, baseY, clip, wings, tail, isFairy }) => {
   const death = [
     key(0, {}),
     key(0.07, { Tronco: [-16, 0, 4], Cabeca: [-26, 0, -4], PernaD: [-8, 0, -3], PernaE: [12, 0, 3],
-      BracoD: [-14, 0, -42], BracoE: [-14, 0, 42], ...fore(30) }, { rot: [-4, 0, 0], dz: -0.03, capa: -3 }),
+      BracoD: [-14, 0, -42], BracoE: [-14, 0, 42], ...fore(30) }, { rot: [-4, 0, 0], dz: -0.03, cape: -3 }),
     key(0.30, { Tronco: [8, 0, 0], Cabeca: [-6, 0, 0], PernaD: [34, 0, -5], PernaE: [24, 0, 5],
-      BracoD: [10, 0, -14], BracoE: [10, 0, 14], ...fore(14) }, { zMode: 'feet', capa: 6 }),
+      BracoD: [10, 0, -14], BracoE: [10, 0, 14], ...fore(14) }, { zMode: 'feet', cape: 6 }),
     key(0.52, { Tronco: [6, 0, 0], Cabeca: [-24, 0, 0], PernaD: [24, 0, -6], PernaE: [18, 0, 6],
-      BracoD: [-34, 0, -30], BracoE: [-30, 0, 30], ...fore(20) }, { rot: [34, 0, 0], zMode: 'feet', capa: 14 }),
+      BracoD: [-34, 0, -30], BracoE: [-30, 0, 30], ...fore(20) }, { rot: [34, 0, 0], zMode: 'feet', cape: 14 }),
     key(0.74, { Tronco: [2, 0, 0], Cabeca: [-30, 0, 0], PernaD: [10, 0, -6], PernaE: [6, 0, 6],
-      BracoD: [-90, 0, -26], BracoE: [-74, 0, 26], ...fore(16) }, { rot: [72, 0, 0], zMode: 'center', capa: 10 }),
+      BracoD: [-90, 0, -26], BracoE: [-74, 0, 26], ...fore(16) }, { rot: [72, 0, 0], zMode: 'center', cape: 10 }),
     key(0.92, { Tronco: [0, 0, 0], Cabeca: [-34, 10, 0], PernaD: [4, 0, -6], PernaE: [0, 0, 6],
-      BracoD: [-130, 0, -24], BracoE: [-60, 0, 22], ...fore(24) }, { rot: [90, 0, 0], zMode: 'center', capa: 0 }),
+      BracoD: [-130, 0, -24], BracoE: [-60, 0, 22], ...fore(24) }, { rot: [90, 0, 0], zMode: 'center', cape: 0 }),
     key(1.08, { Tronco: [0, 0, 0], Cabeca: [-14, 40, 0], PernaD: [0, 0, -7], PernaE: [-2, 0, 8],
-      BracoD: [-150, 0, -22], BracoE: [-30, 0, 20], ...fore(20), ...still }, { rot: [90, 0, 0], zMode: 'center', capa: 0 }),
+      BracoD: [-150, 0, -22], BracoE: [-30, 0, 20], ...fore(20), ...still }, { rot: [90, 0, 0], zMode: 'center', cape: 0 }),
     key(DUR_DEATH, { Tronco: [0, 0, 0], Cabeca: [0, 72, 0], PernaD: [0, 0, -8], PernaE: [-3, 0, 9],
-      BracoD: [-156, 0, -22], BracoE: [-24, 0, 20], AntebracoD: [-14, 0, 0], AntebracoE: [-12, 0, 0], ...still }, { rot: [90, 0, 0], zMode: 'center', capa: 0 }),
+      BracoD: [-156, 0, -22], BracoE: [-24, 0, 20], AntebracoD: [-14, 0, 0], AntebracoE: [-12, 0, 0], ...still }, { rot: [90, 0, 0], zMode: 'center', cape: 0 }),
   ];
 
-  const mk = (nome, dur, keys, dt) => clip(nome, dur, build(keys, dt), false);
+  const mk = (name, dur, keys, dt) => clip(name, dur, build(keys, dt), false);
   return {
     Jump: mk('Jump', DUR_JUMP, jump),
     Roll: mk('Roll', DUR_ROLL, roll, 0.008),

@@ -94,14 +94,22 @@ rodar('animacao', casosAnimacao(M), (c) => {
   const t = performance.now(); const antes = falhas.length;
   try {
     const n = P.normalize({ roupa: 'cavaleiro', corRoupa1: 'AA0000', corRoupa2: '0000AA' });
-    if (n.superior !== 'armadura' || n.corSuperior1 !== 'AA0000' || n.corSuperior2 !== '0000AA') falha('normalizar:antiga', `não converteu: ${JSON.stringify({ s: n.superior, c1: n.corSuperior1, c2: n.corSuperior2 })}`);
-    if (n.inferior !== 'armadura' || n.sapatos !== 'botasMetal' || n.cabeca !== 'elmo') falha('normalizar:antiga', 'partes do conjunto não aplicadas');
+    if (n.top !== 'armor' || n.topColor1 !== 'AA0000' || n.topColor2 !== '0000AA') falha('normalizar:antiga', `não converteu: ${JSON.stringify({ s: n.top, c1: n.topColor1, c2: n.topColor2 })}`);
+    if (n.bottom !== 'armor' || n.shoes !== 'metalBoots' || n.headwear !== 'helmet') falha('normalizar:antiga', 'partes do conjunto não aplicadas');
+    if ('roupa' in n || 'corRoupa1' in n || 'superior' in n) falha('normalizar:antiga', 'sobraram chaves antigas');
     const c = P.normalize({ roupa: 'cacador' });
-    if (!c.acessorios.includes('aljava')) falha('normalizar:antiga', 'aljava do caçador não adicionada');
+    if (!c.accessories.includes('quiver')) falha('normalizar:antiga', 'aljava do caçador não adicionada');
     const novo = P.normalize({ roupa: 'mago', superior: 'camisa' });   // com 'superior' presente a roupa antiga é ignorada
-    if (novo.superior !== 'camisa') falha('normalizar:antiga', 'config nova foi sobrescrita pela antiga');
+    if (novo.top !== 'shirt') falha('normalizar:antiga', 'config nova foi sobrescrita pela antiga');
     P.createCharacter({ roupa: 'mago', corRoupa1: 'AA0000', corRoupa2: '0000AA' });
-    if (P.normalize().superior !== P.DEFAULT_CONFIG.superior) falha('normalizar:antiga', 'normalizar() sem argumento deveria dar PADRAO');
+    if (P.normalize().top !== P.DEFAULT_CONFIG.top) falha('normalizar:antiga', 'normalize() sem argumento deveria dar DEFAULT_CONFIG');
+    // formato português (0.1): chaves e valores antigos viram os novos; chave nova presente vence a antiga
+    const pt = P.normalize({ cabelo: 'rabo', corCabelo: '112233', altura: 'baixa', expressao: 'raiva', acessorios: ['orelhasElficas', 'capa'], cicatriz: true, armaD: 'espada1M', armaE: 'escudo' });
+    if (pt.hair !== 'ponytail' || pt.hairColor !== '112233' || pt.height !== 'short' || pt.expression !== 'angry' || pt.scar !== 'eye') falha('normalizar:antiga', 'formato português não convertido: ' + JSON.stringify(pt));
+    if (pt.accessories.join() !== 'elfEars,cape' || pt.rightWeapon !== 'sword1H' || pt.leftWeapon !== 'shield' || pt.rightArchetype !== 'sword1H') falha('normalizar:antiga', 'acessórios/armas antigos não convertidos');
+    if ('cabelo' in pt || 'armaD' in pt) falha('normalizar:antiga', 'sobraram chaves antigas');
+    if (P.normalize({ cabelo: 'rabo', hair: 'bun' }).hair !== 'bun') falha('normalizar:antiga', 'chave antiga venceu a nova');
+    if (JSON.stringify(P.normalize(pt)) !== JSON.stringify(pt)) falha('normalizar:antiga', 'normalize() não é idempotente');
   } catch (e) { falha('normalizar:antiga', 'lançou erro: ' + e.message); }
   resumo.push(`${'normalizar antigo'.padEnd(18)} ${falhas.length === antes ? '    1/1' : '    0/1'} ok  (${formatarTempo(performance.now() - t)})`);
 }

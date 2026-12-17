@@ -1,7 +1,7 @@
 // portrait.js — retratos automáticos de personagens (HUD, diálogos, listas de NPCs).
 //
 //   import { portrait, portraitPNG, portraitBatch, disposePortraits } from './portrait.js';
-//   const canvas = portrait(personagem, { renderer, size: 128, background: '#2a2a3a', expressao: 'feliz' });
+//   const canvas = portrait(personagem, { renderer, size: 128, background: '#2a2a3a', expression: 'happy' });
 //   const png = await portraitPNG(personagem, { size: 64, framing: 'bust' });   // Blob
 //   const todos = portraitBatch([cfgA, cfgB, personagemC], { size: 96 });             // canvases
 //   disposePortraits();   // ao sair da tela: libera o renderer e os alvos de render criados aqui
@@ -24,6 +24,7 @@ import { color } from 'guigo-voxel-engine';
 import { S } from './common.js';
 import { createCharacter } from './character.js';
 import { headGeometry, buildFace } from './face.js';
+import { legacyValue } from './legacyConfig.js';
 
 /**
  * @typedef {object} LightOptions
@@ -38,7 +39,7 @@ import { headGeometry, buildFace } from './face.js';
  * @property {number} [size] lado do retrato em pixels, sem a escala (padrão 128)
  * @property {number} [scale] ampliação inteira sem borrar, saída = size × scale (padrão 1)
  * @property {string | number | THREE.Color | null} [background] cor de fundo (CSS, 0xRRGGBB ou Color); sem ela o fundo é transparente
- * @property {string} [expressao] expressão do retrato, sem mudar a do personagem (padrão: a atual dele)
+ * @property {string} [expression] expressão do retrato, sem mudar a do personagem (padrão: a atual dele)
  * @property {'face' | 'bust'} [framing] 'face' (cabeça inteira, padrão) ou 'bust' (cabeça e ombros)
  * @property {number} [yaw] giro horizontal da câmera em graus (padrão 0 = de frente; positivo mostra o lado esquerdo do personagem)
  * @property {number} [pitch] inclinação vertical da câmera em graus (padrão 0; positivo olha de cima)
@@ -169,13 +170,13 @@ function shoot(input, opts, session) {
   let faceGeo = null;
   try {
     // expressão só no clone: geometria nova do rosto, a do personagem do jogo fica como está
-    const cfg = character.config || {};
-    if (opts.expressao && opts.expressao !== cfg.expressao) {
+    const cfg = character.config || {}, expression = opts.expression && legacyValue('expression', opts.expression);
+    if (expression && expression !== cfg.expression) {
       const mr = clone.getObjectByName('Cabeca')?.getObjectByName('Rosto');
-      if (mr) { faceGeo = headGeometry(buildFace({ ...cfg, expressao: opts.expressao }), color(cfg.pele), 0); mr.geometry = faceGeo; }
+      if (mr) { faceGeo = headGeometry(buildFace({ ...cfg, expression }), color(cfg.skin), 0); mr.geometry = faceGeo; }
     }
-    const cabeca = clone.getObjectByName('Cabeca');
-    if (!cabeca) throw new Error('retrato: personagem sem o osso "Cabeca"');
+    const headBone = clone.getObjectByName('Cabeca');
+    if (!headBone) throw new Error('retrato: personagem sem o osso "Cabeca"');
 
     // direção da câmera (de frente = +Z) e base da câmera
     const yaw = THREE.MathUtils.degToRad(opts.yaw), pitch = THREE.MathUtils.degToRad(opts.pitch);
@@ -184,24 +185,24 @@ function shoot(input, opts, session) {
     const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 100);
 
     // pontos que o enquadramento precisa conter
-    const pontos = cornersOf(cabeca);
+    const points = cornersOf(headBone);
     // chapéus muito altos (mago) não podem encolher o rosto: o topo é cortado acima de `maxHeight` voxels
     // sobre a base da cabeça (cabelo, chifres, elmo viking e orelhas cabem; só a ponta do chapéu de mago some);
     // o limite de baixo é 5 voxels abaixo do queixo no 'face' e 8 no 'bust'
-    const headBase = new THREE.Vector3().setFromMatrixPosition(cabeca.matrixWorld);
+    const headBase = new THREE.Vector3().setFromMatrixPosition(headBone.matrixWorld);
     const topY = headBase.y + opts.maxHeight * S;
     // cabelo e barba compridos descem muito além do queixo: o fundo também é limitado (o que passa sai do quadro)
     const bottomY = headBase.y - (framing === 'bust' ? 8 : 5) * S;
-    for (const p of pontos) p.y = Math.min(topY, Math.max(bottomY, p.y));
+    for (const p of points) p.y = Math.min(topY, Math.max(bottomY, p.y));
     if (framing === 'bust') {
-      const m = character.measurements, base = new THREE.Vector3().setFromMatrixPosition(cabeca.matrixWorld);
+      const m = character.measurements, base = new THREE.Vector3().setFromMatrixPosition(headBone.matrixWorld);
       const mid = (m ? m.tw / 2 + 1 + m.bw : 8) * S;
-      for (const sx of [-1, 1]) pontos.push(new THREE.Vector3(sx * mid, base.y - 8 * S, 0));
+      for (const sx of [-1, 1]) points.push(new THREE.Vector3(sx * mid, base.y - 8 * S, 0));
     }
-    const worldCenter = new THREE.Box3().setFromPoints(pontos).getCenter(new THREE.Vector3());
+    const worldCenter = new THREE.Box3().setFromPoints(points).getCenter(new THREE.Vector3());
     cam.position.copy(worldCenter).addScaledVector(dir, 10); cam.lookAt(worldCenter); cam.updateMatrixWorld(true);
     const inv = cam.matrixWorldInverse;
-    const box = new THREE.Box3().setFromPoints(pontos.map((p) => p.clone().applyMatrix4(inv)));
+    const box = new THREE.Box3().setFromPoints(points.map((p) => p.clone().applyMatrix4(inv)));
     const w = (box.max.x - box.min.x) / S, alt = (box.max.y - box.min.y) / S;   // em voxels
     let needed = Math.max(w, alt) + 2 * margin;
     // escala fixa (padrão): todos os retratos na mesma escala, alinhados pela base da cabeça
@@ -234,8 +235,8 @@ function shoot(input, opts, session) {
     renderer.readRenderTargetPixels(rt, 0, 0, size, size, buf);
 
     // inverte as linhas (o GL lê de baixo para cima) e passa para o canvas
-    const linha = size * 4, img = new Uint8ClampedArray(buf.length);
-    for (let y = 0; y < size; y++) img.set(buf.subarray((size - 1 - y) * linha, (size - y) * linha), y * linha);
+    const line = size * 4, img = new Uint8ClampedArray(buf.length);
+    for (let y = 0; y < size; y++) img.set(buf.subarray((size - 1 - y) * line, (size - y) * line), y * line);
     const data = new ImageData(img, size, size);
     const output = newCanvas(size * scale, size * scale, opts.offscreen);
     const ctx = output.getContext('2d');
@@ -297,7 +298,7 @@ export function portraitPNG(character, options = {}) {
 
 /**
  * Tira vários retratos com um só renderer (e um só alvo de render).
- * Cada item é um personagem ou uma configuração (por exemplo de npcAleatorio()).
+ * Cada item é um personagem ou uma configuração (por exemplo de randomNpc()).
  * @param {Array<import('./character.js').Character | object>} list
  * @param {PortraitOptions} [options] valem para todos
  * @returns {Array<HTMLCanvasElement | OffscreenCanvas>}

@@ -18,7 +18,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { lerArgs, carregar, caminhoDe, malhasDe, formatarTempo, RAIZ } from './comum.mjs';
+import { lerArgs, carregar, caminhoDe, malhasDe, formatarTempo, RAIZ, ant, novo } from './comum.mjs';
 
 const VOXEL = 0.025;
 const PASSO_AMOSTRA = VOXEL / 2;
@@ -185,10 +185,12 @@ async function principal() {
   // personagens a medir
   const lista = [];
   if (args.config) lista.push({ id: 'config:' + path.basename(args.config), cfg: JSON.parse(fs.readFileSync(path.resolve(args.config), 'utf8')) });
-  else if (args.altura || args.largura) lista.push({ id: `corpo:${args.altura || 'media'}:${args.largura || 'media'}`, cfg: { ...P.DEFAULT_CONFIG, altura: args.altura || 'media', largura: args.largura || 'media' } });
-  else {
-    const racas = !args.raca || args.raca === 'todas' ? Object.keys(P.RACES) : String(args.raca).split(',');
-    for (const r of racas) lista.push({ id: 'raca:' + r, cfg: { ...P.DEFAULT_CONFIG, ...P.RACES[r].config } });
+  else if (args.altura || args.largura) {
+    const h = novo('height', args.altura || 'medium'), w = novo('width', args.largura || 'medium');
+    lista.push({ id: `corpo:${ant('height', h)}:${ant('width', w)}`, cfg: { ...P.DEFAULT_CONFIG, height: h, width: w } });
+  } else {
+    const racas = !args.raca || args.raca === 'todas' ? Object.keys(P.RACES) : String(args.raca).split(',').map((r) => novo('race', r));
+    for (const r of racas) lista.push({ id: 'raca:' + ant('race', r), cfg: { ...P.DEFAULT_CONFIG, ...P.RACES[r].config } });
   }
   const clipes = args.clipe ? String(args.clipe).split(',') : undefined;
   const base = args.base ? JSON.parse(fs.readFileSync(path.resolve(args.base), 'utf8')) : null;

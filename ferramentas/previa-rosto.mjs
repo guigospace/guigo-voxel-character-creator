@@ -9,7 +9,7 @@ import { buildFace, inHead, MOUTH_SHAPES } from '../src/face.js';
 const E = 12, M = 14, FUNDO = [30, 32, 40];
 const byte = (v) => Math.max(0, Math.min(255, Math.round(v * 255)));
 function rosto(cfg, estado) {
-  const r = buildFace(cfg, estado), pele = color(cfg.pele);
+  const r = buildFace(cfg, estado), pele = color(cfg.skin);
   const w = 16 * E, h = 16 * E, img = [];
   for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
     const x = Math.floor(px / E) - 8, y = 15 - Math.floor(py / E);
@@ -44,14 +44,14 @@ const racas = Object.values(RACES).map((r) => base(r.config));
 const mod = (c, o) => ({ ...c, ...o });
 
 // 1) piscar: cada raça (e todos os estilos de olho) com aberto / meio / fechado
-const estilos = ['neutro', 'simples', 'amendoado', 'pontinho', 'anime', 'redondo', 'felino', 'feliz', 'sereno'];
-folha(estilos.map((o) => [0, 1, 2].map((piscar) => rosto(base({ olhos: o }), { blink: piscar }))), 'piscar_olhos');
+const estilos = ['neutral', 'simple', 'almond', 'dot', 'anime', 'round', 'feline', 'happy', 'serene'];
+folha(estilos.map((o) => [0, 1, 2].map((piscar) => rosto(base({ eyes: o }), { blink: piscar }))), 'piscar_olhos');
 folha(racas.map((c) => [0, 1, 2].map((piscar) => rosto(c, { blink: piscar }))), 'piscar_racas');
 // 2) fala: formas de boca (fechada, entreaberta, aberta, o) em várias bocas / expressões
-const bocas = ['pequena', 'sorriso', 'presas', 'caninos', 'dentes', 'gato', 'triste'];
-folha(bocas.map((b) => MOUTH_SHAPES.map((forma) => rosto(base({ boca: b }), { boca: forma }))), 'fala_bocas');
-folha(['neutro', 'feliz', 'triste', 'raiva', 'rindo', 'surpreso'].map((e) => MOUTH_SHAPES.map((boca) => rosto(base({ expressao: e, boca: 'presas' }), { boca }))), 'fala_expressoes');
+const bocas = ['small', 'smile', 'tusks', 'fangs', 'teeth', 'cat', 'sad'];
+folha(bocas.map((b) => MOUTH_SHAPES.map((forma) => rosto(base({ mouth: b }), { mouth: forma }))), 'fala_bocas');
+folha(['neutral', 'happy', 'sad', 'angry', 'laughing', 'surprised'].map((e) => MOUTH_SHAPES.map((boca) => rosto(base({ expression: e, mouth: 'tusks' }), { mouth: boca }))), 'fala_expressoes');
 // 3) detalhes
-const det = [{ sardas: true }, { cicatriz: 'olho' }, { cicatriz: 'bochecha' }, { cicatriz: 'queixo' }, { pinturaFacial: 'tribal' }, { pinturaFacial: 'faixa' }, { pinturaFacial: 'pontos' }, { pinturaFacial: 'riscas' }];
-folha(racas.map((c) => [mod(c, {}), ...det.map((d) => mod(c, { corPintura: 'B53A2E', ...d }))].map((c2) => rosto(c2, {}))), 'detalhes_racas');
-folha([det.slice(0, 4), det.slice(4)].map((l) => l.map((d) => rosto(mod(base({ olhos: 'redondo', sobrancelha: 'arqueada' }), { corPintura: '2F6FB5', ...d }), { blink: 1, boca: 'aberta' }))), 'detalhes_em_vida');
+const det = [{ freckles: true }, { scar: 'eye' }, { scar: 'cheek' }, { scar: 'chin' }, { facePaint: 'tribal' }, { facePaint: 'band' }, { facePaint: 'dots' }, { facePaint: 'stripes' }];
+folha(racas.map((c) => [mod(c, {}), ...det.map((d) => mod(c, { paintColor: 'B53A2E', ...d }))].map((c2) => rosto(c2, {}))), 'detalhes_racas');
+folha([det.slice(0, 4), det.slice(4)].map((l) => l.map((d) => rosto(mod(base({ eyes: 'round', brows: 'arched' }), { paintColor: '2F6FB5', ...d }), { blink: 1, mouth: 'open' }))), 'detalhes_em_vida');

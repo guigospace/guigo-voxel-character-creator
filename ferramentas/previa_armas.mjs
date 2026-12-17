@@ -24,17 +24,17 @@ const BLENDER = args.blender || 'C:\\Program Files\\Blender Foundation\\Blender 
 
 // personagem de cada prévia (variando raça/conjunto para mostrar mais combinações)
 const CENAS = {
-  espada1M:   { raca: 'humano', cfg: { armaD: 'espada1M' } },
-  espada2M:   { raca: 'orc', cfg: { armaD: 'espada2M' } },
-  escudo:     { raca: 'anao', cfg: { armaD: 'espada1M', armaE: 'escudo' }, extra: ['Block'] },
-  lanca:      { raca: 'elfo', cfg: { armaD: 'lanca' } },
-  machado2M:  { raca: 'anao', cfg: { armaD: 'machado2M' } },
-  arco:       { raca: 'elfo', cfg: { armaE: 'arco' }, extra: ['Aim'] },
-  besta:      { raca: 'humano', cfg: { armaD: 'besta', conjunto: 'cacador' }, extra: ['Aim'] },
-  cajado:     { raca: 'humano', cfg: { armaD: 'cajado', ...P.conjunto('mago') } },
-  adaga:      { raca: 'felino', cfg: { armaD: 'adaga', armaE: 'adaga' } },
-  varinha:    { raca: 'fada', cfg: { armaD: 'varinha' } },
-  espadaFlamejante: { raca: 'demonio', cfg: { armaD: 'espadaFlamejante' } },
+  sword1H:      { race: 'human', cfg: { rightWeapon: 'sword1H' } },
+  sword2H:      { race: 'orc', cfg: { rightWeapon: 'sword2H' } },
+  shield:       { race: 'dwarf', cfg: { rightWeapon: 'sword1H', leftWeapon: 'shield' }, extra: ['Block'] },
+  spear:        { race: 'elf', cfg: { rightWeapon: 'spear' } },
+  axe2H:        { race: 'dwarf', cfg: { rightWeapon: 'axe2H' } },
+  bow:          { race: 'elf', cfg: { leftWeapon: 'bow' }, extra: ['Aim'] },
+  crossbow:     { race: 'human', cfg: { rightWeapon: 'crossbow', outfit: 'hunter' }, extra: ['Aim'] },
+  staff:        { race: 'human', cfg: { rightWeapon: 'staff', ...P.outfit('mage') } },
+  dagger:       { race: 'feline', cfg: { rightWeapon: 'dagger', leftWeapon: 'dagger' } },
+  wand:         { race: 'fairy', cfg: { rightWeapon: 'wand' } },
+  flamingSword: { race: 'demon', cfg: { rightWeapon: 'flamingSword' } },
 };
 
 function visivel(o) { for (let x = o; x; x = x.parent) if (!x.visible) return false; return true; }
@@ -57,7 +57,7 @@ const tarefas = [];
 for (const nome of lista) {
   const cena = CENAS[nome];
   if (!cena) { console.error('sem cena para', nome); continue; }
-  const cfg = { ...P.DEFAULT_CONFIG, ...P.RACES[cena.raca].config, ...cena.cfg };
+  const cfg = { ...P.DEFAULT_CONFIG, ...P.RACES[cena.race].config, ...cena.cfg };
   const p = A.equipWeapons(P.createCharacter(cfg), cfg);
   const atk = p.clips.Attack;
   const quadros = [['Idle', 0.5], ['Attack', 0.12 * atk.duration], ['Attack', 0.35 * atk.duration], ['Attack', 0.55 * atk.duration], ['Attack', 0.8 * atk.duration]];

@@ -2,4 +2,4 @@
 import { PIXEL } from 'guigo-voxel-engine';
 
 export const S = PIXEL;
-export const faixa = (w) => [-Math.floor(w / 2), -Math.floor(w / 2) + w];
+export const span = (w) => [-Math.floor(w / 2), -Math.floor(w / 2) + w];

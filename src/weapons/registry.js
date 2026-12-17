@@ -2,14 +2,14 @@
 // e encaixe nas mãos de um personagem já criado.
 //
 //   import { registerWeapon, createWeapon, equipWeapons } from './weapons/index.js';
-//   registerWeapon({ id: 'minhaEspada', arquetipo: 'espada1M', nome: 'Minha espada',
-//                   construir: ({ cor1, cor2 }) => ({ voxels }) });
-//   const p = equipWeapons(createCharacter(cfg), { ...cfg, armaD: 'minhaEspada' });
+//   registerWeapon({ id: 'minhaEspada', archetype: 'sword1H', name: 'Minha espada',
+//                   build: ({ color1, color2 }) => ({ voxels }) });
+//   const p = equipWeapons(createCharacter(cfg), { ...cfg, rightWeapon: 'minhaEspada' });
 //
 // Na mão, a arma fica num osso próprio ('ArmaD' / 'ArmaE', filho do antebraço, no centro do punho).
 // As animações de arma giram esse osso (o "pulso"); com a rotação zero, a arma segue o encaixe do
 // arquétipo. A malha da arma é filha desse osso e leva em userData:
-//   { arma, arquetipo, lado, pontos: { nome: THREE.Vector3 (metros, local à malha) }, envelope }
+//   { weapon, archetype, side, points: { nome: THREE.Vector3 (metros, local à malha) }, envelope }
 // O arco tem ainda a corda ('CordaSup', 'CordaInf') e a flecha ('Flecha'), animadas pelos clipes.
 
 import * as THREE from 'three';
@@ -32,11 +32,11 @@ import { createClips } from '../animations/base.js';
 /**
  * @typedef {object} WeaponDefinition
  * @property {string} id ex.: 'espadaFlamejante'
- * @property {string} archetype ex.: 'espada2M' (define encaixe, mãos, envelope e animações)
- * @property {string} nome texto da interface
+ * @property {string} archetype ex.: 'sword2H' (define encaixe, mãos, envelope e animações)
+ * @property {string} name texto da interface
  * @property {(options: { color1: string, color2: string, seed: number }) => { voxels: Voxels }} build voxels no sistema de encaixe
- * @property {[string, string]} [cores] cores padrão [cor1, cor2]
- * @property {Record<string, Vec3>} [pontos] sobrescreve/acrescenta pontos do arquétipo (voxels)
+ * @property {[string, string]} [colors] cores padrão [cor1, cor2]
+ * @property {Record<string, Vec3>} [points] sobrescreve/acrescenta pontos do arquétipo (voxels)
  * @property {(mesh: THREE.Mesh) => void} [onCreate] ex.: userData para efeitos do jogo
  */
 
@@ -55,7 +55,7 @@ const insideBox = (p, min, max) => p[0] >= min[0] && p[1] >= min[1] && p[2] >= m
  */
 export function weaponPoints(def) {
   const a = ARCHETYPES[def.archetype];
-  return { ...(a ? a.pontos : {}), ...(def.pontos || {}) };
+  return { ...(a ? a.points : {}), ...(def.points || {}) };
 }
 
 /**
@@ -69,12 +69,12 @@ export function validateWeapon(def) {
   const errors = [];
   if (!def || typeof def !== 'object') return ['definição ausente'];
   if (!def.id || typeof def.id !== 'string') errors.push('id ausente');
-  if (!def.nome) errors.push('nome ausente');
+  if (!def.name) errors.push('nome ausente');
   const a = ARCHETYPES[def.archetype];
   if (!a) { errors.push(`arquétipo inexistente: "${def.archetype}" (use ${Object.keys(ARCHETYPES).join(', ')})`); return errors; }
   if (typeof def.build !== 'function') { errors.push('construir ausente'); return errors; }
   let voxels;
-  try { voxels = def.build({ color1: (def.cores || DEFAULT_COLORS)[0], color2: (def.cores || DEFAULT_COLORS)[1], seed: 1 })?.voxels; }
+  try { voxels = def.build({ color1: (def.colors || DEFAULT_COLORS)[0], color2: (def.colors || DEFAULT_COLORS)[1], seed: 1 })?.voxels; }
   catch (e) { errors.push('construir falhou: ' + e.message); return errors; }
   if (!voxels || !voxels.cells || !voxels.cells.size) { errors.push('construir não devolveu voxels'); return errors; }
   const { min, max } = a.envelope;
@@ -88,9 +88,9 @@ export function validateWeapon(def) {
   if (outside) errors.push(`${outside} voxel(s) fora do envelope de ${a.id} (min ${min.join(',')} / max ${max.join(',')}), ex.: ${example.join(',')}`);
   if (!inGrip) errors.push(`nenhum voxel na pegada (x ${a.grip.min[0]}..${a.grip.max[0]}, y ${a.grip.min[1]}..${a.grip.max[1]}, z ${a.grip.min[2]}..${a.grip.max[2]})`);
   if (sec && !inSecondary) errors.push(`nenhum voxel na pegada secundária (${sec.join(',')})`);
-  for (const [nome, p] of Object.entries(weaponPoints(def))) {
-    if (!Array.isArray(p) || p.length !== 3 || p.some((v) => !Number.isFinite(v))) errors.push(`ponto "${nome}" inválido`);
-    else if (!insideBox(p, min, max)) errors.push(`ponto "${nome}" (${p.join(',')}) fora do envelope`);
+  for (const [name, p] of Object.entries(weaponPoints(def))) {
+    if (!Array.isArray(p) || p.length !== 3 || p.some((v) => !Number.isFinite(v))) errors.push(`ponto "${name}" inválido`);
+    else if (!insideBox(p, min, max)) errors.push(`ponto "${name}" (${p.join(',')}) fora do envelope`);
   }
   return errors;
 }
@@ -111,11 +111,11 @@ export function registerWeapon(def) {
 /**
  * Armas registradas (todas ou de um arquétipo), na ordem de registro.
  * @param {string} [archetypeId]
- * @returns {Array<{ id: string, nome: string, archetype: string, hands: string }>}
+ * @returns {Array<{ id: string, name: string, archetype: string, hands: string }>}
  */
 export function listWeapons(archetypeId) {
   return [...WEAPONS.values()].filter((d) => !archetypeId || d.archetype === archetypeId)
-    .map((d) => ({ id: d.id, nome: d.nome, archetype: d.archetype, hands: ARCHETYPES[d.archetype].hands }));
+    .map((d) => ({ id: d.id, name: d.name, archetype: d.archetype, hands: ARCHETYPES[d.archetype].hands }));
 }
 
 /**
@@ -138,15 +138,15 @@ function voxelMesh(v, bake) {
 // Corda do arco: duas metades, cada uma um osso na ponta do arco (girar + esticar em Y as leva até a
 // mão que puxa). A flecha é outro osso, que anda ao longo de -Z (fica escondida fora do Aim/Attack).
 function buildStringAndArrow(mesh, def, options) {
-  const a = ARCHETYPES.arco, p = weaponPoints(def);
+  const a = ARCHETYPES.bow, p = weaponPoints(def);
   const top = p.bowstringTop || a.bowstring.bowstringTop, bottom = p.bowstringBottom || a.bowstring.bowstringBottom;
   const stringColor = 'E8E2D0';
-  for (const [nome, tip, sign] of [['CordaSup', top, -1], ['CordaInf', bottom, 1]]) {
+  for (const [name, tip, sign] of [['CordaSup', top, -1], ['CordaInf', bottom, 1]]) {
     const len = Math.round(Math.abs(tip[1]));
     const v = new Voxels();
     // a metade vai da ponta (origem) até o meio do arco (y = 0 do arco); 1 voxel de espessura
     for (let i = 0; i < len; i++) v.set(0, sign < 0 ? -1 - i : i, 0, stringColor);
-    const g = new THREE.Group(); g.name = nome;
+    const g = new THREE.Group(); g.name = name;
     g.position.set(tip[0] * S, tip[1] * S, tip[2] * S);
     const me = voxelMesh(v, options.bake); me.position.set(-0.5 * S, 0, -0.5 * S);
     g.add(me); mesh.add(g);
@@ -168,62 +168,67 @@ const darkenHex = (h) => { const n = parseInt(h, 16); const f = (c) => Math.roun
  * A malha está no sistema de encaixe (origem no centro da pegada, 1 voxel = 2,5 cm).
  * @param {string} id
  * @param {WeaponBuildOptions} [options]
- * @returns {{ mesh: THREE.Mesh, pontos: Record<string, THREE.Vector3> }} pontos em metros, locais à malha
+ * @returns {{ mesh: THREE.Mesh, points: Record<string, THREE.Vector3> }} pontos em metros, locais à malha
  */
 export function createWeapon(id, options = {}) {
   const def = WEAPONS.get(id);
   if (!def) throw new Error(`arma não registrada: "${id}"`);
   const a = ARCHETYPES[def.archetype];
-  const cores = def.cores || DEFAULT_COLORS;
-  const color1 = options.color1 || cores[0], color2 = options.color2 || cores[1];
+  const colors = def.colors || DEFAULT_COLORS;
+  const color1 = options.color1 || colors[0], color2 = options.color2 || colors[1];
   const { voxels } = def.build({ color1, color2, seed: options.seed ?? 1 });
   const mesh = voxelMesh(voxels, options.bake);
   mesh.name = 'Arma_' + def.id;
-  const pontos = {};
-  for (const [n, p] of Object.entries(weaponPoints(def))) pontos[n] = new THREE.Vector3(p[0] * S, p[1] * S, p[2] * S);
+  const points = {};
+  for (const [n, p] of Object.entries(weaponPoints(def))) points[n] = new THREE.Vector3(p[0] * S, p[1] * S, p[2] * S);
   mesh.userData = {
-    weapon: def.id, archetype: a.id, pontos,
+    weapon: def.id, archetype: a.id, points,
     envelope: { min: a.envelope.min.map((v) => v * S), max: a.envelope.max.map((v) => v * S) },
   };
-  if (a.id === 'arco') buildStringAndArrow(mesh, def, options);
+  if (a.id === 'bow') buildStringAndArrow(mesh, def, options);
   if (def.onCreate) def.onCreate(mesh);
-  return { mesh, pontos };
+  return { mesh, points };
 }
 
 // ---------------------------------------------------------------------------------------
 // configuração
 // ---------------------------------------------------------------------------------------
+/** Nomes dos campos de arma da configuração, por mão (D = direita, E = esquerda, como nos ossos ArmaD / ArmaE). */
+export const WEAPON_KEYS = {
+  D: { weapon: 'rightWeapon', archetype: 'rightArchetype', color1: 'rightWeaponColor1', color2: 'rightWeaponColor2' },
+  E: { weapon: 'leftWeapon', archetype: 'leftArchetype', color1: 'leftWeaponColor1', color2: 'leftWeaponColor2' },
+};
 /** Campos de arma da configuração do personagem e seus valores padrão (sem armas). */
-export const WEAPON_DEFAULTS = { armaD: '', armaE: '', arquetipoD: '', arquetipoE: '', corArmaD1: '', corArmaD2: '', corArmaE1: '', corArmaE2: '' };
+export const WEAPON_DEFAULTS = { rightWeapon: '', leftWeapon: '', rightArchetype: '', leftArchetype: '', rightWeaponColor1: '', rightWeaponColor2: '', leftWeaponColor1: '', leftWeaponColor2: '' };
 
 /**
  * Completa os campos de arma de uma configuração e aplica o fallback: arma personalizada não
- * registrada → a arma básica do mesmo arquétipo (o arquétipo vai salvo em arquetipoD/E), com aviso.
+ * registrada → a arma básica do mesmo arquétipo (o arquétipo vai salvo em rightArchetype / leftArchetype), com aviso.
  * O arquétipo salvo é atualizado a partir da arma registrada. Não altera a entrada.
  * @param {object} cfg configuração (pode ser antiga, sem campos de arma)
  * @param {string[]} [warnings] se dado, recebe os avisos (senão eles vão para console.warn)
- * @returns {object} cópia de cfg com armaD, armaE, arquetipoD, arquetipoE, corArmaD1/2, corArmaE1/2
+ * @returns {object} cópia de cfg com rightWeapon, leftWeapon, rightArchetype, leftArchetype, rightWeaponColor1/2, leftWeaponColor1/2
  */
 export function normalizeWeapons(cfg = {}, warnings) {
   const c = { ...WEAPON_DEFAULTS, ...cfg };
   const warn = (m) => (warnings ? warnings.push(m) : console.warn('[armas] ' + m));
   for (const L of ['D', 'E']) {
-    const id = c['arma' + L];
-    if (!id) { c['arma' + L] = ''; c['arquetipo' + L] = ''; continue; }
+    const id = c[WEAPON_KEYS[L].weapon];
+    if (!id) { c[WEAPON_KEYS[L].weapon] = ''; c[WEAPON_KEYS[L].archetype] = ''; continue; }
     const def = WEAPONS.get(id);
-    if (def) { c['arquetipo' + L] = def.archetype; continue; }
-    const arch = c['arquetipo' + L];
+    if (def) { c[WEAPON_KEYS[L].archetype] = def.archetype; continue; }
+    const arch = c[WEAPON_KEYS[L].archetype];
     const basic = arch && WEAPONS.get(arch) && WEAPONS.get(arch).archetype === arch ? arch : [...WEAPONS.values()].find((d) => d.archetype === arch)?.id;
-    if (basic) { warn(`arma "${id}" não registrada: usando a básica "${basic}" (${arch})`); c['arma' + L] = basic; }
-    else { warn(`arma "${id}" não registrada e arquétipo "${arch || '?'}" desconhecido: mão ${L === 'D' ? 'direita' : 'esquerda'} sem arma`); c['arma' + L] = ''; c['arquetipo' + L] = ''; }
+    if (basic) { warn(`arma "${id}" não registrada: usando a básica "${basic}" (${arch})`); c[WEAPON_KEYS[L].weapon] = basic; }
+    else { warn(`arma "${id}" não registrada e arquétipo "${arch || '?'}" desconhecido: mão ${L === 'D' ? 'direita' : 'esquerda'} sem arma`); c[WEAPON_KEYS[L].weapon] = ''; c[WEAPON_KEYS[L].archetype] = ''; }
   }
   return c;
 }
 
 /**
- * Decide o que vai em cada mão: { D: { def, arquetipo } | null, E: … }. Arma de duas mãos vai na
+ * Decide o que vai em cada mão: { D: { def, archetype } | null, E: … }. Arma de duas mãos vai na
  * direita e a outra arma é ignorada; o arco vai na esquerda e também ocupa a direita (que puxa a corda). Uma arma posta na mão errada (ex.: escudo em
- * armaD) passa para a mão permitida se ela estiver livre; senão é ignorada, com aviso.
+ * rightWeapon) passa para a mão permitida se ela estiver livre; senão é ignorada, com aviso.
  * @param {object} cfg
  * @param {string[]} [warnings]
  * @returns {{ D: { def: WeaponDefinition, archetype: Archetype } | null, E: { def: WeaponDefinition, archetype: Archetype } | null }}
@@ -234,13 +239,13 @@ export function weaponsInHands(cfg, warnings) {
   const sideName = { D: 'right', E: 'left' };
   const sideLabel = { D: 'direita', E: 'esquerda' };   // texto dos avisos
   const out = { D: null, E: null };
-  const requests = ['D', 'E'].map((L) => { const def = WEAPONS.get(c['arma' + L]); return def ? { L, def, a: ARCHETYPES[def.archetype] } : null; }).filter(Boolean);
+  const requests = ['D', 'E'].map((L) => { const def = WEAPONS.get(c[WEAPON_KEYS[L].weapon]); return def ? { L, def, a: ARCHETYPES[def.archetype] } : null; }).filter(Boolean);
   // arma de duas mãos (e o arco, cuja corda é puxada pela direita) ocupa as duas mãos
-  const both = requests.find((p) => p.a.hands === 'both') || requests.find((p) => p.a.id === 'arco');
+  const both = requests.find((p) => p.a.hands === 'both') || requests.find((p) => p.a.id === 'bow');
   if (both) {
     const otherReq = requests.find((p) => p !== both);
     if (otherReq) warn(`${both.def.id} ocupa as duas mãos: ${otherReq.def.id} ignorada`);
-    if (both.a.id === 'arco') out.E = { def: both.def, archetype: both.a }; else out.D = { def: both.def, archetype: both.a };
+    if (both.a.id === 'bow') out.E = { def: both.def, archetype: both.a }; else out.D = { def: both.def, archetype: both.a };
     return out;
   }
   for (const p of requests) {
@@ -284,7 +289,7 @@ export function mountQuaternion(a, side) {
  * Prende as armas da configuração nos antebraços (sem refazer os clipes). Tira as armas anteriores.
  * Use antes de criarClipes (é o que a montagem do personagem deve fazer).
  * @param {THREE.Object3D} group raiz do personagem
- * @param {object} cfg configuração com armaD/armaE…
+ * @param {object} cfg configuração com rightWeapon/leftWeapon…
  * @param {{ bake?: number, warnings?: string[] }} [options]
  * @returns {{ D: THREE.Mesh | null, E: THREE.Mesh | null }} malhas presas
  */
@@ -299,7 +304,7 @@ export function attachWeapons(group, cfg, { bake = 0, warnings } = {}) {
     const fore = group.getObjectByName('Antebraco' + L);
     if (!it || !fore) continue;
     const side = L === 'D' ? 'right' : 'left';
-    const { mesh } = createWeapon(it.def.id, { color1: c['corArma' + L + '1'], color2: c['corArma' + L + '2'], bake });
+    const { mesh } = createWeapon(it.def.id, { color1: c[WEAPON_KEYS[L].color1], color2: c[WEAPON_KEYS[L].color2], bake });
     const wrist = new THREE.Group(); wrist.name = 'Arma' + L;
     wrist.position.copy(fistCenter(fore));
     mesh.quaternion.copy(mountQuaternion(it.archetype, side));

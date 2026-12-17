@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { lerArgs, carregar, RAIZ, formatarTempo } from './comum.mjs';
+import { lerArgs, carregar, RAIZ, formatarTempo, ant, novo } from './comum.mjs';
 import { medirPersonagem } from './colisao.mjs';
 
 const VOXEL = 0.025;
@@ -27,12 +27,12 @@ const tol = Number(args.tolerancia ?? 0.1);
 const pior = {};
 for (const pr of Object.values(base.personagens)) for (const c of Object.values(pr.clipes)) for (const [par, v] of Object.entries(c)) pior[par] = Math.min(pior[par] ?? Infinity, v.min / VOXEL);
 
-const racas = !args.raca || args.raca === 'todas' ? Object.keys(P.RACES) : String(args.raca).split(',');
+const racas = !args.raca || args.raca === 'todas' ? Object.keys(P.RACES) : String(args.raca).split(',').map((r) => novo('race', r));
 const t0 = performance.now();
 const falhas = [], resumo = {};
-for (const r of racas) for (const altura of args['todas-alturas'] ? ['baixa', 'media', 'alta'] : [null]) {
-  const cfg = { ...P.DEFAULT_CONFIG, ...P.RACES[r].config, ...(altura ? { altura } : {}) };
-  const id = `${r}${altura ? '/' + altura : ''}`;
+for (const r of racas) for (const height of args['todas-alturas'] ? ['short', 'medium', 'tall'] : [null]) {
+  const cfg = { ...P.DEFAULT_CONFIG, ...P.RACES[r].config, ...(height ? { height } : {}) };
+  const id = `${ant('race', r)}${height ? '/' + ant('height', height) : ''}`;
   const res = medirPersonagem(P.createCharacter(cfg), THREE, { clipes: NOVOS });
   for (const [clipe, pares] of Object.entries(res.clipes)) for (const [par, v] of Object.entries(pares)) {
     const vox = v.min / VOXEL;

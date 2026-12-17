@@ -15,53 +15,53 @@ const t0 = performance.now();
 const cfg0 = normalize({ ...DEFAULT_CONFIG });
 const mapa = (r) => JSON.stringify([...r].sort());
 ok(mapa(buildFace(cfg0)) === mapa(buildFace(cfg0, {})), 'estado vazio diferente');
-ok(mapa(buildFace(cfg0)) === mapa(buildFace(cfg0, { blink: 0, boca: 'fechada' })), 'estado explícito parado diferente');
+ok(mapa(buildFace(cfg0)) === mapa(buildFace(cfg0, { blink: 0, mouth: 'closed' })), 'estado explícito parado diferente');
 
 // todos os olhos × bocas × expressões × piscar × fala: sem erro, só células dentro do rosto
 let n = 0;
-for (const olhos of ids(OPTIONS.olhos)) for (const boca of ids(OPTIONS.bocas)) for (const expressao of ids(OPTIONS.expressoes)) {
-  const cfg = normalize({ ...DEFAULT_CONFIG, olhos, boca, expressao, rubor: true });
+for (const olhos of ids(OPTIONS.eyes)) for (const boca of ids(OPTIONS.mouths)) for (const expressao of ids(OPTIONS.expressions)) {
+  const cfg = normalize({ ...DEFAULT_CONFIG, eyes: olhos, mouth: boca, expression: expressao, blush: true });
   const parado = buildFace(cfg);
   for (const piscar of [0, 1, 2]) for (const f of MOUTH_SHAPES) {
-    const r = buildFace(cfg, { blink: piscar, boca: f });
+    const r = buildFace(cfg, { blink: piscar, mouth: f });
     for (const [k, c] of r) {
       const [x, y] = k.split(',').map(Number);
       ok(x >= -8 && x <= 7 && y >= 0 && y <= 15, `célula fora do rosto ${k} (${olhos}/${boca}/${expressao})`);
       ok(c.length === 3 && c.every(Number.isFinite), `cor inválida em ${k}`);
     }
-    if (piscar === 2 && olhos !== 'feliz' && expressao !== 'rindo') ok(mapa(r) !== mapa(buildFace(cfg, { blink: 0, boca: f })), `piscar 2 não mudou ${olhos}/${expressao}`);
-    if (f !== 'fechada' && !(boca === 'oh')) { /* a forma muda o mapa */ }
+    if (piscar === 2 && olhos !== 'happy' && expressao !== 'laughing') ok(mapa(r) !== mapa(buildFace(cfg, { blink: 0, mouth: f })), `piscar 2 não mudou ${olhos}/${expressao}`);
+    if (f !== 'closed' && !(boca === 'oh')) { /* a forma muda o mapa */ }
     n++;
   }
-  ok(headGeometry(buildFace(cfg, { blink: 2, boca: 'aberta' }), pele, 0).getAttribute('position').count > 0, 'geometria vazia');
+  ok(headGeometry(buildFace(cfg, { blink: 2, mouth: 'open' }), pele, 0).getAttribute('position').count > 0, 'geometria vazia');
 }
 // fala muda a boca (em ao menos uma forma) para cada boca padrão × expressão
-for (const boca of ids(OPTIONS.bocas)) for (const expressao of ids(OPTIONS.expressoes)) {
-  const cfg = normalize({ ...DEFAULT_CONFIG, boca, expressao });
+for (const boca of ids(OPTIONS.mouths)) for (const expressao of ids(OPTIONS.expressions)) {
+  const cfg = normalize({ ...DEFAULT_CONFIG, mouth: boca, expression: expressao });
   const base = mapa(buildFace(cfg));
-  ok(['entreaberta', 'aberta', 'o'].filter((f) => mapa(buildFace(cfg, { boca: f })) !== base).length >= 2, `fala não muda a boca ${boca}/${expressao}`);
+  ok(['ajar', 'open', 'o'].filter((f) => mapa(buildFace(cfg, { mouth: f })) !== base).length >= 2, `fala não muda a boca ${boca}/${expressao}`);
 }
 // detalhes
-for (const sardas of [false, true]) for (const cicatriz of SCARS) for (const pinturaFacial of FACE_PAINTS) for (const olhos of ids(OPTIONS.olhos)) {
-  const cfg = normalize({ ...DEFAULT_CONFIG, olhos, sardas, cicatriz, pinturaFacial, corPintura: 'C0392B' });
-  const r = buildFace(cfg, { blink: 1, boca: 'aberta' });
+for (const sardas of [false, true]) for (const cicatriz of SCARS) for (const pinturaFacial of FACE_PAINTS) for (const olhos of ids(OPTIONS.eyes)) {
+  const cfg = normalize({ ...DEFAULT_CONFIG, eyes: olhos, freckles: sardas, scar: cicatriz, facePaint: pinturaFacial, paintColor: 'C0392B' });
+  const r = buildFace(cfg, { blink: 1, mouth: 'open' });
   ok(r.size > 0, 'rosto vazio'); n++;
-  if (sardas) ok(mapa(r) !== mapa(buildFace({ ...cfg, sardas: false }, { blink: 1, boca: 'aberta' })), 'sardas sem efeito');
+  if (sardas) ok(mapa(r) !== mapa(buildFace({ ...cfg, freckles: false }, { blink: 1, mouth: 'open' })), 'sardas sem efeito');
 }
 console.log(`estados verificados: ${n}`);
 
 // cache: reaproveita e libera
-const cfg1 = normalize({ ...DEFAULT_CONFIG, expressao: 'feliz' });
+const cfg1 = normalize({ ...DEFAULT_CONFIG, expression: 'happy' });
 const cache = faceGeometries(cfg1, pele, 0);
-const g1 = cache.get({ blink: 1, boca: 'o' });
-ok(cache.get({ blink: 1, boca: 'o' }) === g1, 'cache não reaproveitou');
+const g1 = cache.get({ blink: 1, mouth: 'o' });
+ok(cache.get({ blink: 1, mouth: 'o' }) === g1, 'cache não reaproveitou');
 ok(cache.prepare().size === 12, `preparar deveria ter 12 geometrias, tem ${cache.size}`);
 cache.dispose(); ok(cache.size === 0, 'dispose não esvaziou');
 
 // (b) createFaceLife: 30 s a 60 quadros/s
 function simular(semente, texto) {
   const malha = new THREE.Mesh(headGeometry(buildFace(cfg1), pele, 0), new THREE.MeshBasicMaterial());
-  const vida = createFaceLife(malha, cfg1, { pele, seed: semente });
+  const vida = createFaceLife(malha, cfg1, { skin: pele, seed: semente });
   const geos = new Set([malha.geometry]);
   let trocas = 0, piscadas = 0, falou = new Set(), duplas = 0, ult = 0, tUlt = -9, tPisc = [];
   let criadas = 0; const orig = THREE.BufferGeometry.prototype.setAttribute;
@@ -75,7 +75,7 @@ function simular(semente, texto) {
     const e = vida.state;
     if (e.blink === 2 && ult !== 2) { piscadas++; if (t - tUlt < 0.5) duplas++; tUlt = t; tPisc.push(t); }
     ult = e.blink;
-    if (q >= 600 && q < 780) falou.add(e.boca);
+    if (q >= 600 && q < 780) falou.add(e.mouth);
   }
   THREE.BufferGeometry.prototype.setAttribute = orig;
   const falando = vida.talking;
@@ -90,15 +90,15 @@ ok(a.criadas === 0, `criou ${a.criadas} geometrias durante os quadros`);
 ok(JSON.stringify(a.tPisc) === JSON.stringify(b.tPisc), 'piscar não é determinístico por semente');
 ok(JSON.stringify(a.tPisc) !== JSON.stringify(c.tPisc), 'sementes diferentes deveriam piscar diferente');
 for (let i = 1; i < a.tPisc.length; i++) if (a.tPisc[i] - a.tPisc[i - 1] > 0.5) ok(a.tPisc[i] - a.tPisc[i - 1] >= 2, 'intervalo menor que 2 s');
-ok(c.falou.includes('aberta') && c.falou.includes('o'), 'fala por texto sem vogais variadas');
-ok(mouthShapesFromText('mama').join() === 'fechada,aberta,fechada,aberta', 'formasDoTexto');
+ok(c.falou.includes('open') && c.falou.includes('o'), 'fala por texto sem vogais variadas');
+ok(mouthShapesFromText('mama').join() === 'closed,open,closed,open', 'mouthShapesFromText');
 
 // mudarExpressao refaz o cache e libera o antigo
 {
   const malha = new THREE.Mesh(headGeometry(buildFace(cfg1), pele, 0), new THREE.MeshBasicMaterial());
-  const vida = createFaceLife(malha, cfg1, { pele, seed: 3 });
+  const vida = createFaceLife(malha, cfg1, { skin: pele, seed: 3 });
   const antes = malha.geometry;
-  vida.setExpression('raiva');
+  vida.setExpression('angry');
   ok(malha.geometry !== antes, 'mudarExpressao não trocou a geometria');
   vida.say(1); for (let i = 0; i < 90; i++) vida.update(1 / 60);
   ok(!vida.talking, 'a fala deveria ter acabado');

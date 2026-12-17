@@ -13,14 +13,14 @@ import { DEFAULT_CONFIG, RACES, normalize } from '../src/options.js';
 import { buildFace, inHead, headGeometry } from '../src/face.js';
 import { createFaceLife } from '../src/faceLife.js';
 const E = 10, lista = [];
-const extras = { humano: { sardas: true }, elfo: { cicatriz: 'bochecha' }, fada: {}, orc: { pinturaFacial: 'tribal', corPintura: 'E8E2D0' }, felino: { pinturaFacial: 'riscas', corPintura: '5A3A22' }, anao: { cicatriz: 'olho' }, demonio: { pinturaFacial: 'faixa', corPintura: '2B1E1A' } };
+const extras = { human: { freckles: true }, elf: { scar: 'cheek' }, fairy: {}, orc: { facePaint: 'tribal', paintColor: 'E8E2D0' }, feline: { facePaint: 'stripes', paintColor: '5A3A22' }, dwarf: { scar: 'eye' }, demon: { facePaint: 'band', paintColor: '2B1E1A' } };
 Object.entries(RACES).forEach(([k, r], i) => {
-  const cfg = normalize({ ...DEFAULT_CONFIG, ...r.config, ...extras[k] }), pele = color(cfg.pele);
+  const cfg = normalize({ ...DEFAULT_CONFIG, ...r.config, ...extras[k] }), pele = color(cfg.skin);
   const cv = document.createElement('canvas'); cv.width = cv.height = 16 * E; document.getElementById('c').append(cv);
   const malha = new THREE.Mesh(headGeometry(buildFace(cfg), pele, 0));
-  lista.push({ cfg, pele, cv, mesh: malha, vida: createFaceLife(malha, cfg, { pele, seed: i + 1 }) });
+  lista.push({ cfg, skin: pele, cv, mesh: malha, vida: createFaceLife(malha, cfg, { skin: pele, seed: i + 1 }) });
 });
-function desenhar({ cfg, pele, cv, vida }) {
+function desenhar({ cfg, skin: pele, cv, vida }) {
   const g = cv.getContext('2d'), r = buildFace(cfg, vida.state);
   g.clearRect(0, 0, cv.width, cv.height);
   for (let y = 0; y < 16; y++) for (let x = -8; x < 8; x++) if (inHead(x + .5, y + .5)) {

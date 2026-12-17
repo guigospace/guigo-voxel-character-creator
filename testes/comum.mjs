@@ -120,3 +120,13 @@ export function caminhoDe(no, raiz) {
 }
 
 export function formatarTempo(ms) { return ms < 1000 ? ms.toFixed(0) + ' ms' : (ms / 1000).toFixed(1) + ' s'; }
+
+// ---------- valores da configuração: novos (inglês) ↔ antigos (português) ----------
+// Os ids dos casos, as chaves de colisao_base.json e os rótulos dos relatórios usam os valores antigos, para
+// não mudarem com a tradução da configuração; os argumentos de linha de comando aceitam os dois.
+import { LEGACY_VALUES, legacyValue } from '../src/legacyConfig.js';
+const ANTIGO = Object.fromEntries(Object.entries(LEGACY_VALUES).map(([campo, t]) => [campo, Object.fromEntries(Object.entries(t).map(([a, n]) => [n, a]))]));
+/** Valor antigo de um valor novo: ant('hair', 'ponytail') → 'rabo'. */
+export const ant = (campo, v) => ANTIGO[campo]?.[v] ?? v;
+/** Valor novo de um valor (antigo ou novo): novo('race', 'anao') → 'dwarf'. */
+export const novo = (campo, v) => legacyValue(campo, v);
