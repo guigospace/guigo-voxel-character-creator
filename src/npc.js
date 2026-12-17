@@ -257,7 +257,7 @@ function chavePapel(papel) {
 // ======================================================================================
 // Geração
 // ======================================================================================
-const NOMES = {
+const NOMES_NPC = {
   humano: [['Al', 'Be', 'Ca', 'Da', 'El', 'Fi', 'Ga', 'Ha', 'Jo', 'Ly', 'Ma', 'Ni', 'Ro', 'Sa', 'Te', 'Vi'], ['ra', 'len', 'mir', 'do', 'ric', 'na', 'ton', 'ria', 'bert', 'sa', 'dre', 'lia'], ['n', 'a', 'o', 'is', 'e', 'th', 'y']],
   elfo: [['Ae', 'Eli', 'Fae', 'Gal', 'Ily', 'Lor', 'Nae', 'Sil', 'Thra', 'Vael'], ['ri', 'ndor', 'la', 'ven', 'thi', 'seth', 'nor'], ['el', 'iel', 'wen', 'ar', 'ion', 'ae']],
   fada: [['Bri', 'Cli', 'Fli', 'Lu', 'Mi', 'Pip', 'Tin', 'Wi', 'Zi'], ['ni', 'bel', 'ki', 'ra', 'ddy', 'lly'], ['a', 'y', 'ie', 'ette', 'i']],
@@ -267,7 +267,7 @@ const NOMES = {
   demonio: [['Az', 'Bal', 'Mal', 'Vor', 'Zar', 'Lil', 'Mor', 'Xal'], ['ra', 'za', 'gor', 'thi', 'ka', 'mon'], ['', 'th', 'ax', 'ia', 'eth', 'ok']],
 };
 function gerarNome(s, raca) {
-  const [a, b, c] = NOMES[raca] || NOMES.humano;
+  const [a, b, c] = NOMES_NPC[raca] || NOMES_NPC.humano;
   return s.um(a) + s.um(b) + s.um(c);
 }
 

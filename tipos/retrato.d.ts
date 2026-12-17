@@ -91,6 +91,11 @@ export type OpcoesRetrato = {
      */
     nitido?: boolean;
     /**
+     * false (padrão): escala fixa, igual para todos os personagens (janela de 24 voxels no
+     * 'rosto' e 30 no 'busto'; o que passa sai do quadro). true: a janela se ajusta ao que a cabeça tem (cada retrato numa escala)
+     */
+    ajustar?: boolean;
+    /**
      * true: devolve OffscreenCanvas (padrão: HTMLCanvasElement quando há `document`)
      */
     offscreen?: boolean;

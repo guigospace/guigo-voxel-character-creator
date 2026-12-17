@@ -46,6 +46,8 @@ import { geometriaCabeca, montarRosto } from './rosto.js';
  * @property {number} [margem] folga em voxels em volta do enquadramento (padrão 1)
  * @property {number} [alturaMax] altura máxima do enquadramento, em voxels acima da base da cabeça (padrão 24; Infinity = chapéu inteiro, mas o rosto encolhe)
  * @property {boolean} [nitido] true (padrão): pixels por voxel inteiros; false: ajusta o enquadramento exato (pode borrar)
+ * @property {boolean} [ajustar] false (padrão): escala fixa, igual para todos os personagens (janela de 24 voxels no
+ *   'rosto' e 30 no 'busto'; o que passa sai do quadro). true: a janela se ajusta ao que a cabeça tem (cada retrato numa escala)
  * @property {boolean} [offscreen] true: devolve OffscreenCanvas (padrão: HTMLCanvasElement quando há `document`)
  */
 
@@ -109,14 +111,14 @@ function abrirSessao(renderer, tamanho) {
 // ======================================================================================
 // Pose de repouso, caixas e câmera
 // ======================================================================================
-const OSSOS = ['Quadril', 'Tronco', 'Cabeca', 'BracoD', 'BracoE', 'AntebracoD', 'AntebracoE', 'PernaD', 'PernaE', 'Capa', 'AsaD', 'AsaE', 'Rabo'];
+const OSSOS_REPOUSO = ['Quadril', 'Tronco', 'Cabeca', 'BracoD', 'BracoE', 'AntebracoD', 'AntebracoE', 'PernaD', 'PernaE', 'Capa', 'AsaD', 'AsaE', 'Rabo'];
 
 /** Clona o personagem, leva o clone à pose de repouso e o coloca na origem. O original não é tocado. */
 function clonarEmRepouso(personagem) {
   const raiz = personagem.grupo.clone(true);
   raiz.position.set(0, 0, 0); raiz.quaternion.identity(); raiz.scale.set(1, 1, 1); raiz.visible = true;
   raiz.traverse((o) => {
-    if (OSSOS.includes(o.name)) { o.quaternion.identity(); o.scale.set(1, 1, 1); }
+    if (OSSOS_REPOUSO.includes(o.name)) { o.quaternion.identity(); o.scale.set(1, 1, 1); }
   });
   const quadril = raiz.getObjectByName('Quadril');
   if (quadril && personagem.medidas) quadril.position.set(0, personagem.medidas.perna * S, 0);   // a animação só mexe aqui
@@ -201,12 +203,19 @@ function fotografar(entrada, opc, sessao) {
     const inv = cam.matrixWorldInverse;
     const caixa = new THREE.Box3().setFromPoints(pontos.map((p) => p.clone().applyMatrix4(inv)));
     const larg = (caixa.max.x - caixa.min.x) / S, alt = (caixa.max.y - caixa.min.y) / S;   // em voxels
-    const precisa = Math.max(larg, alt) + 2 * margem;
+    let precisa = Math.max(larg, alt) + 2 * margem;
+    // escala fixa (padrão): todos os retratos na mesma escala, alinhados pela base da cabeça
+    const fixa = !opc.ajustar;
+    if (fixa) precisa = enquadramento === 'busto' ? 30 : 24;
 
     // pixels por voxel inteiros: a janela passa a medir tamanho/ppv voxels
     const ppv = nitido ? Math.max(1, Math.floor(tamanho / precisa)) : tamanho / precisa;
     const janela = nitido && tamanho / precisa >= 1 ? tamanho / ppv : precisa;   // voxels
     let cx = (caixa.min.x + caixa.max.x) / 2 / S, cy = (caixa.min.y + caixa.max.y) / 2 / S;   // centro em voxels (espaço da câmera)
+    if (fixa) {   // centro horizontal na cabeça; a borda de baixo da janela fica no limite de baixo (abaixo do queixo)
+      const b = new THREE.Vector3(baseCabeca.x, fundoY, baseCabeca.z).applyMatrix4(inv);
+      cx = b.x / S; cy = b.y / S - margem + janela / 2;
+    }
     if (nitido && reto) {   // câmera de frente: encaixa as bordas da janela na grade de voxels (o espaço da câmera tem a origem do mundo + 10 em z)
       const esq = Math.round(cx + cam.position.x / S - janela / 2), baixo = Math.round(cy + cam.position.y / S - janela / 2);
       cx = esq + janela / 2 - cam.position.x / S; cy = baixo + janela / 2 - cam.position.y / S;

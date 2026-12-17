@@ -102,6 +102,8 @@
   <button class="bt" id="aleatorio">🎲 Aleatório</button>
   <button class="bt" id="salvar">Salvar JSON</button>
   <button class="bt" id="carregar">Abrir JSON</button>
+  <button class="bt" id="baixarRetrato">🖼 Baixar retrato</button>
+  <button class="bt" id="npc">🧑 NPC aleatório</button>
   <button class="bt ouro" id="glb" style="grid-column:span 3">Exportar GLB (com animações)</button>
   <input type="file" id="arquivo" accept=".json,application/json" hidden>
 </div>
@@ -285,6 +287,13 @@ $('arquivo').onchange = async (e) => {
   try { cfg = normalizar(JSON.parse(await f.text())); racaAtual = ''; sincronizar(); reconstruir(); }
   catch (err) { alert('Arquivo inválido: ' + err.message); }
   e.target.value = '';
+};
+// retrato do rosto (PNG 128 px, pixel art nítido) para HUD e diálogos
+$('baixarRetrato').onclick = async () => { if (atual) baixar(await retratoPNG(atual, { tamanho: 128 }), nomeArq() + '_retrato.png'); };
+// NPC coerente com a raça escolhida (ou uma raça qualquer, se nenhuma estiver marcada)
+$('npc').onclick = () => {
+  const raca = RACAS_NPC.includes(racaAtual) ? racaAtual : undefined;
+  cfg = { ...npcAleatorio(raca, Math.floor(Math.random() * 1e9)) }; sincronizar(); reconstruir();
 };
 $('aleatorio').onclick = () => { cfg = { ...aleatorioConfig(), nome: cfg.nome }; racaAtual = ''; sincronizar(); reconstruir(); };
 $('glb').onclick = () => {
