@@ -6,7 +6,8 @@ import { cor, misturar, escurecer } from 'guigo-voxel-engine';
 // Tokens de cor: S1/S2 = parte de cima, I1/I2 = parte de baixo, Z = sapatos, L = luvas,
 // C = couro, M = metal, O = ouro, 'pele', ou um hexadecimal.
 // ======================================================================================
-export const BASE = { C: '8B5A2B', Cd: '5A3618', M: 'B9C1CA', Md: '7D8691', O: 'E8B931', escuro: '3A2E28', branco: 'EFE9DC', pelo: '8A6A4A' };
+export const BASE = { C: '8B5A2B', Cd: '5A3618', M: 'B9C1CA', Md: '7D8691', O: 'E8B931', escuro: '3A2E28', branco: 'EFE9DC', pelo: '8A6A4A',
+  preto: '1E1E22', cinzaClaro: 'B4B4BA', costura: 'D8D8DE' };
 export const SUPERIORES = {
   tunica:     { camisa: 'S1', colete: 'C', gola: 'branco', mangas: 'longa', manga: 'S1', ombreiras: ['M', 1] },
   camisa:     { camisa: 'S1', mangas: 'curta', manga: 'S1', gola: 'S1+' },
@@ -19,6 +20,9 @@ export const SUPERIORES = {
   tabardo:    { camisa: 'S1', tabardo: 'S2', emblema: 'O', mangas: 'longa', manga: 'S1' },
   nobre:      { camisa: 'S1', botoes: 'O', mangas: 'longa', manga: 'S1', listras: 'S2', golaAlta: 'branco' },
   manto:      { camisa: 'S1', manto: 'S2', mangas: 'longa', manga: 'S1' },
+  // vestido de maid gótico: blusa clara no peito, cinta preta com cruz, laço com sino, punhos largos costurados
+  gotico:     { camisa: 'S1', blusa: 'S2', cinta: 'preto', cruz: 'costura', laco: 'preto', sino: 'cinzaClaro', golaAlta: 'S1',
+                costuras: 'costura', mangas: 'longa', manga: 'S1', bufante: true, punho: 'S1', punhoGrande: true },
 };
 export const INFERIORES = {
   calca:     { calca: 'I1', cinto: 'C', fivela: 'O' },
@@ -27,10 +31,14 @@ export const INFERIORES = {
   saiaLonga: { calca: 'pele', saia: ['I1', 0.92, 'I2'], cinto: 'I2' },
   tanga:     { calca: 'pele', saia: ['I1', 0.35], cinto: 'C', fivela: 'O', fivelaGrande: true },
   armadura:  { calca: 'I1', saia: ['I2', 0.25], cinto: 'C', fivela: 'O' },
+  // saia rodada com babados e avental; meias 7/8 costuradas (I2) e canelas claras
+  babados:   { calca: 'I2', meiaAte: 0.5, canela: 'cinzaClaro', canelaAte: 0.3, costuraPerna: 'costura',
+               saia: ['I1', 0.42, 'I1-'], saiaRodada: true, avental: 'I1-' },
 };
 export const SAPATOS = {
   botas: { botas: ['Z', 9] }, botasAltas: { botas: ['Z', 12] }, sapatos: { botas: ['Z', 3] },
   botasMetal: { botas: ['Z', 8, 'metal'] }, botasPelo: { botas: ['Z', 8, 'pelo'] }, descalco: { descalco: true },
+  salto: { botas: ['Z', 2], salto: true },
 };
 export const LUVAS = {
   nenhuma: {}, couro: { luvas: 'L', punhoLuva: true }, metal: { luvas: 'L', punhoLuva: true, luvaGrande: true },

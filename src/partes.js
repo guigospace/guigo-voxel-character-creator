@@ -13,7 +13,7 @@ import { S, faixa } from './comum.js';
 import { medidas } from './opcoes.js';
 import { geometriaCabeca, montarRosto, celulaNaCabeca } from './rosto.js';
 import { geometriaBusto } from './busto.js';
-import { CABELOS, CABECAS, acessoriosCabeca, corDeCabelo } from './cabeca.js';
+import { CABELOS, CABECAS, acessoriosCabeca, corDeCabelo, mechaCabelo } from './cabeca.js';
 import { BASE, SUPERIORES, INFERIORES, SAPATOS, LUVAS, resolver } from './roupas.js';
 
 /**
@@ -25,7 +25,7 @@ export function contexto(cfg, { assar = 0 } = {}) {
   const m = medidas(cfg);
   const R = { ...(SUPERIORES[cfg.superior] || SUPERIORES.tunica), ...(INFERIORES[cfg.inferior] || INFERIORES.calca),
               ...(SAPATOS[cfg.sapatos] || SAPATOS.botas), ...(LUVAS[cfg.luvas] || LUVAS.nenhuma) };
-  const pele = cor(cfg.pele), hc = corDeCabelo(cfg.corCabelo), acc = new Set(cfg.acessorios || []);
+  const pele = cor(cfg.pele), hc = corDeCabelo(cfg.corCabelo, cfg.corCabelo2), acc = new Set(cfg.acessorios || []);
   const rr = (n) => resolver(R[n], cfg);
   const mats = materiais(S, assar ? 0 : 0.04);
   const malhaDe = (v) => {
@@ -70,6 +70,13 @@ export function malhasTronco(ctx) {
     if (R.listras && (x === tx0 + 2 || x === tx1 - 3) && frente(z)) k = rr('listras');
     if (R.manto && y >= tL - 4) k = misturar(rr('manto'), escurecer(rr('manto'), 0.8), (tL - y) / 5);
     if (R.faixaSeios && cfg.seios && y >= peitoY0 - 1 && y < peitoY1) k = rr('faixaSeios');
+    if (R.blusa && frente(z) && y >= 6 && Math.abs(x + 0.5) < 2.5 + (y - 6) * 0.25) k = Math.abs(x + 0.5) > 1.5 + (y - 6) * 0.25 ? escurecer(rr('blusa'), 0.8) : rr('blusa');
+    if (R.blusa && frente(z) && y >= 6 && Math.abs(x + 0.5) < 0.6 && y % 2 === 0) k = escurecer(rr('blusa'), 0.7);
+    if (R.cinta && y >= 1 && y < 6) {
+      k = y === 1 || y === 5 ? escurecer(rr('cinta'), 0.8) : rr('cinta');
+      if (R.cruz && frente(z) && ((Math.abs(x + 0.5) < 0.6 && y >= 2 && y <= 5) || (y === 4 && Math.abs(x + 0.5) < 1.6))) k = rr('cruz');
+    }
+    if (R.costuras && (frente(z) || costas(z)) && y === tL - 2 && (x === tx0 + 1 || x === tx1 - 2)) k = rr('costuras');
     if (R.gola && y === tL - 1 && Math.abs(x + 0.5) < 3 && frente(z)) k = rr('gola');
     if (R.decote && frente(z) && y >= tL - 3 && Math.abs(x + 0.5) < 3 - (tL - 1 - y)) k = pele;
     if (y < 3 && y >= 1) { k = rr('cinto') || k; if (R.fivela && frente(z) && Math.abs(x + 0.5) < (R.fivelaGrande ? 2 : 1)) k = rr('fivela'); }
@@ -82,7 +89,14 @@ export function malhasTronco(ctx) {
     return R.mangas !== 'nenhuma' ? rr('manga') : pele;
   });
   if (R.cachecol) { T.caixa(-3, tL - 1, -2, 3, tL + 1, 2, rr('cachecol')); T.caixa(tx0 + 1, tL - 6, tz1, tx0 + 3, tL - 1, tz1 + 1, escurecer(rr('cachecol'), 0.85)); }
-  if (R.golaAlta) T.caixa(-3, tL, -2, 3, tL + 2, 2, (x, y, z) => (Math.abs(x + 0.5) < 2 && Math.abs(z + 0.5) < 1.5 ? null : rr('golaAlta')));
+  if (R.golaAlta) T.caixa(-3, tL, -2, 3, tL + 2, 2, (x, y, z) => (Math.abs(x + 0.5) < 2 && Math.abs(z + 0.5) < 1.5 ? null
+    : R.costuras && y === tL + 1 && (x + z) % 2 === 0 ? rr('costuras') : rr('golaAlta')));
+  if (R.laco) {   // laço na gola, com sino; fica à frente do busto
+    const lc = rr('laco'), zl = tz1 + 1;
+    for (const [x0, x1, y0, y1] of [[-4, -1, tL - 3, tL], [1, 4, tL - 3, tL], [-1, 1, tL - 3, tL - 1], [-2, -1, tL - 6, tL - 3], [1, 2, tL - 6, tL - 3]])
+      T.caixa(x0, y0, zl, x1, y1, zl + 2, (x, y) => (x0 === -1 ? escurecer(lc, 0.7) : y === y0 ? escurecer(lc, 0.8) : lc));
+    T.caixa(-1, tL - 5, zl + 1, 1, tL - 3, zl + 3, (x, y) => (y === tL - 5 ? escurecer(rr('sino'), 0.75) : rr('sino')));
+  }
   if (R.manto) T.caixa(ombroD - 1, tL - 4, tz0 - 1, ombroE + 1, tL, tz1 + 1, (x, y, z) => (T.tem(x, y, z) ? null : escurecer(rr('manto'), y === tL - 4 ? 0.8 : 1)));
   if (acc.has('aljava')) {
     const q = rr('C');
@@ -127,6 +141,12 @@ export function partePerna(ctx, s) {
     }
     if (R.descalco && yy < 2) return yy === 0 ? escurecer(pele, 0.88) : pele;
     if (R.calcaAte && yy < H * (1 - R.calcaAte)) return pele;
+    if (R.meiaAte) {
+      const topo = Math.round(H * R.meiaAte), canela = Math.round(H * (R.canelaAte || 0));
+      if (yy >= topo) return pele;
+      if (R.costuraPerna && (yy === topo - 1 || yy === canela) && (x + z) % 2 === 0) return rr('costuraPerna');
+      if (R.canela && yy < canela) return misturar(escurecer(rr('canela'), 0.9), rr('canela'), yy / Math.max(1, canela));
+    }
     return calca ? misturar(escurecer(calca, 0.85), calca, yy / H) : null;
   });
   if (hb) {
@@ -134,14 +154,22 @@ export function partePerna(ctx, s) {
     if (hb > 5) V.caixa(lx0 - (s < 0 ? 1 : 0), -H + hb - 2, lz0 - 1, lx1 + (s > 0 ? 1 : 0), -H + hb, lz1 + 1,
       (x, y, z) => (estilo === 'pelo' ? misturar(cb, 'FFFFFF', 0.25 * hash(x, y, z, 2) + 0.1) : misturar(cb, 'FFFFFF', estilo === 'metal' ? 0.3 : 0.12)));
   } else if (R.descalco) V.caixa(lx0, -H, lz1, lx1, -H + 1, lz1 + 1, pele);
+  if (R.salto) { const xc = Math.floor((lx0 + lx1) / 2); V.caixa(xc, -H, lz0 - 1, xc + 1, -H + 2, lz0, escurecer(cb, 0.7)); }
   if (R.saia) {
     const len = Math.round((H + 3) * R.saia[1]), sc = resolver(R.saia[0], cfg), barra = R.saia[2] ? resolver(R.saia[2], cfg) : null;
     const centro = -px;
     const xa = s < 0 ? Math.min(lx0 - 1, tx0 - px - 1) : centro, xb = s < 0 ? centro : Math.max(lx1 + 1, tx1 - px + 1);
+    const av = R.avental ? resolver(R.avental, cfg) : null;
     for (let y = 1 - len; y < 1; y++) {
-      const ab = Math.min(2, Math.floor((1 - y) / Math.max(4, len / 2)));   // abre conforme desce
-      V.caixa(xa - (s < 0 ? ab : 0), y, tz0 - 1 - ab, xb + (s > 0 ? ab : 0), y + 1, tz1 + 1 + ab,
-        (x, yy, z) => (barra && yy === 1 - len ? barra : ((x + z) % 3 === 0 ? escurecer(sc, 0.82) : sc)));
+      // abre conforme desce (a rodada abre mais e mais cedo, e a barra vira babado)
+      const ab = R.saiaRodada ? Math.min(3, Math.round(Math.sqrt((1 - y) / len) * 3.5)) + (y <= 2 - len ? 1 : 0)   // sino de anágua
+        : Math.min(2, Math.floor((1 - y) / Math.max(4, len / 2)));
+      const zf = tz1 + ab;   // última fileira da frente
+      V.caixa(xa - (s < 0 ? ab : 0), y, tz0 - 1 - ab, xb + (s > 0 ? ab : 0), y + 1, tz1 + 1 + ab, (x, yy, z) => {
+        if (av && z === zf && Math.abs(x + px + 0.5) < 4.5 && yy > 3 - len) return yy === 4 - len ? escurecer(av, 0.75) : av;
+        if (barra && (yy === 1 - len || (R.saiaRodada && yy === 2 - len && (x + z) % 2 === 0))) return barra;
+        return (x + z) % 3 === 0 ? escurecer(sc, 0.82) : sc;
+      });
     }
   }
   return { nome, pos: [px, 0, 0], malhas: [malhaDe(V)] };
@@ -172,7 +200,9 @@ export function parteBraco(ctx, s) {
     if (R.luvaLonga) return y < -fl + 7 ? rr('luvas') : (R.mangas === 'longa' ? manga : escurecer(rr('luvas'), 0.9));
     return R.mangas === 'longa' ? manga : pele;
   });
-  if (R.punho) F.caixa(ax0 - 1, -fl + 3, az0 - 1, ax1 + 1, -fl + 5, az1 + 1, rr('punho'));
+  if (R.punho) F.caixa(ax0 - 1, -fl + 3, az0 - 1, ax1 + 1, -fl + (R.punhoGrande ? 7 : 5), az1 + 1,
+    (x, y, z) => (R.costuras && y === -fl + 5 && (x + z) % 2 === 0 ? rr('costuras') : R.punhoGrande && y === -fl + 3 ? escurecer(rr('punho'), 0.8) : rr('punho')));
+  if (R.costuras && R.bufante) U.pintar((x, y, z) => (y === 1 && (x + z) % 2 === 0 ? rr('costuras') : null));
   if (R.punhoLuva) F.caixa(ax0 - 1, -fl + 3, az0 - 1, ax1 + 1, -fl + (R.luvaGrande ? 6 : 4), az1 + 1,
     (x, y) => (R.luvaGrande ? (y === -fl + 5 ? misturar(rr('luvas'), 'FFFFFF', 0.3) : rr('luvas')) : escurecer(rr('luvas'), 0.85)));
   if (R.mangaLarga) F.caixa(ax0 - 1, -fl + 5, az0 - 1, ax1 + 1, -fl + 8, az1 + 1, manga);
@@ -196,6 +226,7 @@ export function malhaCabelo(ctx) {
   const { cfg, hc } = ctx;
   const H = new Voxels();
   (CABELOS[cfg.cabelo] || CABELOS.curto)(H, hc, cfg);
+  mechaCabelo(H, cfg);
   acessoriosCabeca(H, cfg, hc);
   (CABECAS[cfg.cabeca] || CABECAS.nenhum)(H, cor(cfg.corCabeca1), cor(cfg.corCabeca2));
   for (const k of [...H.v.keys()]) { const e = H.v.get(k); if (celulaNaCabeca(e.x, e.y, e.z)) H.v.delete(k); }
@@ -243,7 +274,7 @@ export function partesAsas(ctx) {
 // ---------------- rabo ----------------
 export function parteRabo(ctx) {
   const { cfg, m, pele, hc, acc, malhaDe, tz0 } = ctx;
-  const tipoRabo = ['raboFelino', 'raboRaposa', 'raboDragao'].find(t => acc.has(t));
+  const tipoRabo = ['raboFelino', 'raboRaposa', 'raboDragao', 'raboDemonio'].find(t => acc.has(t));
   if (!tipoRabo) return null;
   const ca = cor(cfg.corAcessorio);
   const V = new Voxels();
@@ -252,6 +283,11 @@ export function parteRabo(ctx) {
   else if (tipoRabo === 'raboRaposa') {
     const pts = [[0, -1, -3, 2.2], [0, 0, -6, 3.2], [0, 3, -9, 4], [0, 7, -11, 4], [0, 11, -11, 3.2], [0, 14, -10, 2]];
     for (const [x, y, z, r] of pts) V.elipsoide(x, y, z, r, r, r, (xx, yy, zz) => (yy > 11 ? cor('F4F0E8') : hc(xx, yy, zz, 5)), false, (a, b, c) => (ruido(a, b, c, 2, 3) - 0.5) * 0.3);
+  } else if (tipoRabo === 'raboDemonio') {
+    // longo e grosso, desce até o chão e se enrola atrás dos pés; manchas claras irregulares
+    const g = -m.perna - 3 + 2.2, mancha = misturar(ca, 'FFFFFF', 0.24);
+    V.curva([[0, 0, -1], [0, -3, -3.5], [0, -8, -6], [0, -14, -8], [0, g + 3, -10], [4, g + 0.5, -14], [9, g, -19], [8, g, -25], [2, g, -28], [-4, g + 0.5, -26], [-6, g + 1.5, -21]],
+      2.9, 0.7, (x, y, z) => (ruido(x, y, z, 3.2, 6) > 0.6 ? mancha : escurecer(ca, 0.92 + 0.12 * hash(x, y, z, 6))));
   } else {
     const base = acc.has('asasMorcego') || acc.has('chifres') ? ca : pele;
     V.curva([[0, 0, -1], [0, -4, -5], [0, -10, -10], [0, -m.perna + 3, -15], [0, -m.perna + 1, -22]], 3, 0.8, (x, y, z, t) => (y > -m.perna && (z + y) % 4 === 0 ? escurecer(base, 0.75) : base));

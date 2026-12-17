@@ -92,6 +92,20 @@ export namespace OLHOS {
         let l_8: string[];
         export { l_8 as l };
     }
+    namespace cruz {
+        let y_9: number;
+        export { y_9 as y };
+        let l_9: string[];
+        export { l_9 as l };
+        let cilio_2: boolean;
+        export { cilio_2 as cilio };
+    }
+    namespace arregalado {
+        let y_10: number;
+        export { y_10 as y };
+        let l_10: string[];
+        export { l_10 as l };
+    }
 }
 export namespace SOBRANCELHAS {
     let fina: number[][];
@@ -115,6 +129,9 @@ export namespace BOCAS {
     let risada: (string | number)[][];
     let bravo: (string | number)[][];
     let oh: (string | number)[][];
+    let baba: (string | number)[][];
+    let sorrisoBaba: (string | number)[][];
+    let gritoBaba: (string | number)[][];
 }
 export namespace EXPRESSOES {
     let neutro_1: {};
@@ -152,6 +169,38 @@ export namespace EXPRESSOES {
         export { boca_4 as boca };
         export function sob_3(): number;
         export { sob_3 as sob };
+    }
+    export namespace babando {
+        export function boca_5(): string;
+        export { boca_5 as boca };
+        export function sob_4(): number;
+        export { sob_4 as sob };
+        export let corar: boolean;
+    }
+    export namespace malicia {
+        export function boca_6(): string;
+        export { boca_6 as boca };
+        export let palpebra: number;
+        export function sob_5(c: any): 0 | -1;
+        export { sob_5 as sob };
+        let corar_1: boolean;
+        export { corar_1 as corar };
+    }
+    export namespace tedio {
+        export function boca_7(): string;
+        export { boca_7 as boca };
+        let palpebra_1: number;
+        export { palpebra_1 as palpebra };
+    }
+    export namespace loucura {
+        export function boca_8(): string;
+        export { boca_8 as boca };
+        let trocaOlhos_1: string;
+        export { trocaOlhos_1 as trocaOlhos };
+        export function sob_6(): number;
+        export { sob_6 as sob };
+        let corar_2: boolean;
+        export { corar_2 as corar };
     }
 }
 /** Formas da boca durante a fala (além de 'fechada', que é a boca da config/expressão). */

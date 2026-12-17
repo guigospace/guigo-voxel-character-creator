@@ -15,13 +15,16 @@ const VIZ26 = []; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) fo
 export const encosta = (x, y, z) => VIZ26.some(([a, b, c]) => celulaNaCabeca(x + a, y + b, z + c));
 const nuca = (x, y, z) => z <= 0 && y >= 0;   // toda a parte de trás da cabeça
 
-export function corDeCabelo(base) {
+// base2 (opcional): cor das pontas; o cabelo passa para ela na metade de baixo (degradê de duas cores).
+export function corDeCabelo(base, base2) {
   base = cor(base);
+  const pontas = base2 ? cor(base2) : null;
   const esc = escurecer(base, 0.6), cla = misturar(base, 'FFFFFF', 0.15), bri = misturar(base, 'FFE6C8', 0.42);
   return (x, y, z, fio = 0, ponta = false) => {
     const t = Math.min(1, Math.max(0, (y + 16) / 32));
     let c = t < 0.6 ? misturar(esc, base, t / 0.6) : misturar(base, cla, (t - 0.6) / 0.4);
     if ((y === 12 || y === 13) && z >= -2 && hash(x >> 1, fio, 3) > 0.35) c = misturar(c, bri, 0.65);
+    if (pontas && y < 10) c = misturar(c, pontas, Math.min(1, (10 - y) / 22));
     c = escurecer(c, 0.93 + 0.12 * hash(x >> 1, z >> 1, fio));
     return ponta ? escurecer(c, 0.85) : c;
   };
@@ -45,6 +48,7 @@ function franja(H, hc, mechas, extra = true) {
 }
 const FRANJA_CURTA = [[-8, 2, 9], [-6, 2, 12], [-4, 2, 13], [-2, 2, 12], [0, 2, 13], [2, 2, 12], [4, 2, 13], [6, 2, 9]];
 const FRANJA_ANIME = [[-8, 2, 5], [-6, 2, 9], [-4, 2, 11], [-2, 2, 10], [0, 2, 7], [2, 2, 11], [4, 2, 9], [6, 2, 5]];
+const FRANJA_VOLUMOSA = [[-8, 2, 3], [-6, 1, 9], [-5, 2, 11], [-3, 2, 10], [-1, 2, 7], [1, 2, 11], [3, 2, 10], [5, 1, 11], [6, 2, 3]];
 const FRANJA_LADO = [[-8, 2, 6], [-6, 2, 10], [-4, 2, 12], [-2, 2, 13], [0, 2, 13], [2, 2, 14], [4, 2, 14], [6, 2, 11]];
 
 export const CABELOS = {
@@ -124,6 +128,60 @@ export const CABELOS = {
     cabeloCasca(H, hc, (x, y, z) => y >= 13 || nuca(x, y, z) || (lado(x) && y >= 2));
     franja(H, hc, [[-8, 2, 8], [-6, 2, 11], [-4, 3, 12], [-1, 2, 11], [1, 3, 12], [4, 2, 11], [6, 2, 8]]);
   },
+  // longo, armado e ondulado até o quadril, com mechas laterais que se abrem como orelhas (presas por grampos)
+  volumoso(H, hc, cfg) {
+    const fundo = cfg.corCabelo2 ? cor(cfg.corCabelo2) : null;
+    // camada de dentro (perto do corpo) e as pontas puxam para a cor das pontas
+    const tom = (x, y, z, fio, dentro) => {
+      const c = hc(x, y, z, fio, false);
+      return fundo && dentro > 0 ? misturar(c, fundo, Math.min(0.85, dentro)) : c;
+    };
+    cabeloCasca(H, hc, (x, y, z) => y >= 12 || z <= 0 || (lado(x) && y >= 0), 1);
+    // massa de trás: arredondada, alarga para baixo e termina em mechas pontudas que viram para fora
+    for (let x = -16; x < 16; x++) {
+      const ax = Math.abs(x + 0.5), mecha = Math.floor((x + 40) / 3), meio = ((x + 40) % 3) === 1;
+      const fim = -14 - Math.floor(hash(mecha, 4) * 5) - (meio ? 2 : 0) - Math.round(2 * Math.cos(ax * 0.25));
+      for (let y = fim; y < 15; y++) {
+        const t = Math.min(1, Math.max(0, (14 - y) / 30)), pe = y - fim;
+        // largura: estreita na nuca, cheia nos ombros, com ondas e as pontas de baixo abrindo para fora
+        const meia = 8.5 + 5 * Math.sin(Math.min(1, t * 1.6) * Math.PI / 2) + 0.9 * Math.sin(y * 0.55) + (pe < 3 ? 1.5 - pe * 0.4 : 0);
+        if (ax > meia) continue;
+        const borda = Math.sqrt(Math.max(0, 1 - (ax / meia) ** 2));   // perfil redondo (mais fundo no meio)
+        const prof = Math.max(1, Math.round((1.5 + 4 * Math.sin(Math.min(1, t * 1.4) * Math.PI / 2)) * borda
+          + (ruido(x, y, 0, 3, 7) - 0.5) * 2.2 - (pe < 2 ? 1 : 0)));
+        const zf = y >= 1 ? -HZ - 1 : -4, zt = Math.min(zf, -HZ - 1 - prof);
+        for (let z = zt; z <= zf; z++) {
+          if (celulaNaCabeca(x, y, z)) continue;
+          const dentro = (z - zt) / Math.max(1, zf - zt) * 0.6 + Math.max(0, t - 0.5) * 0.8 - (z === zt ? 0.3 : 0);
+          const c = tom(x, y, z, mecha, dentro);
+          H.set(x, y, z, hash(mecha, 9) < 0.3 || pe === 0 ? escurecer(c, 0.9) : c);
+        }
+      }
+    }
+    // mechas da frente, caindo sobre os ombros
+    for (const s of [-1, 1]) for (let y = -9; y < 13; y++) {
+      const off = Math.round(Math.sin(y * 0.45) * 1.2), w = y > 0 ? 3 : 2 + (y > -6 ? 1 : 0);
+      for (let k = 0; k < w; k++) {
+        const x = s < 0 ? -9 - k + off : 8 + k - off;
+        for (let z = (y < 1 ? 3 : 0); z < HZ + (y > 4 ? 1 : 0); z++) {
+          if (celulaNaCabeca(x, y, z)) continue;
+          H.set(x, y, z, tom(x, y, z, 7 + s + k, (y < -3 ? 0.5 : 0) + (k === w - 1 ? 0.25 : 0)));
+        }
+      }
+    }
+    // mechas-orelha: saem dos lados, caem e viram a ponta para cima
+    const grampo = cor(cfg.corAcessorio || '3A2A3A');
+    for (const s of [-1, 1]) {
+      for (let i = 0; i <= 14; i++) {
+        const t = i / 14, cx = s * (8 + 11 * t), cy = 12 - 7.5 * t + 6 * t ** 4;
+        H.elipsoide(cx, cy, 0.5, 1.9, 3.6 - 1.8 * t, 2.4 - 0.9 * t,
+          (x, y, z) => (celulaNaCabeca(x, y, z) ? null : tom(x, y, z, 12 + s, y < cy - 1.2 ? 0.6 : 0)));
+      }
+      const gx = s < 0 ? -15 : 13;
+      H.caixa(gx, 7, 1, gx + 2, 11, 4, (x, y) => (y === 8 ? misturar(grampo, 'FFFFFF', 0.3) : grampo));
+    }
+    franja(H, hc, FRANJA_VOLUMOSA);
+  },
   tranca(H, hc, cfg) {
     cabeloCasca(H, hc, (x, y, z) => y >= 13 || nuca(x, y, z) || (lado(x) && y >= 2 && z <= 7));
     franja(H, hc, FRANJA_LADO);
@@ -135,6 +193,14 @@ export const CABELOS = {
     H.elipsoide(-0.5, -20, -HZ - 2, 2, 2.5, 1.5, (x, y, z) => hc(x, y + 6, z, 9, true));
   },
 };
+
+// mecha de outra cor na franja (cfg.corMecha), por cima de qualquer cabelo
+export function mechaCabelo(H, cfg) {
+  if (!cfg.corMecha) return;
+  const c = cor(cfg.corMecha);
+  for (const e of H.v.values()) if (e.z >= HZ && (e.x === 1 || e.x === 2) && e.y >= 9)
+    H.set(e.x, e.y, e.z, escurecer(c, 0.9 + 0.1 * hash(e.x, e.y, 5)));
+}
 
 // ---------------- acessórios de cabeça ----------------
 export function acessoriosCabeca(H, cfg, hc) {
@@ -154,6 +220,12 @@ export function acessoriosCabeca(H, cfg, hc) {
   if (acc.has('chifres')) for (const s of [-1, 1])
     H.curva([[s * 4.5, 15, 3], [s * 5.5, 18, 3], [s * 6.5, 20.5, 0.5], [s * 6.8, 21.5, -2.5], [s * 6.2, 21.8, -5]], 1.9, 0.5,
       (x, y, z, t) => misturar(ca, misturar(ca, 'E8D8C0', 0.6), t));
+  // chifres curvos (de cabra): sobem, curvam para trás e descem; corAcessorio2 pinta o da esquerda
+  if (acc.has('chifresCurvos')) for (const s of [-1, 1]) {
+    const base = s < 0 ? ca : cor(cfg.corAcessorio2 || cfg.corAcessorio), clara = misturar(base, 'FFFFFF', 0.28);
+    H.curva([[s * 5, 15, 1], [s * 6.2, 18, 0.5], [s * 8.2, 19.4, -1.2], [s * 10.2, 18.8, -2.8], [s * 11.2, 16.8, -3], [s * 11, 14.8, -1.8], [s * 10.2, 13.6, -0.6]],
+      2, 0.55, (x, y, z, t) => (Math.floor(t * 14) % 3 === 2 ? clara : misturar(base, escurecer(base, 0.75), t)));
+  }
   if (acc.has('chifresCarneiro')) for (const s of [-1, 1]) {
     const pts = []; for (let i = 0; i <= 14; i++) { const a = i / 14 * Math.PI * 1.7; pts.push([s * (8.5 + i * 0.22), 12 + 4.2 * Math.cos(a), -0.5 - 4.2 * Math.sin(a)]); }
     H.curva([[s * 6, 15, 1], ...pts], 2.2, 0.8, (x, y, z, t) => (Math.floor(t * 18) % 2 ? cor('C8B48C') : cor('A8946C')));
