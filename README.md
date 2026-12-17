@@ -39,7 +39,7 @@ vida.say('Bem-vinda, viajante!');   // e, a cada quadro, vida.update(dt)
 Armas personalizadas: `registerWeapon({ id, archetype: 'sword2H', name, colors, build({ color1, color2, seed }) })`
 (veja `exemplos/espada_flamejante.js`); a arma herda o encaixe e as animações do arquétipo.
 
-`three` (^0.170.0) e `guigo-voxel-engine` são **peerDependencies**: o projeto que usa instala os dois, e assim existe uma só cópia de cada.
+`three` (`>=0.170.0 <0.188.0`; testado na r170 e na r187) e `guigo-voxel-engine` são **peerDependencies**: o projeto que usa instala os dois, e assim existe uma só cópia de cada.
 
 ## Multidões (cache por parte, clipes compartilhados e LOD)
 

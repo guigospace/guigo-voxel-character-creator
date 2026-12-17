@@ -26,8 +26,8 @@ export function context(cfg: object, { bake, geometries }?: {
     hc: (x: any, y: any, z: any, strand?: number, tip?: boolean) => number[];
     acc: Set<any>;
     rr: (n: any) => number[];
-    mats: THREE.Material[];
-    meshOf: (v: any) => THREE.Mesh<any, THREE.Material[], THREE.Object3DEventMap>;
+    mats: THREE.Material<THREE.MaterialEventMap>[];
+    meshOf: (v: any) => THREE.Mesh<any, THREE.Material<THREE.MaterialEventMap>[], THREE.Object3DEventMap>;
     geometries: {
         voxels: (v: any, bake: any) => any;
         head: typeof headGeometry;

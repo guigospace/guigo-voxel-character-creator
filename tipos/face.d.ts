@@ -1,4 +1,4 @@
-export function headGeometry(face: any, skin: any, bake: any): THREE.BufferGeometry<THREE.NormalBufferAttributes>;
+export function headGeometry(face: any, skin: any, bake: any): THREE.BufferGeometry<THREE.NormalBufferAttributes, THREE.BufferGeometryEventMap>;
 /** Normaliza o estado: piscar 0|1|2 (olhos que já são fechados ignoram) e boca em MOUTH_SHAPES. */
 export function normalizeState(cfg: any, state?: {}): {
     blink: number;
@@ -22,7 +22,7 @@ export function buildFace(cfg: object, state?: {
  */
 export function faceGeometries(cfg: object, skin: THREE.ColorRepresentation | number[], bake?: number): {
     /** Geometria do estado (criada na primeira vez). */
-    get(state?: {}): THREE.BufferGeometry<THREE.NormalBufferAttributes>;
+    get(state?: {}): THREE.BufferGeometry<THREE.NormalBufferAttributes, THREE.BufferGeometryEventMap>;
     /** Gera já todas as combinações (piscar × boca) para não haver pausa depois. */
     prepare(): /*elided*/ any;
     /** Quantas geometrias existem agora. */
