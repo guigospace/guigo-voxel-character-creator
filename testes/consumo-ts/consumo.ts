@@ -1,6 +1,7 @@
 // Confere que um projeto em TypeScript enxerga os tipos do criador e do motor.
 import * as THREE from 'three';
 import { createCharacter, DEFAULT_CONFIG, RACES, normalize, randomNpc, portrait, equipWeapons, WEAPON_KEYS, type Character } from 'guigo-voxel-character-creator';
+import { characterCache, createCharacterLOD, crowd, type CharacterCache, type CharacterWithLOD } from 'guigo-voxel-character-creator';
 import { Voxels, PIXEL, defineObject } from 'guigo-voxel-engine';
 
 const p: Character = createCharacter({ ...DEFAULT_CONFIG, ...RACES.elf.config, hair: 'ponytail', rightWeapon: 'sword1H' });
@@ -16,4 +17,10 @@ const v = new Voxels().box(0, 0, 0, 2, 2, 2, 'A0703A');
 const tam: number = PIXEL;
 const caixa = defineObject(() => ({ voxels: v, size: tam }));
 const malha: THREE.Mesh = caixa.create({});
-console.log(g, andar, altura, cfg, malha, retrato);
+const cache: CharacterCache = characterCache();
+const multidao: CharacterWithLOD[] = crowd(10, 1).map((c) => createCharacterLOD(c, { cache, distances: [10, 30], hysteresis: 0.15 }));
+const nivel: number = multidao[0].lod.update(new THREE.Vector3(0, 2, 20));
+const comCache: Character = createCharacter(npc, { cache });
+const entradas: number = cache.stats().geometries.entries;
+comCache.dispose(); for (const p of multidao) p.dispose();
+console.log(g, andar, altura, cfg, malha, retrato, nivel, entradas);

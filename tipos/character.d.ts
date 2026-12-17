@@ -8,16 +8,25 @@
  * @property {(name: string) => void} setExpression troca só o rosto (rápido)
  * @property {(options?: { seed?: number, prewarm?: boolean, autoBlink?: boolean }) => import('./faceLife.js').FaceLife} createFaceLife
  *   liga piscar automático e fala ao rosto (uma vez por personagem; chamar de novo devolve a mesma)
+ * @property {() => void} dispose tira da cena e libera as geometrias (as do cache voltam a ele; as próprias são descartadas)
+ * @property {import('./characterCache.js').CharacterCache | null} cache cache usado (null = sem cache)
+ */
+/**
+ * @typedef {object} CharacterOptions
+ * @property {number} [bake] grava a variação de cor nos vértices (use para exportar GLB)
+ * @property {boolean | import('./characterCache.js').CharacterCache} [cache] reusa geometrias de partes iguais e
+ *   clipes de corpos iguais: true = o cache compartilhado do módulo; ou um cache de characterCache(). Padrão: sem cache.
+ *   Com cache, não chame geometry.dispose() nas malhas do personagem: use character.dispose().
+ * @property {Map<THREE.BufferGeometry, import('./characterCache.js').GeometrySource>} [sources] avançado: recebe a
+ *   fonte (voxels) de cada geometria, para gerar níveis de detalhe (é o que createCharacterLOD usa)
  */
 /**
  * Cria um personagem voxel a partir de uma configuração (JSON). Configurações antigas são normalizadas.
  * @param {object} [input]
- * @param {{ bake?: number }} [options] bake: grava a variação de cor nos vértices (use para exportar GLB)
+ * @param {CharacterOptions} [options]
  * @returns {Character}
  */
-export function createCharacter(input?: object, { bake }?: {
-    bake?: number;
-}): Character;
+export function createCharacter(input?: object, { bake, cache, sources }?: CharacterOptions): Character;
 export type Character = {
     /**
      * raiz do personagem (adicione à cena)
@@ -51,5 +60,30 @@ export type Character = {
         prewarm?: boolean;
         autoBlink?: boolean;
     }) => import("./faceLife.js").FaceLife;
+    /**
+     * tira da cena e libera as geometrias (as do cache voltam a ele; as próprias são descartadas)
+     */
+    dispose: () => void;
+    /**
+     * cache usado (null = sem cache)
+     */
+    cache: import("./characterCache.js").CharacterCache | null;
+};
+export type CharacterOptions = {
+    /**
+     * grava a variação de cor nos vértices (use para exportar GLB)
+     */
+    bake?: number;
+    /**
+     * reusa geometrias de partes iguais e
+     * clipes de corpos iguais: true = o cache compartilhado do módulo; ou um cache de characterCache(). Padrão: sem cache.
+     * Com cache, não chame geometry.dispose() nas malhas do personagem: use character.dispose().
+     */
+    cache?: boolean | import("./characterCache.js").CharacterCache;
+    /**
+     * avançado: recebe a
+     * fonte (voxels) de cada geometria, para gerar níveis de detalhe (é o que createCharacterLOD usa)
+     */
+    sources?: Map<THREE.BufferGeometry, import("./characterCache.js").GeometrySource>;
 };
 import * as THREE from 'three';

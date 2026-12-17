@@ -1,0 +1,16 @@
+// montar-multidao.mjs — gera exemplos/multidao.html (abre direto do disco) colando o motor e os módulos do personagem.
+// Uso: node ferramentas/montar-multidao.mjs [--conferir]
+import { spawnSync } from 'node:child_process';
+const MOTOR = 'node_modules/guigo-voxel-engine/src/';
+const libs = [
+  MOTOR + 'colors.js', MOTOR + 'voxel.js', MOTOR + 'cache.js',
+  // mesma ordem do criador (options.js usa WEAPON_DEFAULTS ao ser avaliado), mais o cache e o LOD
+  'src/common.js', 'src/animations/base.js', 'src/weapons/archetypes.js', 'src/weapons/registry.js',
+  'src/legacyConfig.js', 'src/options.js', 'src/face.js', 'src/bust.js', 'src/head.js', 'src/clothing.js',
+  'src/weapons/basic.js', 'src/animations/actions.js', 'src/animations/weapons.js', 'src/faceLife.js', 'src/parts.js',
+  'src/characterCache.js', 'src/character.js', 'src/npc.js', 'src/lod.js',
+];
+const args = ['ferramentas/montar.mjs', '--modelo', 'exemplos/multidao.src.html', '--saida', 'exemplos/multidao.html',
+  '--colado', 'guigo-voxel-engine', ...libs.flatMap((l) => ['--lib', l]), ...process.argv.slice(2)];
+const r = spawnSync(process.execPath, args, { stdio: 'inherit' });
+process.exit(r.status ?? 1);

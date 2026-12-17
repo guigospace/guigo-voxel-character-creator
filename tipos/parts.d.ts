@@ -1,10 +1,12 @@
 /**
  * Resolve uma configuração (já normalizada) em tudo o que os construtores precisam.
  * @param {object} cfg configuração normalizada
- * @param {{ bake?: number }} [options] bake: variação de cor gravada nos vértices (para exportar GLB)
+ * @param {{ bake?: number, geometries?: typeof DIRECT_GEOMETRIES }} [options] bake: variação de cor gravada nos
+ *   vértices (para exportar GLB); geometries: troca as fábricas de geometria (cache por parte, LOD — characterCache.js)
  */
-export function context(cfg: object, { bake }?: {
+export function context(cfg: object, { bake, geometries }?: {
     bake?: number;
+    geometries?: typeof DIRECT_GEOMETRIES;
 }): {
     cfg: any;
     bake: number;
@@ -26,6 +28,11 @@ export function context(cfg: object, { bake }?: {
     rr: (n: any) => number[];
     mats: THREE.Material[];
     meshOf: (v: any) => THREE.Mesh<any, THREE.Material[], THREE.Object3DEventMap>;
+    geometries: {
+        voxels: (v: any, bake: any) => any;
+        head: typeof headGeometry;
+        bust: typeof bustGeometry;
+    };
     tx0: any;
     tx1: any;
     tz0: any;
@@ -55,7 +62,7 @@ export function armPart(ctx: any, s: any): {
         hand: number[];
     }[];
 };
-export function faceMesh(ctx: any): THREE.Mesh<THREE.BufferGeometry<THREE.NormalBufferAttributes>, any, THREE.Object3DEventMap>;
+export function faceMesh(ctx: any): THREE.Mesh<any, any, THREE.Object3DEventMap>;
 export function hairMesh(ctx: any): any;
 export function headPart(ctx: any): {
     name: string;
@@ -72,4 +79,11 @@ export function tailPart(ctx: any): {
     pos: any[];
     meshes: any[];
 };
+export namespace DIRECT_GEOMETRIES {
+    export function voxels(v: any, bake: any): any;
+    export { headGeometry as head };
+    export { bustGeometry as bust };
+}
 import * as THREE from 'three';
+import { headGeometry } from './face.js';
+import { bustGeometry } from './bust.js';

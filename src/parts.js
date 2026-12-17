@@ -16,12 +16,20 @@ import { bustGeometry } from './bust.js';
 import { HAIRSTYLES, HEADWEAR, headAccessories, hairColorFn, hairStreak } from './head.js';
 import { BASE, TOPS, BOTTOMS, SHOES, GLOVES, resolve } from './clothing.js';
 
+/** Fábricas de geometria padrão (sem cache). Veja `geometries` em context(). */
+export const DIRECT_GEOMETRIES = {
+  voxels: (v, bake) => v.geometry({ size: S, origin: 'none', bakeNoise: bake }),
+  head: headGeometry,
+  bust: bustGeometry,
+};
+
 /**
  * Resolve uma configuração (já normalizada) em tudo o que os construtores precisam.
  * @param {object} cfg configuração normalizada
- * @param {{ bake?: number }} [options] bake: variação de cor gravada nos vértices (para exportar GLB)
+ * @param {{ bake?: number, geometries?: typeof DIRECT_GEOMETRIES }} [options] bake: variação de cor gravada nos
+ *   vértices (para exportar GLB); geometries: troca as fábricas de geometria (cache por parte, LOD — characterCache.js)
  */
-export function context(cfg, { bake = 0 } = {}) {
+export function context(cfg, { bake = 0, geometries = DIRECT_GEOMETRIES } = {}) {
   const m = measurements(cfg);
   const R = { ...(TOPS[cfg.top] || TOPS.tunic), ...(BOTTOMS[cfg.bottom] || BOTTOMS.pants),
               ...(SHOES[cfg.shoes] || SHOES.boots), ...(GLOVES[cfg.gloves] || GLOVES.none) };
@@ -29,11 +37,11 @@ export function context(cfg, { bake = 0 } = {}) {
   const rr = (n) => resolve(R[n], cfg);
   const mats = materials(S, bake ? 0 : 0.04);
   const meshOf = (v) => {
-    const g = v.geometry({ size: S, origin: 'none', bakeNoise: bake });
+    const g = geometries.voxels(v, bake);
     const me = new THREE.Mesh(g, mats); me.castShadow = true; me.receiveShadow = true; return me;
   };
   const [tx0, tx1] = span(m.tw), [tz0, tz1] = span(m.td), tL = m.torso;
-  return { cfg, bake, m, R, skin, hc, acc, rr, mats, meshOf, tx0, tx1, tz0, tz1, tL, GAP: 1 };
+  return { cfg, bake, m, R, skin, hc, acc, rr, mats, meshOf, geometries, tx0, tx1, tz0, tz1, tL, GAP: 1 };
 }
 
 // ---------------- tronco (com ombros, roupa, aljava e busto) ----------------
@@ -106,7 +114,7 @@ export function torsoMeshes(ctx) {
   const meshes = [meshOf(T)];
   if (cfg.breasts) {
     const frontColor = (x, y) => { const e = T.get(x, y, tz1 - 1); return e ? e.color : shirt; };
-    const mb = new THREE.Mesh(bustGeometry(tx0, tx1, tz1, tL, cfg.bust, frontColor), mats);
+    const mb = new THREE.Mesh(ctx.geometries.bust(tx0, tx1, tz1, tL, cfg.bust, frontColor), mats);
     mb.castShadow = true; mb.receiveShadow = true; meshes.push(mb);
   }
   return meshes;
@@ -217,7 +225,7 @@ export function armPart(ctx, s) {
 
 // ---------------- cabeça: rosto (malha 'Rosto') + cabelo, acessórios e chapéu ----------------
 export function faceMesh(ctx) {
-  const mc = new THREE.Mesh(headGeometry(buildFace(ctx.cfg), ctx.skin, ctx.bake), ctx.mats);
+  const mc = new THREE.Mesh(ctx.geometries.head(buildFace(ctx.cfg), ctx.skin, ctx.bake), ctx.mats);
   mc.name = 'Rosto';
   mc.castShadow = true; mc.receiveShadow = true;
   return mc;
