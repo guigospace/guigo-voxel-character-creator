@@ -17,7 +17,7 @@
 // exemplo (essa com a malha real, além do envelope). Falha se alguma distância ficar abaixo do limite
 // (padrão: 1 voxel). Os contatos braço × tronco da base não entram (não são medidos aqui).
 //
-// Como o envelope é testado inteiro, qualquer arma que caiba nele (validarArma) também passa.
+// Como o envelope é testado inteiro, qualquer arma que caiba nele (validateWeapon) também passa.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,28 +28,28 @@ import { malhasDe, caminhoDe } from './comum.mjs';
 const VOXEL = 0.025;
 const args = lerArgs();
 const { P, THREE } = await carregar(args);
-const A = await import(new URL('../src/armas/index.js', import.meta.url).href);
+const A = await import(new URL('../src/weapons/index.js', import.meta.url).href);
 await import(new URL('../exemplos/espada_flamejante.js', import.meta.url).href);
 const limite = (args.limite !== undefined ? Number(args.limite) : 1) * VOXEL;
 
 // ---------- grupos e pares só das armas ----------
 PARES.length = 0;
 registrarGrupo('envelope', (m) => !!m.userData.envelopeTeste);
-registrarGrupo('armaReal', (m, c, s) => m.userData.arma === 'espadaFlamejante');
+registrarGrupo('armaReal', (m, c, s) => m.userData.weapon === 'espadaFlamejante');
 const ALVOS = ['cabeca', 'tronco', 'pernaD', 'pernaE'];
 for (const b of ALVOS) { registrarPar('envelope', b); registrarPar('armaReal', b); }
 
 // ---------- configurações ----------
 const MAOS = [
-  ...A.IDS_ARQUETIPOS.map((id) => {
-    const a = A.ARQUETIPOS[id];
-    return { id, cfg: a.maos === 'esquerda' ? { armaE: id } : { armaD: id } };
+  ...A.ARCHETYPE_IDS.map((id) => {
+    const a = A.ARCHETYPES[id];
+    return { id, cfg: a.hands === 'left' ? { armaE: id } : { armaD: id } };
   }),
   { id: 'espada1M+escudo', cfg: { armaD: 'espada1M', armaE: 'escudo' } },
   { id: 'adaga+adaga', cfg: { armaD: 'adaga', armaE: 'adaga' } },
   { id: 'espadaFlamejante', cfg: { armaD: 'espadaFlamejante' }, real: true },
 ];
-const CABECAS = [
+const HEADWEAR = [
   { id: 'cacheado', cfg: { cabelo: 'cacheado', cabeca: 'nenhum' } },
   { id: 'chapeuMago', cfg: { cabelo: 'longo', cabeca: 'chapeuMago' } },
   { id: 'chifresCarneiro', cfg: { cabelo: 'cacheado', cabeca: 'nenhum', acessorios: ['chifresCarneiro'] } },
@@ -59,22 +59,22 @@ const CABECAS = [
 const ALTURAS = ['baixa', 'media', 'alta'], LARGURAS = ['estreita', 'media', 'larga'];
 const CORPOS = [];
 for (const altura of ALTURAS) for (const largura of LARGURAS) CORPOS.push({ id: `${altura}/${largura}`, cfg: { altura, largura } });
-for (const altura of ALTURAS) for (const c of CABECAS) CORPOS.push({ id: `${altura}/${c.id}`, cfg: { altura, largura: altura === 'baixa' ? 'larga' : 'media', ...c.cfg } });
+for (const altura of ALTURAS) for (const c of HEADWEAR) CORPOS.push({ id: `${altura}/${c.id}`, cfg: { altura, largura: altura === 'baixa' ? 'larga' : 'media', ...c.cfg } });
 const corpos = args.corpos ? CORPOS.filter((c) => String(args.corpos).split(',').includes(c.id)) : args.rapido ? CORPOS.filter((c, i) => i % 3 === 0) : CORPOS;
 const maos = args.arma ? MAOS.filter((m) => String(args.arma).split(',').includes(m.id)) : MAOS;
 
 // caixa sólida do envelope no lugar de cada arma (mesma transformação da malha da arma)
 function porEnvelopes(p) {
   for (const L of ['D', 'E']) {
-    const pulso = p.grupo.getObjectByName('Arma' + L);
+    const pulso = p.group.getObjectByName('Arma' + L);
     if (!pulso) continue;
-    const malha = pulso.children.find((o) => o.isMesh && o.userData.arquetipo);
+    const malha = pulso.children.find((o) => o.isMesh && o.userData.archetype);
     const { min, max } = malha.userData.envelope;
     const g = new THREE.BoxGeometry(max[0] - min[0], max[1] - min[1], max[2] - min[2]);
     g.translate((max[0] + min[0]) / 2, (max[1] + min[1]) / 2, (max[2] + min[2]) / 2);
     const caixa = new THREE.Mesh(g, new THREE.MeshBasicMaterial());
     caixa.quaternion.copy(malha.quaternion); caixa.position.copy(malha.position);
-    caixa.userData.envelopeTeste = malha.userData.arquetipo;
+    caixa.userData.envelopeTeste = malha.userData.archetype;
     pulso.add(caixa);
   }
 }
@@ -96,7 +96,7 @@ function amostrar(geo) {
 }
 const cacheAmostras = new WeakMap();
 function medirRapido(p, clipesSo) {
-  const raiz = p.grupo;
+  const raiz = p.group;
   raiz.updateMatrixWorld(true);
   const partes = Object.fromEntries(ALVOS.map((n) => [n, []]));
   const caixas = [];
@@ -135,20 +135,20 @@ function medirRapido(p, clipesSo) {
           const w = onde ? new THREE.Vector3(onde[1], onde[2], onde[3]).applyMatrix4(onde[0].matrixWorld) : null;
           const loc = w ? w.clone().applyMatrix4(inv).divideScalar(VOXEL) : null;
           const pt = w ? w.divideScalar(VOXEL).toArray().map((v) => Math.round(v)) : null;
-          res[k] = { clipe, rot, min: melhor, quadro: f, ponto: pt && pt.concat(['arma:' + loc.toArray().map((v) => Math.round(v)).join(',')]) };
+          res[k] = { clip: clipe, rot, min: melhor, quadro: f, ponto: pt && pt.concat(['arma:' + loc.toArray().map((v) => Math.round(v)).join(',')]) };
         }
       }
     }
   };
-  for (const nome of clipesSo || Object.keys(p.clipes)) {
-    const clipe = p.clipes[nome]; if (!clipe) continue;
+  for (const nome of clipesSo || Object.keys(p.clips)) {
+    const clipe = p.clips[nome]; if (!clipe) continue;
     const mixer = new THREE.AnimationMixer(raiz); mixer.clipAction(clipe).play();
     const n = Math.floor(clipe.duration * FPS);
     for (let f = 0; f <= n; f++) { mixer.setTime(Math.min(f / FPS, clipe.duration - 1e-6)); medirQuadro(nome, f); }
     mixer.stopAllAction(); mixer.uncacheRoot(raiz);
   }
   const clipes = {};
-  for (const v of Object.values(res)) (clipes[v.clipe] ||= {})[v.rot] = { min: v.min, quadro: v.quadro, ponto: v.ponto };
+  for (const v of Object.values(res)) (clipes[v.clip] ||= {})[v.rot] = { min: v.min, quadro: v.quadro, ponto: v.ponto };
   return { clipes };
 }
 
@@ -159,8 +159,8 @@ const clipesSo = args.clipe ? String(args.clipe).split(',') : undefined;
 for (const m of maos) {
   resumo[m.id] = {};
   for (const c of corpos) {
-    const cfg = { ...P.PADRAO, ...c.cfg, ...m.cfg };
-    const p = A.equiparArmas(P.criarPersonagem(cfg), cfg, { avisos: [] });
+    const cfg = { ...P.DEFAULT_CONFIG, ...c.cfg, ...m.cfg };
+    const p = A.equipWeapons(P.createCharacter(cfg), cfg, { warnings: [] });
     porEnvelopes(p);
     const r = args.exato || m.real ? medirPersonagem(p, THREE, { alcance: 0.15, clipes: clipesSo }) : medirRapido(p, clipesSo);
     if (m.real && !args.exato) { const r2 = medirRapido(p, clipesSo); for (const [cl, ps] of Object.entries(r2.clipes)) Object.assign(r.clipes[cl] ||= {}, ps); }
@@ -169,11 +169,11 @@ for (const m of maos) {
       if (rot.startsWith('envelope×') === false && !rot.startsWith('armaReal')) continue;
       const chave = rot + (args.porClipe ? ' ' + clipe : '');
       const atual = resumo[m.id][chave];
-      if (!atual || v.min < atual.min) resumo[m.id][chave] = { min: v.min, corpo: c.id, clipe, quadro: v.quadro, ponto: v.ponto };
+      if (!atual || v.min < atual.min) resumo[m.id][chave] = { min: v.min, body: c.id, clip: clipe, quadro: v.quadro, ponto: v.ponto };
       if (v.min < limite) falhas.push(`${m.id} ${c.id} ${clipe} ${rot}: ${(v.min / VOXEL).toFixed(2)} voxel (quadro ${v.quadro})`);
     }
   }
-  const linha = Object.entries(resumo[m.id]).map(([rot, v]) => `${rot.replace('envelope×', '')} ${(v.min / VOXEL).toFixed(2)}${v.min < limite ? '!' : ''} (${v.corpo} ${v.clipe}@${v.quadro}${args.porClipe && v.ponto ? ' em ' + (Array.isArray(v.ponto) ? v.ponto.join(',') : JSON.stringify(v.ponto)) : ''})`);
+  const linha = Object.entries(resumo[m.id]).map(([rot, v]) => `${rot.replace('envelope×', '')} ${(v.min / VOXEL).toFixed(2)}${v.min < limite ? '!' : ''} (${v.body} ${v.clip}@${v.quadro}${args.porClipe && v.ponto ? ' em ' + (Array.isArray(v.ponto) ? v.ponto.join(',') : JSON.stringify(v.ponto)) : ''})`);
   console.log(`${m.id.padEnd(17)} ${linha.join(args.porClipe ? '\n                  ' : ' | ')}`);
 }
 console.log(`\nMenor distância (voxels) entre o envelope e cada parte, em todos os quadros de todos os clipes; '!' = abaixo de ${limite / VOXEL} voxel.`);

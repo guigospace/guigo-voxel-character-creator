@@ -15,7 +15,7 @@ import * as THREE from 'three';
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = Object.fromEntries(process.argv.slice(2).reduce((a, s, i, l) => (s.startsWith('--') ? [...a, [s.slice(2), l[i + 1] && !l[i + 1].startsWith('--') ? l[i + 1] : true]] : a), []));
 const P = await import(pathToFileURL(path.join(RAIZ, 'src/index.js')).href);
-const A = await import(pathToFileURL(path.join(RAIZ, 'src/armas/index.js')).href);
+const A = await import(pathToFileURL(path.join(RAIZ, 'src/weapons/index.js')).href);
 await import(pathToFileURL(path.join(RAIZ, 'exemplos/espada_flamejante.js')).href).catch(() => null);
 
 const saida = path.resolve(RAIZ, args.saida || 'previas/armas');
@@ -57,19 +57,19 @@ const tarefas = [];
 for (const nome of lista) {
   const cena = CENAS[nome];
   if (!cena) { console.error('sem cena para', nome); continue; }
-  const cfg = { ...P.PADRAO, ...P.RACAS[cena.raca].config, ...cena.cfg };
-  const p = A.equiparArmas(P.criarPersonagem(cfg), cfg);
-  const atk = p.clipes.Attack;
+  const cfg = { ...P.DEFAULT_CONFIG, ...P.RACES[cena.raca].config, ...cena.cfg };
+  const p = A.equipWeapons(P.createCharacter(cfg), cfg);
+  const atk = p.clips.Attack;
   const quadros = [['Idle', 0.5], ['Attack', 0.12 * atk.duration], ['Attack', 0.35 * atk.duration], ['Attack', 0.55 * atk.duration], ['Attack', 0.8 * atk.duration]];
-  for (const e of cena.extra || []) quadros.push([e, p.clipes[e].duration]);
+  for (const e of cena.extra || []) quadros.push([e, p.clips[e].duration]);
   if (args.quadros) quadros.splice(0, quadros.length, ...String(args.quadros).split(',').map((s) => { const [c, t] = s.split('@'); return [c, Number(t)]; }));
   const malhas = [], rotulos = [];
   quadros.forEach(([clipe, t], k) => {
-    const mixer = new THREE.AnimationMixer(p.grupo);
-    mixer.clipAction(p.clipes[clipe]).play(); mixer.setTime(Math.min(t, p.clipes[clipe].duration - 1e-4));
-    malhas.push(...assar(p.grupo, k));
+    const mixer = new THREE.AnimationMixer(p.group);
+    mixer.clipAction(p.clips[clipe]).play(); mixer.setTime(Math.min(t, p.clips[clipe].duration - 1e-4));
+    malhas.push(...assar(p.group, k));
     rotulos.push(`${clipe} ${t.toFixed(2)}s`);
-    mixer.stopAllAction(); mixer.uncacheRoot(p.grupo);
+    mixer.stopAllAction(); mixer.uncacheRoot(p.group);
   });
   const arq = path.join(os.tmpdir(), `previa_${nome}.json`);
   fs.writeFileSync(arq, JSON.stringify({ malhas, n: quadros.length, rotulos, saida: path.join(saida, `${nome}${args.sufixo || ""}.png`), vista: args.vista || 'frente' }));

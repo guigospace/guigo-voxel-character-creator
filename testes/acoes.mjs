@@ -1,4 +1,4 @@
-// acoes.mjs — confere as animações de ação (Jump, Roll, Hit, Death, Interact, Sit) de src/animacoes/acoes.js.
+// acoes.mjs — confere as animações de ação (Jump, Roll, Hit, Death, Interact, Sit) de src/animations/actions.js.
 //
 //   node testes/acoes.mjs [--raca humano,elfo] [--altura baixa,media,alta] [--clipe Jump,Sit] [--verboso]
 //
@@ -21,9 +21,9 @@ const FINAL_NO_CHAO = ['Death', 'Sit'];
 const args = lerArgs();
 const M = await carregar(args);
 const { P, THREE } = M;
-await import(pathToFileURL(path.resolve(RAIZ, 'src/animacoes/acoes.js')).href);
+await import(pathToFileURL(path.resolve(RAIZ, 'src/animations/actions.js')).href);
 
-const racas = !args.raca || args.raca === 'todas' ? Object.keys(P.RACAS) : String(args.raca).split(',');
+const racas = !args.raca || args.raca === 'todas' ? Object.keys(P.RACES) : String(args.raca).split(',');
 const alturas = args.altura ? String(args.altura).split(',') : ['baixa', 'media', 'alta'];
 const clipes = args.clipe ? String(args.clipe).split(',') : NOVOS;
 
@@ -32,9 +32,9 @@ const falhas = [];
 const linhas = [];
 
 function minimoY(p) {
-  p.grupo.updateMatrixWorld(true);
+  p.group.updateMatrixWorld(true);
   let ymin = Infinity;
-  for (const m of malhasDe(p.grupo)) {
+  for (const m of malhasDe(p.group)) {
     const pos = m.geometry.getAttribute('position').array, e = m.matrixWorld.elements;
     for (let i = 0; i < pos.length; i += 3) {
       const y = e[1] * pos[i] + e[5] * pos[i + 1] + e[9] * pos[i + 2] + e[13];
@@ -51,13 +51,13 @@ function temNaN(grupo) {
 
 for (const raca of racas) for (const altura of alturas) {
   const id = `${raca}/${altura}`;
-  const p = P.criarPersonagem({ ...P.PADRAO, ...P.RACAS[raca].config, altura });
-  const baseY = p.medidas.perna * VOXEL;
-  const quadril = p.grupo.getObjectByName('Quadril');
-  const mixer = new THREE.AnimationMixer(p.grupo);
+  const p = P.createCharacter({ ...P.DEFAULT_CONFIG, ...P.RACES[raca].config, altura });
+  const baseY = p.measurements.leg * VOXEL;
+  const quadril = p.group.getObjectByName('Quadril');
+  const mixer = new THREE.AnimationMixer(p.group);
   const linha = [id.padEnd(15)];
   for (const nome of clipes) {
-    const c = p.clipes[nome];
+    const c = p.clips[nome];
     if (!c) { falhas.push(`${id} ${nome}: clipe ausente`); continue; }
     if (c.userData?.loop !== false) falhas.push(`${id} ${nome}: loop deve ser false`);
     if (!(c.duration > 0)) falhas.push(`${id} ${nome}: duração inválida`);
@@ -66,7 +66,7 @@ for (const raca of racas) for (const altura of alturas) {
     let pior = Infinity, quadroPior = 0, nan = false, ultimo = 0;
     for (let f = 0; f <= n; f++) {
       mixer.setTime(Math.min(f / FPS, c.duration));
-      if (temNaN(p.grupo)) nan = true;
+      if (temNaN(p.group)) nan = true;
       const y = minimoY(p);
       if (y < pior) { pior = y; quadroPior = f; }
       ultimo = y;
@@ -83,9 +83,9 @@ for (const raca of racas) for (const altura of alturas) {
       if (Math.abs(Math.abs(qq.w) - 1) > 1e-3) falhas.push(`${id} ${nome}: Quadril termina girado`);
     }
     linha.push(`${nome} ${(pior / VOXEL).toFixed(1)}/${(ultimo / VOXEL).toFixed(1)}`);
-    mixer.stopAllAction(); mixer.uncacheRoot(p.grupo);
+    mixer.stopAllAction(); mixer.uncacheRoot(p.group);
     // volta ao repouso para o próximo clipe
-    p.grupo.traverse((o) => { if (o.name && o.name !== p.grupo.name) o.quaternion.identity(); });
+    p.group.traverse((o) => { if (o.name && o.name !== p.group.name) o.quaternion.identity(); });
     quadril.position.set(0, baseY, 0);
   }
   linhas.push(linha.join('  '));

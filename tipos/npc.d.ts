@@ -1,13 +1,13 @@
 /**
  * Gera uma configuração de NPC coerente com a raça (e o papel). Mesma raça + semente + opções → mesma configuração.
  * @param {string} [raca] 'humano' | 'elfo' | 'fada' | 'orc' | 'felino' | 'anao' | 'demonio' (se omitida, é sorteada)
- * @param {number | string} [semente] semente do sorteio (se omitida, aleatória)
- * @param {{ papel?: string, idade?: 'jovem' | 'adulto' | 'idoso', genero?: 'feminino' | 'masculino', expressao?: string }} [opcoes]
+ * @param {number | string} [seed] semente do sorteio (se omitida, aleatória)
+ * @param {{ papel?: string, idade?: 'jovem' | 'adulto' | 'idoso', genero?: 'feminino' | 'masculino', expressao?: string }} [options]
  *   papel: 'guarda' | 'campones' | 'mago' | 'mercador' | 'nobre' | 'ladino' | 'clerigo' | 'cacador' | 'barbaro' (com ou sem acento);
  *   idade e genero forçam o valor (genero 'feminino' = corpo com seios); expressao força a expressão inicial.
  * @returns {Record<string, any>} configuração completa, aceita por criarPersonagem()
  */
-export function npcAleatorio(raca?: string, semente?: number | string, opcoes?: {
+export function randomNpc(raca?: string, seed?: number | string, options?: {
     papel?: string;
     idade?: "jovem" | "adulto" | "idoso";
     genero?: "feminino" | "masculino";
@@ -16,19 +16,19 @@ export function npcAleatorio(raca?: string, semente?: number | string, opcoes?: 
 /**
  * Gera uma multidão variada (mesma semente → mesma multidão).
  * @param {number} n quantidade
- * @param {number | string} [semente]
- * @param {{ racas?: string[], papeis?: string[], pesosRacas?: Record<string, number> }} [opcoes]
+ * @param {number | string} [seed]
+ * @param {{ racas?: string[], papeis?: string[], raceWeights?: Record<string, number> }} [options]
  *   racas: raças permitidas (padrão: todas; humanos entram com peso maior); papeis: papéis permitidos (padrão: o mais comum de cada raça).
  * @returns {Record<string, any>[]} lista de configurações
  */
-export function multidao(n: number, semente?: number | string, { racas, papeis, pesosRacas }?: {
+export function crowd(n: number, seed?: number | string, { racas, papeis, raceWeights }?: {
     racas?: string[];
     papeis?: string[];
-    pesosRacas?: Record<string, number>;
+    raceWeights?: Record<string, number>;
 }): Record<string, any>[];
-export const PAPEIS_NPC: string[];
-export const RACAS_NPC: string[];
-export type TabelaRaca = {
+export const NPC_ROLES: string[];
+export const NPC_RACES: string[];
+export type RaceTable = {
     /**
      * tons de pele [cor, peso]
      */
@@ -93,7 +93,7 @@ export type TabelaRaca = {
      */
     expressoes: any[];
 };
-export type TabelaPapel = {
+export type RoleTable = {
     /**
      * [conjunto, peso]; 'vestido' só vale para corpos com seios
      */

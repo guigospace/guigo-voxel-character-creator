@@ -137,11 +137,11 @@ const arr = (v) => Math.round(v * 10000) / 10000;
 export function medirPersonagem(p, THREE, { clipes, alcance = 0.4 } = {}) {
   const pares = PARES.filter((x) => GRUPOS.has(x.a) && GRUPOS.has(x.b));
   const usados = [...new Set(pares.flatMap((x) => [x.a, x.b]))];
-  const grupos = prepararGrupos(p.grupo, usados);
+  const grupos = prepararGrupos(p.group, usados);
   const ativos = pares.filter((x) => grupos.get(x.a).length && grupos.get(x.b).length);
 
   const medirPose = (cotas = {}) => {
-    p.grupo.updateMatrixWorld(true);
+    p.group.updateMatrixWorld(true);
     const pts = new Map(), grades = new Map(), r = {};
     const P = (n) => pts.get(n) || (pts.set(n, pontosMundo(grupos.get(n))), pts.get(n));
     const G = (n) => grades.get(n) || (grades.set(n, montarGrade(P(n))), grades.get(n));
@@ -153,10 +153,10 @@ export function medirPersonagem(p, THREE, { clipes, alcance = 0.4 } = {}) {
   const rep = medirPose();
   for (const k of Object.keys(rep)) saida.repouso[k] = arr(rep[k].distancia);
 
-  for (const nome of clipes || Object.keys(p.clipes)) {
-    const clipe = p.clipes[nome];
+  for (const nome of clipes || Object.keys(p.clips)) {
+    const clipe = p.clips[nome];
     if (!clipe) continue;
-    const mixer = new THREE.AnimationMixer(p.grupo);
+    const mixer = new THREE.AnimationMixer(p.group);
     const acao = mixer.clipAction(clipe); acao.play();
     const n = Math.floor(clipe.duration * FPS), res = {};
     for (let f = 0; f <= n; f++) {
@@ -167,7 +167,7 @@ export function medirPersonagem(p, THREE, { clipes, alcance = 0.4 } = {}) {
       const m = medirPose(cotas);
       for (const [rot, v] of Object.entries(m)) if (!res[rot] ? true : (v.ponto && v.distancia < res[rot].min)) res[rot] = { min: arr(v.distancia), quadro: f, tempo: arr(t), ponto: v.ponto };
     }
-    mixer.stopAllAction(); mixer.uncacheRoot(p.grupo);
+    mixer.stopAllAction(); mixer.uncacheRoot(p.group);
     saida.clipes[nome] = res;
   }
   return saida;
@@ -185,10 +185,10 @@ async function principal() {
   // personagens a medir
   const lista = [];
   if (args.config) lista.push({ id: 'config:' + path.basename(args.config), cfg: JSON.parse(fs.readFileSync(path.resolve(args.config), 'utf8')) });
-  else if (args.altura || args.largura) lista.push({ id: `corpo:${args.altura || 'media'}:${args.largura || 'media'}`, cfg: { ...P.PADRAO, altura: args.altura || 'media', largura: args.largura || 'media' } });
+  else if (args.altura || args.largura) lista.push({ id: `corpo:${args.altura || 'media'}:${args.largura || 'media'}`, cfg: { ...P.DEFAULT_CONFIG, altura: args.altura || 'media', largura: args.largura || 'media' } });
   else {
-    const racas = !args.raca || args.raca === 'todas' ? Object.keys(P.RACAS) : String(args.raca).split(',');
-    for (const r of racas) lista.push({ id: 'raca:' + r, cfg: { ...P.PADRAO, ...P.RACAS[r].config } });
+    const racas = !args.raca || args.raca === 'todas' ? Object.keys(P.RACES) : String(args.raca).split(',');
+    for (const r of racas) lista.push({ id: 'raca:' + r, cfg: { ...P.DEFAULT_CONFIG, ...P.RACES[r].config } });
   }
   const clipes = args.clipe ? String(args.clipe).split(',') : undefined;
   const base = args.base ? JSON.parse(fs.readFileSync(path.resolve(args.base), 'utf8')) : null;
@@ -196,10 +196,10 @@ async function principal() {
   const resultado = { fps: FPS, limiteMetros: limite, limiteVoxels: limite / VOXEL, alcanceMetros: alcance, personagens: {} };
   const linhas = [], falhas = [];
   for (const it of lista) {
-    const p = P.criarPersonagem(it.cfg);
+    const p = P.createCharacter(it.cfg);
     const r = medirPersonagem(p, THREE, { clipes, alcance });
     resultado.personagens[it.id] = r;
-    linhas.push(`\n== ${it.id}  (${p.grupo.name}, ${(p.alturaMetros).toFixed(2)} m)`);
+    linhas.push(`\n== ${it.id}  (${p.group.name}, ${(p.heightMeters).toFixed(2)} m)`);
     const rotulos = Object.keys(r.repouso);
     linhas.push(`${'par'.padEnd(18)}${'repouso'.padStart(9)}` + Object.keys(r.clipes).map((c) => c.padStart(18)).join(''));
     for (const rot of rotulos) {

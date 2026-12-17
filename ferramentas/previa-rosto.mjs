@@ -3,18 +3,18 @@
 import { deflateSync } from 'node:zlib';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { color, darken } from 'guigo-voxel-engine';
-import { PADRAO, RACAS, normalizar } from '../src/opcoes.js';
-import { montarRosto, naCabeca, FORMAS_BOCA } from '../src/rosto.js';
+import { DEFAULT_CONFIG, RACES, normalize } from '../src/options.js';
+import { buildFace, inHead, MOUTH_SHAPES } from '../src/face.js';
 
 const E = 12, M = 14, FUNDO = [30, 32, 40];
 const byte = (v) => Math.max(0, Math.min(255, Math.round(v * 255)));
 function rosto(cfg, estado) {
-  const r = montarRosto(cfg, estado), pele = color(cfg.pele);
+  const r = buildFace(cfg, estado), pele = color(cfg.pele);
   const w = 16 * E, h = 16 * E, img = [];
   for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
     const x = Math.floor(px / E) - 8, y = 15 - Math.floor(py / E);
     let c = FUNDO;
-    if (naCabeca(x + 0.5, y + 0.5)) {
+    if (inHead(x + 0.5, y + 0.5)) {
       const v = r.get(x + ',' + y) || (y < 2 ? darken(pele, 0.93) : pele);
       c = [byte(v[0]), byte(v[1]), byte(v[2])];
       if (px % E === 0 || py % E === 0) c = c.map((q) => Math.round(q * 0.93));   // grade discreta de pixels
@@ -39,19 +39,19 @@ function folha(linhas, nome) {
   writeFileSync(`previas/rosto/${nome}.png`, png);
   console.log(`previas/rosto/${nome}.png (${W}×${H})`);
 }
-const base = (o) => normalizar({ ...PADRAO, ...o });
-const racas = Object.values(RACAS).map((r) => base(r.config));
+const base = (o) => normalize({ ...DEFAULT_CONFIG, ...o });
+const racas = Object.values(RACES).map((r) => base(r.config));
 const mod = (c, o) => ({ ...c, ...o });
 
 // 1) piscar: cada raça (e todos os estilos de olho) com aberto / meio / fechado
 const estilos = ['neutro', 'simples', 'amendoado', 'pontinho', 'anime', 'redondo', 'felino', 'feliz', 'sereno'];
-folha(estilos.map((o) => [0, 1, 2].map((piscar) => rosto(base({ olhos: o }), { piscar }))), 'piscar_olhos');
-folha(racas.map((c) => [0, 1, 2].map((piscar) => rosto(c, { piscar }))), 'piscar_racas');
+folha(estilos.map((o) => [0, 1, 2].map((piscar) => rosto(base({ olhos: o }), { blink: piscar }))), 'piscar_olhos');
+folha(racas.map((c) => [0, 1, 2].map((piscar) => rosto(c, { blink: piscar }))), 'piscar_racas');
 // 2) fala: formas de boca (fechada, entreaberta, aberta, o) em várias bocas / expressões
 const bocas = ['pequena', 'sorriso', 'presas', 'caninos', 'dentes', 'gato', 'triste'];
-folha(bocas.map((b) => FORMAS_BOCA.map((forma) => rosto(base({ boca: b }), { boca: forma }))), 'fala_bocas');
-folha(['neutro', 'feliz', 'triste', 'raiva', 'rindo', 'surpreso'].map((e) => FORMAS_BOCA.map((boca) => rosto(base({ expressao: e, boca: 'presas' }), { boca }))), 'fala_expressoes');
+folha(bocas.map((b) => MOUTH_SHAPES.map((forma) => rosto(base({ boca: b }), { boca: forma }))), 'fala_bocas');
+folha(['neutro', 'feliz', 'triste', 'raiva', 'rindo', 'surpreso'].map((e) => MOUTH_SHAPES.map((boca) => rosto(base({ expressao: e, boca: 'presas' }), { boca }))), 'fala_expressoes');
 // 3) detalhes
 const det = [{ sardas: true }, { cicatriz: 'olho' }, { cicatriz: 'bochecha' }, { cicatriz: 'queixo' }, { pinturaFacial: 'tribal' }, { pinturaFacial: 'faixa' }, { pinturaFacial: 'pontos' }, { pinturaFacial: 'riscas' }];
 folha(racas.map((c) => [mod(c, {}), ...det.map((d) => mod(c, { corPintura: 'B53A2E', ...d }))].map((c2) => rosto(c2, {}))), 'detalhes_racas');
-folha([det.slice(0, 4), det.slice(4)].map((l) => l.map((d) => rosto(mod(base({ olhos: 'redondo', sobrancelha: 'arqueada' }), { corPintura: '2F6FB5', ...d }), { piscar: 1, boca: 'aberta' }))), 'detalhes_em_vida');
+folha([det.slice(0, 4), det.slice(4)].map((l) => l.map((d) => rosto(mod(base({ olhos: 'redondo', sobrancelha: 'arqueada' }), { corPintura: '2F6FB5', ...d }), { blink: 1, boca: 'aberta' }))), 'detalhes_em_vida');

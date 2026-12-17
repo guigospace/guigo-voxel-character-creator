@@ -9,27 +9,27 @@
 <script type="module">
 import * as THREE from 'three';
 import { color, darken } from 'guigo-voxel-engine';
-import { PADRAO, RACAS, normalizar } from '../src/opcoes.js';
-import { montarRosto, naCabeca, geometriaCabeca } from '../src/rosto.js';
-import { criarVida } from '../src/vida.js';
+import { DEFAULT_CONFIG, RACES, normalize } from '../src/options.js';
+import { buildFace, inHead, headGeometry } from '../src/face.js';
+import { createFaceLife } from '../src/faceLife.js';
 const E = 10, lista = [];
 const extras = { humano: { sardas: true }, elfo: { cicatriz: 'bochecha' }, fada: {}, orc: { pinturaFacial: 'tribal', corPintura: 'E8E2D0' }, felino: { pinturaFacial: 'riscas', corPintura: '5A3A22' }, anao: { cicatriz: 'olho' }, demonio: { pinturaFacial: 'faixa', corPintura: '2B1E1A' } };
-Object.entries(RACAS).forEach(([k, r], i) => {
-  const cfg = normalizar({ ...PADRAO, ...r.config, ...extras[k] }), pele = color(cfg.pele);
+Object.entries(RACES).forEach(([k, r], i) => {
+  const cfg = normalize({ ...DEFAULT_CONFIG, ...r.config, ...extras[k] }), pele = color(cfg.pele);
   const cv = document.createElement('canvas'); cv.width = cv.height = 16 * E; document.getElementById('c').append(cv);
-  const malha = new THREE.Mesh(geometriaCabeca(montarRosto(cfg), pele, 0));
-  lista.push({ cfg, pele, cv, malha, vida: criarVida(malha, cfg, { pele, semente: i + 1 }) });
+  const malha = new THREE.Mesh(headGeometry(buildFace(cfg), pele, 0));
+  lista.push({ cfg, pele, cv, mesh: malha, vida: createFaceLife(malha, cfg, { pele, seed: i + 1 }) });
 });
 function desenhar({ cfg, pele, cv, vida }) {
-  const g = cv.getContext('2d'), r = montarRosto(cfg, vida.estado);
+  const g = cv.getContext('2d'), r = buildFace(cfg, vida.state);
   g.clearRect(0, 0, cv.width, cv.height);
-  for (let y = 0; y < 16; y++) for (let x = -8; x < 8; x++) if (naCabeca(x + .5, y + .5)) {
+  for (let y = 0; y < 16; y++) for (let x = -8; x < 8; x++) if (inHead(x + .5, y + .5)) {
     const v = r.get(x + ',' + y) || (y < 2 ? darken(pele, .93) : pele);
     g.fillStyle = `rgb(${v.map((q) => Math.round(q * 255))})`; g.fillRect((x + 8) * E, (15 - y) * E, E, E);
   }
 }
-document.getElementById('f').onclick = () => lista.forEach((l, i) => setTimeout(() => l.vida.falar('Bem-vinda, viajante!'), i * 150));
-document.getElementById('s').onclick = () => lista.forEach((l) => l.vida.calar());
+document.getElementById('f').onclick = () => lista.forEach((l, i) => setTimeout(() => l.vida.say('Bem-vinda, viajante!'), i * 150));
+document.getElementById('s').onclick = () => lista.forEach((l) => l.vida.stopTalking());
 let t0 = performance.now();
-(function q(t) { const dt = (t - t0) / 1000; t0 = t; for (const l of lista) { l.vida.atualizar(dt); desenhar(l); } requestAnimationFrame(q); })(t0);
+(function q(t) { const dt = (t - t0) / 1000; t0 = t; for (const l of lista) { l.vida.update(dt); desenhar(l); } requestAnimationFrame(q); })(t0);
 </script>

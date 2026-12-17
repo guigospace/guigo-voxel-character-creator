@@ -27,13 +27,13 @@ const tol = Number(args.tolerancia ?? 0.1);
 const pior = {};
 for (const pr of Object.values(base.personagens)) for (const c of Object.values(pr.clipes)) for (const [par, v] of Object.entries(c)) pior[par] = Math.min(pior[par] ?? Infinity, v.min / VOXEL);
 
-const racas = !args.raca || args.raca === 'todas' ? Object.keys(P.RACAS) : String(args.raca).split(',');
+const racas = !args.raca || args.raca === 'todas' ? Object.keys(P.RACES) : String(args.raca).split(',');
 const t0 = performance.now();
 const falhas = [], resumo = {};
 for (const r of racas) for (const altura of args['todas-alturas'] ? ['baixa', 'media', 'alta'] : [null]) {
-  const cfg = { ...P.PADRAO, ...P.RACAS[r].config, ...(altura ? { altura } : {}) };
+  const cfg = { ...P.DEFAULT_CONFIG, ...P.RACES[r].config, ...(altura ? { altura } : {}) };
   const id = `${r}${altura ? '/' + altura : ''}`;
-  const res = medirPersonagem(P.criarPersonagem(cfg), THREE, { clipes: NOVOS });
+  const res = medirPersonagem(P.createCharacter(cfg), THREE, { clipes: NOVOS });
   for (const [clipe, pares] of Object.entries(res.clipes)) for (const [par, v] of Object.entries(pares)) {
     const vox = v.min / VOXEL;
     const k = `${clipe} ${par}`;

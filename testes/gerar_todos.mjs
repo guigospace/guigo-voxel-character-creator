@@ -41,13 +41,13 @@ function verificarObjeto(id, raiz) {
 }
 function verificarClipes(id, p) {
   for (const c of CLIPES) {
-    const clipe = p.clipes[c];
+    const clipe = p.clips[c];
     if (!clipe) { falha(id, `clipe ${c} ausente`); continue; }
     if (!(clipe.duration > 0)) falha(id, `clipe ${c} com duração inválida`);
     for (const t of clipe.tracks) {
       if (!finito(t.times) || !finito(t.values)) falha(id, `clipe ${c}, track ${t.name}: NaN/Infinity`);
       const alvo = t.name.split('.')[0];
-      if (!p.grupo.getObjectByName(alvo)) falha(id, `clipe ${c}: track aponta para osso inexistente "${alvo}"`);
+      if (!p.group.getObjectByName(alvo)) falha(id, `clipe ${c}: track aponta para osso inexistente "${alvo}"`);
     }
   }
 }
@@ -67,7 +67,7 @@ function rodar(rotulo, casos, fn) {
 if (args.motor) rodar('motor', [...casosMotor(M), ...casosInstancias(M)], (c) => { const r = c.executar(); if (r && r.erro && !c.id.includes('geometria-vazia')) throw new Error(r.erro); });
 // cenário: objetos e níveis
 if (args.objetos) rodar('cenario', casosCenario(M), (c) => {
-  if (c.construir) { const m = c.construir(); verificarMalha(c.id, m, m); }
+  if (c.build) { const m = c.build(); verificarMalha(c.id, m, m); }
   else {
     const r = c.executar();
     for (const [k, v] of Object.entries(r)) if (v && v.erro) avisos.push(`${c.id} (${k}): ${v.erro} — nível reduzido sem voxels; comportamento do código original`);
@@ -75,44 +75,44 @@ if (args.objetos) rodar('cenario', casosCenario(M), (c) => {
 });
 // personagens
 rodar('personagem', casosPersonagem(M), (c) => {
-  const p = c.construir();
-  verificarObjeto(c.id, p.grupo); verificarClipes(c.id, p);
-  if (!Number.isFinite(p.alturaMetros)) falha(c.id, 'alturaMetros inválida');
-  if (!p.grupo.getObjectByName('Quadril/Tronco'.split('/')[0])) falha(c.id, 'sem Quadril');
+  const p = c.build();
+  verificarObjeto(c.id, p.group); verificarClipes(c.id, p);
+  if (!Number.isFinite(p.heightMeters)) falha(c.id, 'alturaMetros inválida');
+  if (!p.group.getObjectByName('Quadril/Tronco'.split('/')[0])) falha(c.id, 'sem Quadril');
 });
 // animações em todos os conjuntos de ossos
 rodar('animacao', casosAnimacao(M), (c) => {
-  const p = c.construir(); verificarClipes(c.id, p);
-  const mixer = new THREE.AnimationMixer(p.grupo);
-  for (const nome of CLIPES) { const a = mixer.clipAction(p.clipes[nome]); a.play(); mixer.update(0.05); a.stop(); }
-  p.grupo.updateMatrixWorld(true);
-  p.grupo.traverse((o) => { if (!Number.isFinite(o.matrixWorld.elements[13])) falha(c.id, `matriz inválida em ${o.name} após o mixer`); });
+  const p = c.build(); verificarClipes(c.id, p);
+  const mixer = new THREE.AnimationMixer(p.group);
+  for (const nome of CLIPES) { const a = mixer.clipAction(p.clips[nome]); a.play(); mixer.update(0.05); a.stop(); }
+  p.group.updateMatrixWorld(true);
+  p.group.traverse((o) => { if (!Number.isFinite(o.matrixWorld.elements[13])) falha(c.id, `matriz inválida em ${o.name} após o mixer`); });
 });
 
-// normalizar() com configuração antiga
+// normalize() com configuração antiga
 {
   const t = performance.now(); const antes = falhas.length;
   try {
-    const n = P.normalizar({ roupa: 'cavaleiro', corRoupa1: 'AA0000', corRoupa2: '0000AA' });
+    const n = P.normalize({ roupa: 'cavaleiro', corRoupa1: 'AA0000', corRoupa2: '0000AA' });
     if (n.superior !== 'armadura' || n.corSuperior1 !== 'AA0000' || n.corSuperior2 !== '0000AA') falha('normalizar:antiga', `não converteu: ${JSON.stringify({ s: n.superior, c1: n.corSuperior1, c2: n.corSuperior2 })}`);
     if (n.inferior !== 'armadura' || n.sapatos !== 'botasMetal' || n.cabeca !== 'elmo') falha('normalizar:antiga', 'partes do conjunto não aplicadas');
-    const c = P.normalizar({ roupa: 'cacador' });
+    const c = P.normalize({ roupa: 'cacador' });
     if (!c.acessorios.includes('aljava')) falha('normalizar:antiga', 'aljava do caçador não adicionada');
-    const novo = P.normalizar({ roupa: 'mago', superior: 'camisa' });   // com 'superior' presente a roupa antiga é ignorada
+    const novo = P.normalize({ roupa: 'mago', superior: 'camisa' });   // com 'superior' presente a roupa antiga é ignorada
     if (novo.superior !== 'camisa') falha('normalizar:antiga', 'config nova foi sobrescrita pela antiga');
-    P.criarPersonagem({ roupa: 'mago', corRoupa1: 'AA0000', corRoupa2: '0000AA' });
-    if (P.normalizar().superior !== P.PADRAO.superior) falha('normalizar:antiga', 'normalizar() sem argumento deveria dar PADRAO');
+    P.createCharacter({ roupa: 'mago', corRoupa1: 'AA0000', corRoupa2: '0000AA' });
+    if (P.normalize().superior !== P.DEFAULT_CONFIG.superior) falha('normalizar:antiga', 'normalizar() sem argumento deveria dar PADRAO');
   } catch (e) { falha('normalizar:antiga', 'lançou erro: ' + e.message); }
   resumo.push(`${'normalizar antigo'.padEnd(18)} ${falhas.length === antes ? '    1/1' : '    0/1'} ok  (${formatarTempo(performance.now() - t)})`);
 }
-// criarPersonagem com { assar: 0.04 }
+// createCharacter com { assar: 0.04 }
 {
   const antes = falhas.length;
   try {
-    const p = P.criarPersonagem({ ...P.PADRAO }, { assar: 0.04 }), q = P.criarPersonagem({ ...P.PADRAO });
-    verificarObjeto('assar', p.grupo);
-    const a = [...malhasDe(p.grupo)].reduce((s, m) => s + m.geometry.getAttribute('position').count, 0);
-    const b = [...malhasDe(q.grupo)].reduce((s, m) => s + m.geometry.getAttribute('position').count, 0);
+    const p = P.createCharacter({ ...P.DEFAULT_CONFIG }, { bake: 0.04 }), q = P.createCharacter({ ...P.DEFAULT_CONFIG });
+    verificarObjeto('assar', p.group);
+    const a = [...malhasDe(p.group)].reduce((s, m) => s + m.geometry.getAttribute('position').count, 0);
+    const b = [...malhasDe(q.group)].reduce((s, m) => s + m.geometry.getAttribute('position').count, 0);
     if (a <= b) falha('assar', `esperava mais vértices com assar (sem juntar faces): ${a} <= ${b}`);
   } catch (e) { falha('assar', 'lançou erro: ' + e.message); }
   resumo.push(`${'criarPersonagem assar'.padEnd(18)} ${falhas.length === antes ? '    1/1' : '    0/1'} ok`);

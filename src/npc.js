@@ -1,56 +1,56 @@
 // npc.js — NPCs aleatórios coerentes com a raça e o papel, determinísticos pela semente.
 //
-//   import { npcAleatorio, multidao } from './npc.js';
-//   const cfg = npcAleatorio('orc', 42, { papel: 'guarda' });   // mesma semente → mesma configuração
-//   const p = criarPersonagem(cfg);
-//   const gente = multidao(50, 7, { racas: ['humano', 'anao'], papeis: ['campones', 'mercador'] });
+//   import { randomNpc, crowd } from './npc.js';
+//   const cfg = randomNpc('orc', 42, { papel: 'guarda' });   // mesma semente → mesma configuração
+//   const p = createCharacter(cfg);
+//   const gente = crowd(50, 7, { racas: ['humano', 'anao'], papeis: ['campones', 'mercador'] });
 //
-// A configuração devolvida é completa (PADRAO + raça + papel) e aceita por criarPersonagem().
+// A configuração devolvida é completa (DEFAULT_CONFIG + raça + papel) e aceita por createCharacter().
 // Além dos campos do criador ela traz `raca`, `papel` e `idade` (informativos; o criador os ignora).
 
-import { OPCOES, PALETAS, PADRAO, RACAS, conjunto, FORA_DO_SORTEIO } from './opcoes.js';
+import { OPTIONS, PALETTES, DEFAULT_CONFIG, RACES, conjunto, EXCLUDED_FROM_RANDOM } from './options.js';
 
 // ======================================================================================
 // Sorteio determinístico
 // ======================================================================================
 /** Gera o sorteador a partir de uma semente (número ou texto). */
-function sorteador(semente) {
+function seededPicker(seed) {
   let h = 2166136261 >>> 0;
-  const txt = String(semente);
+  const txt = String(seed);
   for (let i = 0; i < txt.length; i++) { h ^= txt.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
   let s = (h ^ 0x9e3779b9) >>> 0 || 1;
-  const prox = () => {   // mulberry32
+  const next = () => {   // mulberry32
     s = (s + 0x6d2b79f5) >>> 0;
     let t = s;
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-  for (let i = 0; i < 4; i++) prox();   // aquece (sementes pequenas e vizinhas)
-  const um = (lista) => lista[Math.floor(prox() * lista.length)];
+  for (let i = 0; i < 4; i++) next();   // aquece (sementes pequenas e vizinhas)
+  const pick = (list) => list[Math.floor(next() * list.length)];
   /** Escolha com pesos: lista de [valor, peso]. */
-  const pesos = (lista) => {
-    let total = 0; for (const [, p] of lista) total += p;
-    let x = prox() * total;
-    for (const [v, p] of lista) { x -= p; if (x < 0) return v; }
-    return lista[lista.length - 1][0];
+  const weighted = (list) => {
+    let total = 0; for (const [, p] of list) total += p;
+    let x = next() * total;
+    for (const [v, p] of list) { x -= p; if (x < 0) return v; }
+    return list[list.length - 1][0];
   };
-  return { r: prox, um, pesos, chance: (p) => prox() < p };
+  return { r: next, pick, weighted, chance: (p) => next() < p };
 }
 
-const semAcento = (t) => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+const stripAccents = (t) => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
 // ======================================================================================
 // Tabelas por raça
 // (listas de [valor, peso] quando o peso importa; listas simples são uniformes)
 // ======================================================================================
-const GRISALHOS = ['E8E8EE', 'D2D2DA', 'B8B8C4', '9A9AA6'];
-const PELO_NATURAL = [['2B1E1A', 5], ['5A3A22', 5], ['B5482A', 2], ['C9A15A', 3], ['EEE0B8', 1.5], ['3B3B4A', 1]];
-const PELO_FANTASIA = ['D84A8A', '4A7BD8', '5FBF7A', '8E44AD', 'D63A2F'];
-const TODOS_CABELOS = OPCOES.cabelos.map((c) => c[0]).filter((c) => !FORA_DO_SORTEIO.has(c));
+const GRAY_HAIR = ['E8E8EE', 'D2D2DA', 'B8B8C4', '9A9AA6'];
+const HAIR_NATURAL = [['2B1E1A', 5], ['5A3A22', 5], ['B5482A', 2], ['C9A15A', 3], ['EEE0B8', 1.5], ['3B3B4A', 1]];
+const HAIR_FANTASY = ['D84A8A', '4A7BD8', '5FBF7A', '8E44AD', 'D63A2F'];
+const ALL_HAIRSTYLES = OPTIONS.cabelos.map((c) => c[0]).filter((c) => !EXCLUDED_FROM_RANDOM.has(c));
 
 /**
- * @typedef {object} TabelaRaca
+ * @typedef {object} RaceTable
  * @property {Array} pele tons de pele [cor, peso]
  * @property {Array} altura [valor, peso]
  * @property {Array} largura [valor, peso]
@@ -70,13 +70,13 @@ const TODOS_CABELOS = OPCOES.cabelos.map((c) => c[0]).filter((c) => !FORA_DO_SOR
  * @property {number} rubor chance de rubor
  * @property {Array} expressoes [expressão, peso]
  */
-/** @type {Record<string, TabelaRaca>} */
-const TABELAS = {
+/** @type {Record<string, RaceTable>} */
+const RACE_TABLES = {
   humano: {
     pele: [['F6D2BC', 3], ['EDB998', 3], ['C98E6B', 3], ['8D5A3E', 2.5], ['5A3A2A', 2], ['F3E6DC', 1.5]],
     altura: [['baixa', 2], ['media', 6], ['alta', 2]], largura: [['estreita', 2.5], ['media', 5], ['larga', 2.5]],
-    seios: 0.5, cabelos: [...TODOS_CABELOS.filter((c) => c !== 'moicano').map((c) => [c, 1]), ['moicano', 0.3]],
-    corCabelo: [...PELO_NATURAL, ...PELO_FANTASIA.map((c) => [c, 0.12])],
+    seios: 0.5, cabelos: [...ALL_HAIRSTYLES.filter((c) => c !== 'moicano').map((c) => [c, 1]), ['moicano', 0.3]],
+    corCabelo: [...HAIR_NATURAL, ...HAIR_FANTASY.map((c) => [c, 0.12])],
     olhos: [['anime', 2], ['simples', 2], ['amendoado', 2], ['redondo', 1], ['sereno', 1], ['pontinho', 1], ['neutro', 1]],
     corOlhos: ['4E8F4F', '3F6FB5', '7A5230', '7A5230', 'B58A2A', '333333', '333333'],
     sobrancelha: [['fina', 3], ['reta', 3], ['grossa', 2], ['arqueada', 2], ['curta', 1]],
@@ -180,17 +180,17 @@ const TABELAS = {
 };
 
 /** Nomes de raça aceitos (com ou sem acento). */
-const ALIAS_RACA = { anao: 'anao', 'anão': 'anao', demonio: 'demonio', 'demônio': 'demonio' };
-function chaveRaca(raca) {
-  const k = semAcento(raca);
-  return ALIAS_RACA[k] || k;
+const RACE_ALIASES = { anao: 'anao', 'anão': 'anao', demonio: 'demonio', 'demônio': 'demonio' };
+function raceKey(raca) {
+  const k = stripAccents(raca);
+  return RACE_ALIASES[k] || k;
 }
 
 // ======================================================================================
 // Papéis: escolhem o conjunto de roupa, as cores e os complementos
 // ======================================================================================
 /**
- * @typedef {object} TabelaPapel
+ * @typedef {object} RoleTable
  * @property {Array} conjuntos [conjunto, peso]; 'vestido' só vale para corpos com seios
  * @property {string[][]} cores pares [P, Q] para o conjunto
  * @property {Array} cabecas [chapéu, peso]
@@ -198,8 +198,8 @@ function chaveRaca(raca) {
  * @property {string[]} [cabelos] estilos preferidos (se vazio, o da raça)
  * @property {string} [luvas]
  */
-/** @type {Record<string, TabelaPapel>} */
-const PAPEIS = {
+/** @type {Record<string, RoleTable>} */
+const ROLES = {
   guarda: {
     conjuntos: [['cavaleiro', 1]],
     cores: [['B9C1CA', '2F4F8F'], ['B9C1CA', 'A8282C'], ['8C9096', '1F6F6A'], ['7D8691', 'C9A227'], ['B9C1CA', '3F6F3A']],
@@ -246,18 +246,18 @@ const PAPEIS = {
     cabecas: [['nenhum', 7], ['elmoViking', 3]], acessorios: [],
   },
 };
-export const PAPEIS_NPC = Object.keys(PAPEIS);
-export const RACAS_NPC = Object.keys(TABELAS);
+export const NPC_ROLES = Object.keys(ROLES);
+export const NPC_RACES = Object.keys(RACE_TABLES);
 
-function chavePapel(papel) {
-  const k = semAcento(papel);
+function roleKey(papel) {
+  const k = stripAccents(papel);
   return k === 'camponesa' ? 'campones' : k;
 }
 
 // ======================================================================================
 // Geração
 // ======================================================================================
-const NOMES_NPC = {
+const NPC_NAMES = {
   humano: [['Al', 'Be', 'Ca', 'Da', 'El', 'Fi', 'Ga', 'Ha', 'Jo', 'Ly', 'Ma', 'Ni', 'Ro', 'Sa', 'Te', 'Vi'], ['ra', 'len', 'mir', 'do', 'ric', 'na', 'ton', 'ria', 'bert', 'sa', 'dre', 'lia'], ['n', 'a', 'o', 'is', 'e', 'th', 'y']],
   elfo: [['Ae', 'Eli', 'Fae', 'Gal', 'Ily', 'Lor', 'Nae', 'Sil', 'Thra', 'Vael'], ['ri', 'ndor', 'la', 'ven', 'thi', 'seth', 'nor'], ['el', 'iel', 'wen', 'ar', 'ion', 'ae']],
   fada: [['Bri', 'Cli', 'Fli', 'Lu', 'Mi', 'Pip', 'Tin', 'Wi', 'Zi'], ['ni', 'bel', 'ki', 'ra', 'ddy', 'lly'], ['a', 'y', 'ie', 'ette', 'i']],
@@ -266,100 +266,100 @@ const NOMES_NPC = {
   anao: [['Bor', 'Dur', 'Gim', 'Thor', 'Bal', 'Dwa', 'Kaz', 'Nor'], ['in', 'gar', 'dak', 'ri', 'li', 'bur'], ['', 'a', 'in', 'ak', 'li', 'dra']],
   demonio: [['Az', 'Bal', 'Mal', 'Vor', 'Zar', 'Lil', 'Mor', 'Xal'], ['ra', 'za', 'gor', 'thi', 'ka', 'mon'], ['', 'th', 'ax', 'ia', 'eth', 'ok']],
 };
-function gerarNome(s, raca) {
-  const [a, b, c] = NOMES_NPC[raca] || NOMES_NPC.humano;
-  return s.um(a) + s.um(b) + s.um(c);
+function generateName(s, raca) {
+  const [a, b, c] = NPC_NAMES[raca] || NPC_NAMES.humano;
+  return s.pick(a) + s.pick(b) + s.pick(c);
 }
 
 /** Aplica uma preferência sem deixar a lista vazia. */
-const filtrar = (lista, ok) => { const f = lista.filter(([v]) => ok.includes(v)); return f.length ? f : lista; };
+const prefer = (list, ok) => { const f = list.filter(([v]) => ok.includes(v)); return f.length ? f : list; };
 
 /**
  * Gera uma configuração de NPC coerente com a raça (e o papel). Mesma raça + semente + opções → mesma configuração.
  * @param {string} [raca] 'humano' | 'elfo' | 'fada' | 'orc' | 'felino' | 'anao' | 'demonio' (se omitida, é sorteada)
- * @param {number | string} [semente] semente do sorteio (se omitida, aleatória)
- * @param {{ papel?: string, idade?: 'jovem' | 'adulto' | 'idoso', genero?: 'feminino' | 'masculino', expressao?: string }} [opcoes]
+ * @param {number | string} [seed] semente do sorteio (se omitida, aleatória)
+ * @param {{ papel?: string, idade?: 'jovem' | 'adulto' | 'idoso', genero?: 'feminino' | 'masculino', expressao?: string }} [options]
  *   papel: 'guarda' | 'campones' | 'mago' | 'mercador' | 'nobre' | 'ladino' | 'clerigo' | 'cacador' | 'barbaro' (com ou sem acento);
  *   idade e genero forçam o valor (genero 'feminino' = corpo com seios); expressao força a expressão inicial.
  * @returns {Record<string, any>} configuração completa, aceita por criarPersonagem()
  */
-export function npcAleatorio(raca, semente = Math.floor(Math.random() * 4294967296), opcoes = {}) {
-  const s = sorteador(`${semente}`);
-  const k = raca ? chaveRaca(raca) : s.um(RACAS_NPC);
-  const T = TABELAS[k];
-  if (!T) throw new Error(`npcAleatorio: raça desconhecida "${raca}" (use ${RACAS_NPC.join(', ')})`);
+export function randomNpc(raca, seed = Math.floor(Math.random() * 4294967296), options = {}) {
+  const s = seededPicker(`${seed}`);
+  const k = raca ? raceKey(raca) : s.pick(NPC_RACES);
+  const T = RACE_TABLES[k];
+  if (!T) throw new Error(`npcAleatorio: raça desconhecida "${raca}" (use ${NPC_RACES.join(', ')})`);
 
   // papel (sempre sorteia, para a sequência não depender de ter sido informado)
-  const papelSorteado = s.pesos(T.papeis.map(([p, w]) => [chavePapel(p), w]));
-  let papel = papelSorteado;
-  if (opcoes.papel) {
-    papel = chavePapel(opcoes.papel);
-    if (!PAPEIS[papel]) throw new Error(`npcAleatorio: papel desconhecido "${opcoes.papel}" (use ${PAPEIS_NPC.join(', ')})`);
+  const drawnRole = s.weighted(T.papeis.map(([p, w]) => [roleKey(p), w]));
+  let papel = drawnRole;
+  if (options.papel) {
+    papel = roleKey(options.papel);
+    if (!ROLES[papel]) throw new Error(`npcAleatorio: papel desconhecido "${options.papel}" (use ${NPC_ROLES.join(', ')})`);
   }
-  const P = PAPEIS[papel];
+  const P = ROLES[papel];
 
   // corpo
-  const feminino = opcoes.genero ? opcoes.genero === 'feminino' : s.chance(T.seios);
-  const idade = opcoes.idade || s.pesos(T.idades);
-  const velho = idade === 'idoso', jovem = idade === 'jovem';
-  const altura = s.pesos(T.altura), largura = s.pesos(T.largura);
-  const pele = s.pesos(T.pele);
+  const female = options.genero ? options.genero === 'feminino' : s.chance(T.seios);
+  const idade = options.idade || s.weighted(T.idades);
+  const old = idade === 'idoso', young = idade === 'jovem';
+  const altura = s.weighted(T.altura), largura = s.weighted(T.largura);
+  const pele = s.weighted(T.pele);
 
   // cabelo: o papel pode preferir estilos curtos (elmo, guarda); mulheres ganham estilos mais compridos
   let cabelos = T.cabelos;
-  if (P.cabelos) cabelos = filtrar(cabelos, P.cabelos);
-  if (feminino) cabelos = cabelos.filter(([c]) => c !== 'moicano' || T === TABELAS.orc).map(([c, w]) => [c, ['longo', 'tranca', 'rabo', 'coque', 'chiquinhas', 'chanel'].includes(c) ? w * 1.6 : c === 'careca' ? w * 0.2 : w]);
+  if (P.cabelos) cabelos = prefer(cabelos, P.cabelos);
+  if (female) cabelos = cabelos.filter(([c]) => c !== 'moicano' || T === RACE_TABLES.orc).map(([c, w]) => [c, ['longo', 'tranca', 'rabo', 'coque', 'chiquinhas', 'chanel'].includes(c) ? w * 1.6 : c === 'careca' ? w * 0.2 : w]);
   else cabelos = cabelos.map(([c, w]) => [c, ['chiquinhas', 'coque'].includes(c) ? w * 0.2 : w]);
-  let cabelo = s.pesos(cabelos);
-  let corCabelo = s.pesos(T.corCabelo);
-  if (velho) {   // cabelos brancos, às vezes só grisalhos; idosos ficam carecas mais vezes
-    corCabelo = s.um(GRISALHOS);
+  let cabelo = s.weighted(cabelos);
+  let corCabelo = s.weighted(T.corCabelo);
+  if (old) {   // cabelos brancos, às vezes só grisalhos; idosos ficam carecas mais vezes
+    corCabelo = s.pick(GRAY_HAIR);
     if (s.chance(0.3) && T.cabelos.some(([c]) => c === 'careca' || c === 'curto')) cabelo = s.chance(0.5) ? 'careca' : 'curto';
-  } else if (!jovem && s.chance(0.1)) corCabelo = s.um(GRISALHOS);   // fios prateados precoces
+  } else if (!young && s.chance(0.1)) corCabelo = s.pick(GRAY_HAIR);   // fios prateados precoces
 
   // chapéu (respeita a anatomia: chifres e orelhas de gato não cabem sob chapéus)
-  let cabeca = s.pesos(P.cabecas);
+  let cabeca = s.weighted(P.cabecas);
   if (!T.cabecasOk.includes(cabeca)) cabeca = T.cabecasOk.includes('bandana') && cabeca !== 'nenhum' && s.chance(0.4) ? 'bandana' : 'nenhum';
 
   // conjunto e cores
-  const conj = s.pesos(P.conjuntos.filter(([c]) => c !== 'vestido' || feminino));
-  const [cP, cQ] = s.um(P.cores);
-  const roupa = conjunto(conj, cP, cQ);
+  const outfitId = s.weighted(P.conjuntos.filter(([c]) => c !== 'vestido' || female));
+  const [cP, cQ] = s.pick(P.cores);
+  const roupa = conjunto(outfitId, cP, cQ);
   const acc = new Set(T.fixos);
-  if (roupa._capa) acc.add('capa');
-  if (roupa._aljava) acc.add('aljava');
-  delete roupa._capa; delete roupa._aljava;
+  if (roupa._cape) acc.add('capa');
+  if (roupa._quiver) acc.add('aljava');
+  delete roupa._cape; delete roupa._quiver;
   for (const [a, p] of T.opcionais) if (s.chance(p)) acc.add(a);
   for (const [a, p] of P.acessorios) if (s.chance(p)) acc.add(a);
   if (k === 'demonio') acc.add(s.chance(0.3) ? 'chifresCarneiro' : 'chifres');
 
   // barba: anões homens quase sempre; humanos/demônios/orcs às vezes (mais em idosos); nunca em mulheres, fadas e felinos
-  const barbaOk = !feminino && k !== 'fada' && k !== 'felino';
-  const pBarba = k === 'anao' ? 0.9 : k === 'elfo' ? 0 : k === 'orc' ? (velho ? 0.4 : 0.05) : velho ? 0.4 : jovem ? 0.1 : 0.22;
-  if (barbaOk && s.chance(pBarba)) acc.add('barba');
-  if (!barbaOk) acc.delete('barba');
+  const beardOk = !female && k !== 'fada' && k !== 'felino';
+  const beardChance = k === 'anao' ? 0.9 : k === 'elfo' ? 0 : k === 'orc' ? (old ? 0.4 : 0.05) : old ? 0.4 : young ? 0.1 : 0.22;
+  if (beardOk && s.chance(beardChance)) acc.add('barba');
+  if (!beardOk) acc.delete('barba');
 
   // rosto
-  const sorrisos = ['sorriso', 'pequena', 'aberta'];
-  let boca = s.pesos(T.bocas);
-  let sobrancelha = s.pesos(T.sobrancelha);
-  let expressao = s.pesos(T.expressoes);
-  if (velho) { if (['aberta', 'sorriso'].includes(boca) && s.chance(0.5)) boca = s.um(['linha', 'pequena']); if (T.sobrancelha.some(([c]) => c === 'grossa') && s.chance(0.5)) sobrancelha = 'grossa'; }
-  if (jovem && sorrisos.includes(boca) && s.chance(0.3)) expressao = 'feliz';
-  if (opcoes.expressao) expressao = opcoes.expressao;
-  const olhos = s.pesos(T.olhos), corOlhos = s.um(T.corOlhos);
-  const rubor = !velho && s.chance(T.rubor);
-  const corAcessorio = s.um(T.corAcessorio);
-  const busto = s.um(OPCOES.bustos)[0];
+  const smiles = ['sorriso', 'pequena', 'aberta'];
+  let boca = s.weighted(T.bocas);
+  let sobrancelha = s.weighted(T.sobrancelha);
+  let expressao = s.weighted(T.expressoes);
+  if (old) { if (['aberta', 'sorriso'].includes(boca) && s.chance(0.5)) boca = s.pick(['linha', 'pequena']); if (T.sobrancelha.some(([c]) => c === 'grossa') && s.chance(0.5)) sobrancelha = 'grossa'; }
+  if (young && smiles.includes(boca) && s.chance(0.3)) expressao = 'feliz';
+  if (options.expressao) expressao = options.expressao;
+  const olhos = s.weighted(T.olhos), corOlhos = s.pick(T.corOlhos);
+  const rubor = !old && s.chance(T.rubor);
+  const corAcessorio = s.pick(T.corAcessorio);
+  const busto = s.pick(OPTIONS.bustos)[0];
 
   // alturas: papéis de guarda tendem a ser mais altos; mercador/mago idosos mais baixos (sutil)
   let alt = altura;
   if (papel === 'guarda' && alt === 'baixa' && k !== 'anao' && k !== 'fada' && s.chance(0.6)) alt = 'media';
 
   return {
-    ...PADRAO,
-    nome: gerarNome(s, k), raca: k, papel, idade,
-    altura: alt, largura, seios: feminino, busto, pele,
+    ...DEFAULT_CONFIG,
+    nome: generateName(s, k), raca: k, papel, idade,
+    altura: alt, largura, seios: female, busto, pele,
     cabelo, corCabelo, expressao, olhos, corOlhos, sobrancelha, boca, rubor, corAcessorio,
     ...roupa,
     cabeca, corCabeca1: roupa.corCabeca1, corCabeca2: roupa.corCabeca2,
@@ -370,21 +370,21 @@ export function npcAleatorio(raca, semente = Math.floor(Math.random() * 42949672
 /**
  * Gera uma multidão variada (mesma semente → mesma multidão).
  * @param {number} n quantidade
- * @param {number | string} [semente]
- * @param {{ racas?: string[], papeis?: string[], pesosRacas?: Record<string, number> }} [opcoes]
+ * @param {number | string} [seed]
+ * @param {{ racas?: string[], papeis?: string[], raceWeights?: Record<string, number> }} [options]
  *   racas: raças permitidas (padrão: todas; humanos entram com peso maior); papeis: papéis permitidos (padrão: o mais comum de cada raça).
  * @returns {Record<string, any>[]} lista de configurações
  */
-export function multidao(n, semente = Math.floor(Math.random() * 4294967296), { racas, papeis, pesosRacas } = {}) {
-  const s = sorteador(`multidao:${semente}`);
-  const lista = (racas && racas.length ? racas : RACAS_NPC).map(chaveRaca);
-  for (const r of lista) if (!TABELAS[r]) throw new Error(`multidao: raça desconhecida "${r}"`);
-  const pes = lista.map((r) => [r, pesosRacas?.[r] ?? (r === 'humano' ? 3 : 1)]);
+export function crowd(n, seed = Math.floor(Math.random() * 4294967296), { racas, papeis, raceWeights } = {}) {
+  const s = seededPicker(`multidao:${seed}`);
+  const list = (racas && racas.length ? racas : NPC_RACES).map(raceKey);
+  for (const r of list) if (!RACE_TABLES[r]) throw new Error(`multidao: raça desconhecida "${r}"`);
+  const weights = list.map((r) => [r, raceWeights?.[r] ?? (r === 'humano' ? 3 : 1)]);
   const out = [];
   for (let i = 0; i < n; i++) {
-    const raca = s.pesos(pes);
+    const raca = s.weighted(weights);
     const sub = Math.floor(s.r() * 4294967296);
-    out.push(npcAleatorio(raca, sub, { papel: papeis && papeis.length ? s.um(papeis) : undefined }));
+    out.push(randomNpc(raca, sub, { papel: papeis && papeis.length ? s.pick(papeis) : undefined }));
   }
   return out;
 }

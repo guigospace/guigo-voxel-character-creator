@@ -1,0 +1,297 @@
+// parts.js — construtores de cada parte do corpo.
+//
+// Cada construtor recebe o contexto (configuração já resolvida) e devolve uma descrição
+// { nome, pos: [x, y, z] em voxels, meshes: [THREE.Mesh...], children: [...] }. A montagem
+// (character.js) cria os ossos (THREE.Group) a partir dessas descrições, na mesma ordem de sempre.
+// Separar "meshes" de "ossos" permite trocar só uma parte depois (as malhas mudam, os ossos ficam).
+//
+// Coordenadas em voxels inteiros locais, com a origem de cada parte no pivô.
+
+import * as THREE from 'three';
+import { Voxels, materials, color, mix, darken, hash, noise, insidePolygon } from 'guigo-voxel-engine';
+import { S, faixa } from './common.js';
+import { measurements } from './options.js';
+import { headGeometry, buildFace, cellInHead } from './face.js';
+import { bustGeometry } from './bust.js';
+import { HAIRSTYLES, HEADWEAR, headAccessories, hairColorFn, hairStreak } from './head.js';
+import { BASE, TOPS, BOTTOMS, SHOES, GLOVES, resolve } from './clothing.js';
+
+/**
+ * Resolve uma configuração (já normalizada) em tudo o que os construtores precisam.
+ * @param {object} cfg configuração normalizada
+ * @param {{ bake?: number }} [options] bake: variação de cor gravada nos vértices (para exportar GLB)
+ */
+export function context(cfg, { bake = 0 } = {}) {
+  const m = measurements(cfg);
+  const R = { ...(TOPS[cfg.superior] || TOPS.tunica), ...(BOTTOMS[cfg.inferior] || BOTTOMS.calca),
+              ...(SHOES[cfg.sapatos] || SHOES.botas), ...(GLOVES[cfg.luvas] || GLOVES.nenhuma) };
+  const pele = color(cfg.pele), hc = hairColorFn(cfg.corCabelo, cfg.corCabelo2), acc = new Set(cfg.acessorios || []);
+  const rr = (n) => resolve(R[n], cfg);
+  const mats = materials(S, bake ? 0 : 0.04);
+  const meshOf = (v) => {
+    const g = v.geometry({ size: S, origin: 'none', bakeNoise: bake });
+    const me = new THREE.Mesh(g, mats); me.castShadow = true; me.receiveShadow = true; return me;
+  };
+  const [tx0, tx1] = faixa(m.tw), [tz0, tz1] = faixa(m.td), tL = m.torso;
+  return { cfg, bake, m, R, pele, hc, acc, rr, mats, meshOf, tx0, tx1, tz0, tz1, tL, GAP: 1 };
+}
+
+// ---------------- tronco (com ombros, roupa, aljava e busto) ----------------
+export function torsoMeshes(ctx) {
+  const { cfg, m, R, pele, acc, rr, mats, meshOf, tx0, tx1, tz0, tz1, tL, GAP } = ctx;
+  const T = new Voxels();
+  T.box(tx0, 0, tz0, tx1, tL, tz1, pele);
+  T.box(-2, tL, -1, 2, tL + 2, 1, darken(pele, 0.94));
+  const chestY0 = Math.max(3, tL - 10) + 1, chestY1 = tL - 3;
+  // ombros: presos ao tronco, cobrem o topo dos braços
+  const [oz0, oz1] = faixa(m.bd);
+  const shoulderL = tx1 + GAP + m.bw, shoulderR = tx0 - GAP - m.bw;
+  const isShoulder = (x) => x < tx0 || x >= tx1;
+  T.box(tx1, tL - 3, oz0, tx1 + GAP, tL - 2, oz1, pele); T.box(tx0 - GAP, tL - 3, oz0, tx0, tL - 2, oz1, pele);
+  T.box(tx1, tL - 2, oz0, shoulderL, tL - 1, oz1, pele); T.box(shoulderR, tL - 2, oz0, tx0, tL - 1, oz1, pele);
+  T.box(tx1, tL - 1, oz0, shoulderL - 1, tL, oz1, pele); T.box(shoulderR + 1, tL - 1, oz0, tx0, tL, oz1, pele);
+  const front = (z) => z >= tz1 - 1, back = (z) => z === tz0;
+  const camisa = rr('camisa');
+  T.paint((x, y, z, c) => {
+    if (y >= tL) return R.cachecol && y === tL ? rr('cachecol') : (R.golaAlta ? rr('golaAlta') : null);
+    let k = camisa;
+    if (k !== pele || R.camisa !== 'pele') k = mix(darken(camisa, 0.85), camisa, y / tL + 0.2);
+    if (R.peitoral) { k = Math.abs(x + 0.5) < 1.5 && front(z) ? mix(camisa, 'FFFFFF', 0.25) : (y % 4 === 0 ? darken(camisa, 0.85) : camisa); }
+    if (R.colete && (front(z) || back(z)) && y >= 3 && (x < tx0 + 3 || x >= tx1 - 3)) k = rr('colete');
+    if (R.colete && front(z) && y >= 3 && Math.abs(x + 0.5) < 2.5 && y % 2 === 0) k = BASE.branco;
+    if (R.corset && front(z) && y >= 3 && y < tL - 3 && Math.abs(x + 0.5) < 3.5) k = (Math.abs(x + 0.5) < 0.6 && y % 2) ? BASE.branco : rr('corset');
+    if (R.tabardo && (front(z) || back(z)) && Math.abs(x + 0.5) < 2.6 && y < tL - 1) {
+      k = rr('tabardo');
+      const cy = Math.round(tL * 0.55);
+      if (R.emblema && front(z) && ((Math.abs(x + 0.5) < 0.6 && Math.abs(y - cy) <= 2) || (y === cy + 1 && Math.abs(x + 0.5) < 1.6))) k = rr('emblema');
+    }
+    if (R.alcas && (front(z) || back(z)) && y >= 3 && (Math.abs((x - tx0) - (y - 3) * (m.tw / tL)) < 1 || Math.abs((tx1 - 1 - x) - (y - 3) * (m.tw / tL)) < 1)) k = rr('alcas');
+    if (R.botoes && front(z) && Math.abs(x + 0.5) < 0.6 && y >= 3 && y % 2 === 1) k = rr('botoes');
+    if (R.listras && (x === tx0 + 2 || x === tx1 - 3) && front(z)) k = rr('listras');
+    if (R.manto && y >= tL - 4) k = mix(rr('manto'), darken(rr('manto'), 0.8), (tL - y) / 5);
+    if (R.faixaSeios && cfg.seios && y >= chestY0 - 1 && y < chestY1) k = rr('faixaSeios');
+    if (R.blusa && front(z) && y >= 6 && Math.abs(x + 0.5) < 2.5 + (y - 6) * 0.25) k = Math.abs(x + 0.5) > 1.5 + (y - 6) * 0.25 ? darken(rr('blusa'), 0.8) : rr('blusa');
+    if (R.blusa && front(z) && y >= 6 && Math.abs(x + 0.5) < 0.6 && y % 2 === 0) k = darken(rr('blusa'), 0.7);
+    if (R.cinta && y >= 1 && y < 6) {
+      k = y === 1 || y === 5 ? darken(rr('cinta'), 0.8) : rr('cinta');
+      if (R.cruz && front(z) && ((Math.abs(x + 0.5) < 0.6 && y >= 2 && y <= 5) || (y === 4 && Math.abs(x + 0.5) < 1.6))) k = rr('cruz');
+    }
+    if (R.costuras && (front(z) || back(z)) && y === tL - 2 && (x === tx0 + 1 || x === tx1 - 2)) k = rr('costuras');
+    if (R.gola && y === tL - 1 && Math.abs(x + 0.5) < 3 && front(z)) k = rr('gola');
+    if (R.decote && front(z) && y >= tL - 3 && Math.abs(x + 0.5) < 3 - (tL - 1 - y)) k = pele;
+    if (y < 3 && y >= 1) { k = rr('cinto') || k; if (R.fivela && front(z) && Math.abs(x + 0.5) < (R.fivelaGrande ? 2 : 1)) k = rr('fivela'); }
+    return k;
+  });
+  T.paint((x, y, z) => {
+    if (!isShoulder(x) || y >= tL) return null;
+    if (R.manto) return mix(rr('manto'), darken(rr('manto'), 0.8), (tL - y) / 5);
+    if (R.peitoral) return y === tL - 1 ? mix(camisa, 'FFFFFF', 0.25) : camisa;
+    return R.mangas !== 'nenhuma' ? rr('manga') : pele;
+  });
+  if (R.cachecol) { T.box(-3, tL - 1, -2, 3, tL + 1, 2, rr('cachecol')); T.box(tx0 + 1, tL - 6, tz1, tx0 + 3, tL - 1, tz1 + 1, darken(rr('cachecol'), 0.85)); }
+  if (R.golaAlta) T.box(-3, tL, -2, 3, tL + 2, 2, (x, y, z) => (Math.abs(x + 0.5) < 2 && Math.abs(z + 0.5) < 1.5 ? null
+    : R.costuras && y === tL + 1 && (x + z) % 2 === 0 ? rr('costuras') : rr('golaAlta')));
+  if (R.laco) {   // laço na gola, com sino; fica à frente do busto
+    const lc = rr('laco'), zl = tz1 + 1;
+    for (const [x0, x1, y0, y1] of [[-4, -1, tL - 3, tL], [1, 4, tL - 3, tL], [-1, 1, tL - 3, tL - 1], [-2, -1, tL - 6, tL - 3], [1, 2, tL - 6, tL - 3]])
+      T.box(x0, y0, zl, x1, y1, zl + 2, (x, y) => (x0 === -1 ? darken(lc, 0.7) : y === y0 ? darken(lc, 0.8) : lc));
+    T.box(-1, tL - 5, zl + 1, 1, tL - 3, zl + 3, (x, y) => (y === tL - 5 ? darken(rr('sino'), 0.75) : rr('sino')));
+  }
+  if (R.manto) T.box(shoulderR - 1, tL - 4, tz0 - 1, shoulderL + 1, tL, tz1 + 1, (x, y, z) => (T.has(x, y, z) ? null : darken(rr('manto'), y === tL - 4 ? 0.8 : 1)));
+  if (acc.has('aljava')) {
+    const q = rr('C');
+    for (let i = 0; i < tL + 4; i++) { const x = Math.round(-3 + i * 0.35), y = 1 + i; T.box(x - 1, y, tz0 - 3, x + 2, y + 1, tz0 - 1, i > tL ? null : (i % 5 === 0 ? darken(q, 0.7) : q)); }
+    for (const [dx, cc] of [[-1, 'E8E2D0'], [1, 'C0392B'], [0, 'E8E2D0']]) T.box(Math.round(-3 + (tL) * 0.35) + dx, tL + 1, tz0 - 3, Math.round(-3 + tL * 0.35) + dx + 1, tL + 5, tz0 - 2, cc);
+  }
+  const meshes = [meshOf(T)];
+  if (cfg.seios) {
+    const frontColor = (x, y) => { const e = T.get(x, y, tz1 - 1); return e ? e.color : camisa; };
+    const mb = new THREE.Mesh(bustGeometry(tx0, tx1, tz1, tL, cfg.busto, frontColor), mats);
+    mb.castShadow = true; mb.receiveShadow = true; meshes.push(mb);
+  }
+  return meshes;
+}
+
+// ---------------- capa (osso próprio, presa ao topo das costas) ----------------
+export function capePart(ctx) {
+  const { cfg, m, meshOf, tx0, tx1, tz0, tL } = ctx;
+  if (!ctx.acc.has('capa')) return null;
+  const V = new Voxels(), len = Math.round((tL + m.leg) * 0.75), cc = color(cfg.corSuperior2);
+  V.box(tx0 + 1, -len, -1, tx1 - 1, 1, 0, (x, y) => (y === -len ? color(BASE.O) : darken(cc, (x % 3 === 0 ? 0.85 : 1) * (0.8 + 0.2 * (y + len) / len))));
+  V.box(tx0 + 2, -1, -2, tx1 - 2, 2, 0, darken(cc, 0.8));
+  return { nome: 'Capa', pos: [0, tL - 1, tz0], meshes: [meshOf(V)] };
+}
+
+// ---------------- perna (s = -1 direita, +1 esquerda), com sapato e metade da saia ----------------
+export function legPart(ctx, s) {
+  const { cfg, m, R, pele, rr, meshOf, tx0, tx1, tz0, tz1 } = ctx;
+  const nome = s < 0 ? 'PernaD' : 'PernaE';
+  const px = s < 0 ? -1 - Math.floor(m.pw / 2) : 1 + Math.floor(m.pw / 2);
+  const [lx0, lx1] = [(s < 0 ? -(m.pw + 1) : 1) - px, (s < 0 ? -1 : m.pw + 1) - px];
+  const [lz0, lz1] = faixa(m.pd), H = m.leg;
+  const V = new Voxels();
+  V.box(lx0, -H, lz0, lx1, 0, lz1, pele);
+  const calca = rr('calca'), bt = R.botas, cb = bt ? resolve(bt[0], cfg) : null, hb = bt ? bt[1] : 0, style = bt ? bt[2] : null;
+  V.paint((x, y, z) => {
+    const yy = y + H;
+    if (yy < hb) {
+      if (style === 'pelo') return darken(cb, 0.78 + 0.32 * hash(x, y, z, 8));
+      if (style === 'metal' && yy % 3 === 2) return mix(cb, 'FFFFFF', 0.3);
+      return yy === 0 ? darken(cb, 0.55) : mix(darken(cb, 0.8), cb, yy / Math.max(1, hb));
+    }
+    if (R.descalco && yy < 2) return yy === 0 ? darken(pele, 0.88) : pele;
+    if (R.calcaAte && yy < H * (1 - R.calcaAte)) return pele;
+    if (R.meiaAte) {
+      const top = Math.round(H * R.meiaAte), canela = Math.round(H * (R.canelaAte || 0));
+      if (yy >= top) return pele;
+      if (R.costuraPerna && (yy === top - 1 || yy === canela) && (x + z) % 2 === 0) return rr('costuraPerna');
+      if (R.canela && yy < canela) return mix(darken(rr('canela'), 0.9), rr('canela'), yy / Math.max(1, canela));
+    }
+    return calca ? mix(darken(calca, 0.85), calca, yy / H) : null;
+  });
+  if (hb) {
+    V.box(lx0, -H, lz1, lx1, -H + 2, lz1 + 1, (x, y) => (y === -H ? darken(cb, 0.55) : cb));
+    if (hb > 5) V.box(lx0 - (s < 0 ? 1 : 0), -H + hb - 2, lz0 - 1, lx1 + (s > 0 ? 1 : 0), -H + hb, lz1 + 1,
+      (x, y, z) => (style === 'pelo' ? mix(cb, 'FFFFFF', 0.25 * hash(x, y, z, 2) + 0.1) : mix(cb, 'FFFFFF', style === 'metal' ? 0.3 : 0.12)));
+  } else if (R.descalco) V.box(lx0, -H, lz1, lx1, -H + 1, lz1 + 1, pele);
+  if (R.salto) { const xc = Math.floor((lx0 + lx1) / 2); V.box(xc, -H, lz0 - 1, xc + 1, -H + 2, lz0, darken(cb, 0.7)); }
+  if (R.saia) {
+    const len = Math.round((H + 3) * R.saia[1]), sc = resolve(R.saia[0], cfg), hem = R.saia[2] ? resolve(R.saia[2], cfg) : null;
+    const center = -px;
+    const xa = s < 0 ? Math.min(lx0 - 1, tx0 - px - 1) : center, xb = s < 0 ? center : Math.max(lx1 + 1, tx1 - px + 1);
+    const av = R.avental ? resolve(R.avental, cfg) : null;
+    for (let y = 1 - len; y < 1; y++) {
+      // abre conforme desce (a rodada abre mais e mais cedo, e a barra vira babado)
+      const ab = R.saiaRodada ? Math.min(3, Math.round(Math.sqrt((1 - y) / len) * 3.5)) + (y <= 2 - len ? 1 : 0)   // sino de anágua
+        : Math.min(2, Math.floor((1 - y) / Math.max(4, len / 2)));
+      const zf = tz1 + ab;   // última fileira da frente
+      V.box(xa - (s < 0 ? ab : 0), y, tz0 - 1 - ab, xb + (s > 0 ? ab : 0), y + 1, tz1 + 1 + ab, (x, yy, z) => {
+        if (av && z === zf && Math.abs(x + px + 0.5) < 4.5 && yy > 3 - len) return yy === 4 - len ? darken(av, 0.75) : av;
+        if (hem && (yy === 1 - len || (R.saiaRodada && yy === 2 - len && (x + z) % 2 === 0))) return hem;
+        return (x + z) % 3 === 0 ? darken(sc, 0.82) : sc;
+      });
+    }
+  }
+  return { nome, pos: [px, 0, 0], meshes: [meshOf(V)] };
+}
+
+// ---------------- braço (s = -1 direito, +1 esquerdo) com antebraço, luvas e punhos ----------------
+export function armPart(ctx, s) {
+  const { m, R, pele, rr, meshOf, tx0, tx1, tL, GAP } = ctx;
+  const us = Math.round(m.arm * 0.42), fl = m.arm - 2 - us;
+  const side = s < 0 ? 'D' : 'E';
+  const ax0c = s < 0 ? tx0 - GAP - m.bw : tx1 + GAP, ax1c = ax0c + m.bw;
+  const px = s < 0 ? ax1c - Math.ceil(m.bw / 2) : ax0c + Math.floor(m.bw / 2);
+  const [ax0, ax1] = [ax0c - px, ax1c - px], [az0, az1] = faixa(m.bd);
+  const manga = rr('manga');
+  const U = new Voxels();
+  U.box(ax0, -us, az0, ax1, 0, az1, R.mangas !== 'nenhuma' ? manga : pele);
+  if (R.bufante) U.box(ax0 - 1, -3, az0 - 1, ax1 + 1, 2, az1 + 1, (x, y, z) => (U.has(x, y, z) ? manga : mix(manga, 'FFFFFF', 0.1)));
+  if (R.listras) U.paint((x, y) => (y % 3 === 0 ? rr('listras') : null));
+  if (R.manto) U.box(ax0 - 1, -2, az0 - 1, ax1 + 1, 2, az1 + 1, (x, y, z) => darken(rr('manto'), y === -2 ? 0.8 : 1));
+  if (R.ombreiras) {
+    const [oc, size, pelo] = R.ombreiras, c = resolve(oc, ctx.cfg);
+    U.box(ax0 - 1, -1 - size, az0 - 1, ax1 + 1, 3, az1 + 1, (x, y, z) => (pelo ? darken(c, 0.85 + 0.25 * hash(x, y, z, 4)) : (y === 2 ? mix(c, 'FFFFFF', 0.35) : y === -1 - size ? darken(c, 0.7) : c)));
+    if (size > 1 && !pelo) U.box(s < 0 ? ax0 - 2 : ax1 + 1, -size, az0, s < 0 ? ax0 - 1 : ax1 + 2, 3, az1, c);
+  }
+  const F = new Voxels();
+  F.box(ax0, -fl, az0, ax1, 0, az1, (x, y) => {
+    if (y < -fl + 3) return R.luvas ? rr('luvas') : (y === -fl ? darken(pele, 0.92) : pele);
+    if (R.luvaLonga) return y < -fl + 7 ? rr('luvas') : (R.mangas === 'longa' ? manga : darken(rr('luvas'), 0.9));
+    return R.mangas === 'longa' ? manga : pele;
+  });
+  if (R.punho) F.box(ax0 - 1, -fl + 3, az0 - 1, ax1 + 1, -fl + (R.punhoGrande ? 7 : 5), az1 + 1,
+    (x, y, z) => (R.costuras && y === -fl + 5 && (x + z) % 2 === 0 ? rr('costuras') : R.punhoGrande && y === -fl + 3 ? darken(rr('punho'), 0.8) : rr('punho')));
+  if (R.costuras && R.bufante) U.paint((x, y, z) => (y === 1 && (x + z) % 2 === 0 ? rr('costuras') : null));
+  if (R.punhoLuva) F.box(ax0 - 1, -fl + 3, az0 - 1, ax1 + 1, -fl + (R.luvaGrande ? 6 : 4), az1 + 1,
+    (x, y) => (R.luvaGrande ? (y === -fl + 5 ? mix(rr('luvas'), 'FFFFFF', 0.3) : rr('luvas')) : darken(rr('luvas'), 0.85)));
+  if (R.mangaLarga) F.box(ax0 - 1, -fl + 5, az0 - 1, ax1 + 1, -fl + 8, az1 + 1, manga);
+  if (R.bracadeira) F.box(ax0 - (s < 0 ? 1 : 0), -fl + 3, az0 - 1, ax1 + (s > 0 ? 1 : 0), -fl + 8, az1 + 1,
+    (x, y) => (y === -fl + 4 || y === -fl + 6 ? darken(rr('bracadeira'), 0.75) : rr('bracadeira')));
+  return {
+    nome: 'Braco' + side, pos: [px, tL - 2, 0], meshes: [meshOf(U)],
+    // hand: ponto da mão no antebraço (voxels locais), para prender armas
+    children: [{ nome: 'Antebraco' + side, pos: [0, -us, 0], meshes: [meshOf(F)], hand: [0, -fl + 1, 0] }],
+  };
+}
+
+// ---------------- cabeça: rosto (malha 'Rosto') + cabelo, acessórios e chapéu ----------------
+export function faceMesh(ctx) {
+  const mc = new THREE.Mesh(headGeometry(buildFace(ctx.cfg), ctx.pele, ctx.bake), ctx.mats);
+  mc.name = 'Rosto';
+  mc.castShadow = true; mc.receiveShadow = true;
+  return mc;
+}
+export function hairMesh(ctx) {
+  const { cfg, hc } = ctx;
+  const H = new Voxels();
+  (HAIRSTYLES[cfg.cabelo] || HAIRSTYLES.curto)(H, hc, cfg);
+  hairStreak(H, cfg);
+  headAccessories(H, cfg, hc);
+  (HEADWEAR[cfg.cabeca] || HEADWEAR.nenhum)(H, color(cfg.corCabeca1), color(cfg.corCabeca2));
+  for (const k of [...H.cells.keys()]) { const e = H.cells.get(k); if (cellInHead(e.x, e.y, e.z)) H.cells.delete(k); }
+  return H.cells.size ? ctx.meshOf(H) : null;
+}
+export function headPart(ctx) {
+  const hairCol = hairMesh(ctx);
+  return { nome: 'Cabeca', pos: [0, ctx.tL + 2, 0], meshes: hairCol ? [faceMesh(ctx), hairCol] : [faceMesh(ctx)] };
+}
+
+// ---------------- asas (fada ou morcego) ----------------
+export function wingParts(ctx) {
+  const { cfg, acc, meshOf, tz0, tL } = ctx;
+  const out = [];
+  const ca = color(cfg.corAcessorio);
+  for (const kind of ['asasFada', 'asasMorcego']) if (acc.has(kind)) for (const s of [-1, 1]) {
+    const V = new Voxels();
+    if (kind === 'asasFada') {
+      const cl = mix(ca, 'FFFFFF', 0.45);
+      const upper = [[0, 0], [5, 5], [12, 11], [16, 10], [15, 4], [9, 0]], lower = [[0, -1], [7, -2], [11, -6], [9, -11], [4, -9]];
+      for (let x = 0; x < 17; x++) for (let y = -12; y < 12; y++) {
+        const cx = x + 0.5, cy = y + 0.5, a = insidePolygon(cx, cy, upper), b = insidePolygon(cx, cy, lower);
+        if (!a && !b) continue;
+        const edge = !insidePolygon(cx + 1, cy, a ? upper : lower) || !insidePolygon(cx - 1, cy, a ? upper : lower) || !insidePolygon(cx, cy + 1, a ? upper : lower) || !insidePolygon(cx, cy - 1, a ? upper : lower);
+        const vein = Math.abs(cy - cx * (a ? 0.7 : -0.6)) < 0.6;
+        V.set(s * x - (s < 0 ? 1 : 0), y, -1, edge || vein ? ca : cl, true);
+      }
+    } else {
+      const membrane = [[0, 0], [10, 8], [18, 5], [17, -1], [14, -3], [12, -8], [8, -5], [5, -9], [2, -4]];
+      for (let x = 0; x < 19; x++) for (let y = -10; y < 10; y++) {
+        const cx = x + 0.5, cy = y + 0.5;
+        if (!insidePolygon(cx, cy, membrane)) continue;
+        V.set(s * x - (s < 0 ? 1 : 0), y, -1, mix(ca, 'FFFFFF', 0.08 * hash(x, y)));
+      }
+      const bone = mix(ca, 'FFFFFF', 0.3);
+      for (const [a, b] of [[[0, 0], [10, 8]], [[10, 8], [18, 5]], [[10, 8], [14, -3]], [[10, 8], [8, -5]], [[10, 8], [2, -4]]])
+        V.line(s * a[0] - (s < 0 ? 1 : 0), a[1], -1, s * b[0] - (s < 0 ? 1 : 0), b[1], -1, 0.6, 0.4, bone);
+      V.box(s * 10 - (s < 0 ? 1 : 0), 8, -1, s * 10 - (s < 0 ? 1 : 0) + 1, 10, 0, bone);
+    }
+    out.push({ nome: s < 0 ? 'AsaD' : 'AsaE', pos: [s * 1, tL - 4, tz0], meshes: [meshOf(V)] });
+  }
+  return out;
+}
+
+// ---------------- rabo ----------------
+export function tailPart(ctx) {
+  const { cfg, m, pele, hc, acc, meshOf, tz0 } = ctx;
+  const tailKind = ['raboFelino', 'raboRaposa', 'raboDragao', 'raboDemonio'].find(t => acc.has(t));
+  if (!tailKind) return null;
+  const ca = color(cfg.corAcessorio);
+  const V = new Voxels();
+  if (tailKind === 'raboFelino')
+    V.curve([[0, 0, -1], [0, -2, -4], [0, 0, -8], [0, 5, -10], [1, 9, -10], [2, 12, -8]], 1.3, 1.1, (x, y, z, t) => hc(x, y, z, 2, t > 0.85));
+  else if (tailKind === 'raboRaposa') {
+    const pts = [[0, -1, -3, 2.2], [0, 0, -6, 3.2], [0, 3, -9, 4], [0, 7, -11, 4], [0, 11, -11, 3.2], [0, 14, -10, 2]];
+    for (const [x, y, z, r] of pts) V.ellipsoid(x, y, z, r, r, r, (xx, yy, zz) => (yy > 11 ? color('F4F0E8') : hc(xx, yy, zz, 5)), false, (a, b, c) => (noise(a, b, c, 2, 3) - 0.5) * 0.3);
+  } else if (tailKind === 'raboDemonio') {
+    // longo e grosso, desce até o chão e se enrola atrás dos pés; manchas claras irregulares
+    const g = -m.leg - 3 + 2.2, spot = mix(ca, 'FFFFFF', 0.24);
+    V.curve([[0, 0, -1], [0, -3, -3.5], [0, -8, -6], [0, -14, -8], [0, g + 3, -10], [4, g + 0.5, -14], [9, g, -19], [8, g, -25], [2, g, -28], [-4, g + 0.5, -26], [-6, g + 1.5, -21]],
+      2.9, 0.7, (x, y, z) => (noise(x, y, z, 3.2, 6) > 0.6 ? spot : darken(ca, 0.92 + 0.12 * hash(x, y, z, 6))));
+  } else {
+    const base = acc.has('asasMorcego') || acc.has('chifres') ? ca : pele;
+    V.curve([[0, 0, -1], [0, -4, -5], [0, -10, -10], [0, -m.leg + 3, -15], [0, -m.leg + 1, -22]], 3, 0.8, (x, y, z, t) => (y > -m.leg && (z + y) % 4 === 0 ? darken(base, 0.75) : base));
+    for (let i = 0; i < 6; i++) { const t = i / 6, z = -3 - t * 17, y = -2 - t * (m.leg - 2); V.box(0, Math.round(y + 2.5 - t * 1.5), Math.round(z), 1, Math.round(y + 4 - t * 2), Math.round(z) + 1, darken(base, 0.6)); }
+  }
+  return { nome: 'Rabo', pos: [0, 3, tz0], meshes: [meshOf(V)] };
+}

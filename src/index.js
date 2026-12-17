@@ -1,11 +1,11 @@
 // guigo-voxel-character-creator — API pública.
-/** @typedef {import('./personagem.js').Personagem} Personagem */
-export { OPCOES, PALETAS, CONJUNTOS, conjunto, PADRAO, RACAS, PERSONAGENS, normalizar, aleatorioConfig } from './opcoes.js';
-export { criarPersonagem } from './personagem.js';
-export { registrarClipes, criarClipes } from './animacoes/base.js';
-export { criarVida, formasDoTexto } from './vida.js';
-export * from './armas/index.js';
-export { npcAleatorio, multidao, RACAS_NPC, PAPEIS_NPC } from './npc.js';
-export { retrato, retratoPNG, retratosEmLote, liberarRetratos } from './retrato.js';
-export { FORMAS_BOCA, CICATRIZES, PINTURAS, montarRosto, geometriasRosto } from './rosto.js';
-export { contexto, malhasTronco, parteCapa, partePerna, parteBraco, parteCabeca, malhaRosto, malhaCabelo, partesAsas, parteRabo } from './partes.js';
+/** @typedef {import('./character.js').Character} Character */
+export { OPTIONS, PALETTES, OUTFITS, conjunto, DEFAULT_CONFIG, RACES, CHARACTERS, normalize, randomConfig } from './options.js';
+export { createCharacter } from './character.js';
+export { registerClips, createClips } from './animations/base.js';
+export { createFaceLife, mouthShapesFromText } from './faceLife.js';
+export * from './weapons/index.js';
+export { randomNpc, crowd, NPC_RACES, NPC_ROLES } from './npc.js';
+export { portrait, portraitPNG, portraitBatch, disposePortraits } from './portrait.js';
+export { MOUTH_SHAPES, SCARS, FACE_PAINTS, buildFace, faceGeometries } from './face.js';
+export { context, torsoMeshes, capePart, legPart, armPart, headPart, faceMesh, hairMesh, wingParts, tailPart } from './parts.js';

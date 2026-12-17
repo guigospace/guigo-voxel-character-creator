@@ -4,10 +4,10 @@ import { spawnSync } from 'node:child_process';
 const MOTOR = 'node_modules/guigo-voxel-engine/src/';
 const libs = [
   MOTOR + 'colors.js', MOTOR + 'voxel.js',
-  // ordem importa: opcoes.js usa PADRAO_ARMAS (armas/registro.js) ao ser avaliado
-  'src/comum.js', 'src/animacoes/base.js', 'src/armas/arquetipos.js', 'src/armas/registro.js',
-  'src/opcoes.js', 'src/rosto.js', 'src/busto.js', 'src/cabeca.js', 'src/roupas.js',
-  'src/armas/basicas.js', 'src/animacoes/acoes.js', 'src/animacoes/armas.js', 'src/vida.js', 'src/partes.js', 'src/personagem.js', 'src/npc.js', 'src/retrato.js',
+  // ordem importa: options.js usa WEAPON_DEFAULTS (weapons/registry.js) ao ser avaliado
+  'src/common.js', 'src/animations/base.js', 'src/weapons/archetypes.js', 'src/weapons/registry.js',
+  'src/options.js', 'src/face.js', 'src/bust.js', 'src/head.js', 'src/clothing.js',
+  'src/weapons/basic.js', 'src/animations/actions.js', 'src/animations/weapons.js', 'src/faceLife.js', 'src/parts.js', 'src/character.js', 'src/npc.js', 'src/portrait.js',
   'exemplos/espada_flamejante.js',   // exemplo de arma personalizada, para testar no criador
 ];
 const args = ['ferramentas/montar.mjs', '--modelo', 'app/criador.src.html', '--saida', 'app/criador.html',

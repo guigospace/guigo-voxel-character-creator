@@ -114,14 +114,14 @@
   <input type="file" id="arquivo" accept=".json,application/json" hidden>
 </div>
 <script type="module">
-// ===================== voxel.js + personagem.js (embutidos) =====================
+// ===================== voxel.js + character.js (embutidos) =====================
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 __LIB__
 
 // ===================== interface =====================
 
-let cfg = { ...PADRAO, ...RACAS.humano.config, nome: 'Personagem' };
+let cfg = { ...DEFAULT_CONFIG, ...RACES.humano.config, nome: 'Personagem' };
 let racaAtual = 'humano', animAtual = 'Idle';
 
 // ---------- cena ----------
@@ -152,20 +152,20 @@ let atual = null, mixer = null, acao = null, vida = null;
 function liberar(o) { o.traverse(m => { if (m.isMesh) m.geometry.dispose(); }); }
 function reconstruir() {
   const t0 = performance.now();
-  const p = criarPersonagem(cfg);
-  if (atual) { if (vida) vida.liberar(); scene.remove(atual.grupo); liberar(atual.grupo); }
-  atual = p; scene.add(p.grupo);
-  vida = p.criarVida({ semente: 7, piscarAuto: $('piscar').checked });
-  mixer = new THREE.AnimationMixer(p.grupo); tocar(animAtual, true);
-  let tris = 0; p.grupo.traverse(m => { if (m.isMesh) tris += m.geometry.index.count / 3; });
-  document.getElementById('info').textContent = `${p.alturaMetros.toFixed(2)} m · ${(tris / 1000).toFixed(1)}k triângulos · ${(performance.now() - t0).toFixed(0)} ms`;
+  const p = createCharacter(cfg);
+  if (atual) { if (vida) vida.dispose(); scene.remove(atual.group); liberar(atual.group); }
+  atual = p; scene.add(p.group);
+  vida = p.createFaceLife({ seed: 7, autoBlink: $('piscar').checked });
+  mixer = new THREE.AnimationMixer(p.group); tocar(animAtual, true);
+  let tris = 0; p.group.traverse(m => { if (m.isMesh) tris += m.geometry.index.count / 3; });
+  document.getElementById('info').textContent = `${p.heightMeters.toFixed(2)} m · ${(tris / 1000).toFixed(1)}k triângulos · ${(performance.now() - t0).toFixed(0)} ms`;
 }
 function tocar(n, imediato) {
   if (!atual) return;
-  if (!atual.clipes[n]) n = 'Idle';   // ex.: Block sem escudo, Aim sem arco/besta
-  const nova = mixer.clipAction(atual.clipes[n]);
+  if (!atual.clips[n]) n = 'Idle';   // ex.: Block sem escudo, Aim sem arco/besta
+  const nova = mixer.clipAction(atual.clips[n]);
   // animações de ação tocam uma vez e param na pose final (Sit e Death ficam sentado/no chão)
-  const repete = atual.clipes[n].userData?.loop !== false;
+  const repete = atual.clips[n].userData?.loop !== false;
   nova.setLoop(repete ? THREE.LoopRepeat : THREE.LoopOnce); nova.clampWhenFinished = !repete;
   nova.reset().play();
   if (acao && !imediato && acao !== nova) acao.crossFadeTo(nova, 0.2, false);
@@ -183,7 +183,7 @@ function grupoOpcoes(id, lista, chave, multi = false) {
       if (multi) { const s = new Set(cfg[chave]); s.has(v) ? s.delete(v) : s.add(v); cfg[chave] = [...s]; }
       else cfg[chave] = v;
       if (['superior', 'inferior', 'sapatos', 'luvas', 'cabeca'].includes(chave)) cfg.conjunto = '';
-      if (chave === 'expressao' && atual) { atual.mudarExpressao(v); sincronizar(); return; }
+      if (chave === 'expressao' && atual) { atual.setExpression(v); sincronizar(); return; }
       sincronizar(); reconstruir();
     };
     el.appendChild(b);
@@ -206,64 +206,64 @@ function grupoCores(id, paleta, chave, opcional = false) {
   inp.oninput = () => { cfg[chave] = inp.value.slice(1).toUpperCase(); sincronizar(); reconstruir(); };
   el.appendChild(inp);
 }
-grupoOpcoes('prontos', Object.entries(PERSONAGENS).map(([k, r]) => [k, r.nome]), '_pronto');
+grupoOpcoes('prontos', Object.entries(CHARACTERS).map(([k, r]) => [k, r.nome]), '_pronto');
 document.querySelectorAll('#prontos .op').forEach(b => b.onclick = () => {
-  const pr = PERSONAGENS[b.dataset.v].config;
-  racaAtual = ''; cfg = normalizar({ ...pr, acessorios: [...pr.acessorios] });
+  const pr = CHARACTERS[b.dataset.v].config;
+  racaAtual = ''; cfg = normalize({ ...pr, acessorios: [...pr.acessorios] });
   sincronizar(); reconstruir();
 });
-grupoOpcoes('racas', Object.entries(RACAS).map(([k, r]) => [k, r.nome]), '_raca');
+grupoOpcoes('racas', Object.entries(RACES).map(([k, r]) => [k, r.nome]), '_raca');
 document.querySelectorAll('#racas .op').forEach(b => b.onclick = () => {
   racaAtual = b.dataset.v;
-  cfg = { ...PADRAO, ...RACAS[racaAtual].config, nome: cfg.nome };
+  cfg = { ...DEFAULT_CONFIG, ...RACES[racaAtual].config, nome: cfg.nome };
   sincronizar(); reconstruir();
 });
-grupoOpcoes('altura', OPCOES.alturas, 'altura');
-grupoOpcoes('largura', OPCOES.larguras, 'largura');
-grupoOpcoes('busto', OPCOES.bustos, 'busto');
-grupoOpcoes('cabelo', OPCOES.cabelos, 'cabelo');
-grupoOpcoes('expressao', OPCOES.expressoes, 'expressao');
-grupoOpcoes('olhos', OPCOES.olhos, 'olhos');
-grupoOpcoes('sobrancelha', OPCOES.sobrancelhas, 'sobrancelha');
-grupoOpcoes('boca', OPCOES.bocas, 'boca');
+grupoOpcoes('altura', OPTIONS.alturas, 'altura');
+grupoOpcoes('largura', OPTIONS.larguras, 'largura');
+grupoOpcoes('busto', OPTIONS.bustos, 'busto');
+grupoOpcoes('cabelo', OPTIONS.cabelos, 'cabelo');
+grupoOpcoes('expressao', OPTIONS.expressoes, 'expressao');
+grupoOpcoes('olhos', OPTIONS.olhos, 'olhos');
+grupoOpcoes('sobrancelha', OPTIONS.sobrancelhas, 'sobrancelha');
+grupoOpcoes('boca', OPTIONS.bocas, 'boca');
 grupoOpcoes('cicatriz', [['nenhuma', 'Nenhuma'], ['olho', 'No olho'], ['bochecha', 'Bochecha'], ['queixo', 'Queixo']], 'cicatriz');
 grupoOpcoes('pinturaFacial', [['nenhuma', 'Nenhuma'], ['tribal', 'Tribal'], ['faixa', 'Faixa'], ['pontos', 'Pontos'], ['riscas', 'Riscas']], 'pinturaFacial');
-grupoOpcoes('superior', OPCOES.superiores, 'superior');
-grupoOpcoes('inferior', OPCOES.inferiores, 'inferior');
-grupoOpcoes('sapatos', OPCOES.sapatos, 'sapatos');
-grupoOpcoes('luvas', OPCOES.luvas, 'luvas');
-grupoOpcoes('cabeca', OPCOES.cabecas, 'cabeca');
-grupoOpcoes('conjunto', OPCOES.conjuntos, 'conjunto');
+grupoOpcoes('superior', OPTIONS.superiores, 'superior');
+grupoOpcoes('inferior', OPTIONS.inferiores, 'inferior');
+grupoOpcoes('sapatos', OPTIONS.sapatos, 'sapatos');
+grupoOpcoes('luvas', OPTIONS.luvas, 'luvas');
+grupoOpcoes('cabeca', OPTIONS.cabecas, 'cabeca');
+grupoOpcoes('conjunto', OPTIONS.conjuntos, 'conjunto');
 document.querySelectorAll('#conjunto .op').forEach(b => b.onclick = () => {
   const r = conjunto(b.dataset.v), acc = new Set((cfg.acessorios || []).filter(a => a !== 'capa' && a !== 'aljava'));
-  if (r._capa) acc.add('capa'); if (r._aljava) acc.add('aljava'); delete r._capa; delete r._aljava;
+  if (r._cape) acc.add('capa'); if (r._quiver) acc.add('aljava'); delete r._cape; delete r._quiver;
   cfg = { ...cfg, ...r, acessorios: [...acc] }; sincronizar(); reconstruir();
 });
-grupoOpcoes('acessorios', OPCOES.acessorios, 'acessorios', true);
+grupoOpcoes('acessorios', OPTIONS.acessorios, 'acessorios', true);
 // armas: a lista vem do registro (inclui armas personalizadas registradas, como a espada flamejante)
-const armasDaMao = (lado) => [['', 'Nenhuma'], ...listarArmas().filter(a => ARQUETIPOS[a.arquetipo].maosPermitidas.includes(lado)).map(a => [a.id, a.nome])];
-for (const [L, lado] of [['D', 'direita'], ['E', 'esquerda']]) {
+const armasDaMao = (lado) => [['', 'Nenhuma'], ...listWeapons().filter(a => ARCHETYPES[a.archetype].allowedHands.includes(lado)).map(a => [a.id, a.nome])];
+for (const [L, lado] of [['D', 'right'], ['E', 'left']]) {
   grupoOpcoes('arma' + L, armasDaMao(lado), 'arma' + L);
   document.querySelectorAll('#arma' + L + ' .op').forEach(b => b.onclick = () => {
     cfg['arma' + L] = b.dataset.v;
     // arma de duas mãos (e o arco, cuja corda é puxada pela direita) esvazia a outra mão
-    const a = b.dataset.v && ARQUETIPOS[definicaoArma(b.dataset.v).arquetipo];
-    if (a && (a.maos === 'duas' || a.id === 'arco')) cfg[L === 'D' ? 'armaE' : 'armaD'] = '';
-    else { const outra = cfg[L === 'D' ? 'armaE' : 'armaD'], ao = outra && ARQUETIPOS[definicaoArma(outra).arquetipo];
-      if (ao && (ao.maos === 'duas' || ao.id === 'arco')) cfg[L === 'D' ? 'armaE' : 'armaD'] = ''; }
+    const a = b.dataset.v && ARCHETYPES[weaponDefinition(b.dataset.v).archetype];
+    if (a && (a.hands === 'both' || a.id === 'arco')) cfg[L === 'D' ? 'armaE' : 'armaD'] = '';
+    else { const outra = cfg[L === 'D' ? 'armaE' : 'armaD'], ao = outra && ARCHETYPES[weaponDefinition(outra).archetype];
+      if (ao && (ao.hands === 'both' || ao.id === 'arco')) cfg[L === 'D' ? 'armaE' : 'armaD'] = ''; }
     sincronizar(); reconstruir();
   });
 }
 const CORES_ARMA = ['B9C1CA', 'D8DCE0', '6E737A', 'C9A227', 'B87333', '6B4423', '3B2A1E', '2B2B33', '7A1A1F', '2F4F8F'];
 for (const k of ['corArmaD1', 'corArmaD2', 'corArmaE1', 'corArmaE2']) grupoCores(k, CORES_ARMA, k);
-grupoCores('pele', PALETAS.pele, 'pele');
-grupoCores('corCabelo', PALETAS.cabelo, 'corCabelo');
-grupoCores('corOlhos', PALETAS.olhos, 'corOlhos');
-grupoCores('corOlhos2', PALETAS.olhos, 'corOlhos2', true);
-grupoCores('corCabelo2', PALETAS.cabelo, 'corCabelo2', true);
+grupoCores('pele', PALETTES.pele, 'pele');
+grupoCores('corCabelo', PALETTES.cabelo, 'corCabelo');
+grupoCores('corOlhos', PALETTES.olhos, 'corOlhos');
+grupoCores('corOlhos2', PALETTES.olhos, 'corOlhos2', true);
+grupoCores('corCabelo2', PALETTES.cabelo, 'corCabelo2', true);
 grupoCores('corMecha', ['E8E8EE', 'C9C9D2', '2B1E1A', 'D84A8A', '4A7BD8', 'C9A15A'], 'corMecha', true);
 grupoCores('corPintura', ['B53A2E', '1E1E24', 'E8E2D0', '2F4F8F', '3F7D3A', 'C9A227', '6E2C8A', 'D86A2A'], 'corPintura');
-for (const k of ['corSuperior1', 'corSuperior2', 'corInferior1', 'corInferior2', 'corSapatos', 'corLuvas', 'corCabeca1', 'corCabeca2']) grupoCores(k, PALETAS.roupa, k);
+for (const k of ['corSuperior1', 'corSuperior2', 'corInferior1', 'corInferior2', 'corSapatos', 'corLuvas', 'corCabeca1', 'corCabeca2']) grupoCores(k, PALETTES.roupa, k);
 grupoCores('corAcessorio', ['3A2A3A', '2B1E2A', 'E8D8C0', 'A8E6FF', 'F2B8E6', 'C8F0A0', '7A1A1F', '4A4A5A'], 'corAcessorio');
 grupoCores('corAcessorio2', ['A9A9B1', '3A2A3A', 'E8D8C0', '7A1A1F', '4A4A5A'], 'corAcessorio2', true);
 $('seios').onchange = (e) => { cfg.seios = e.target.checked; sincronizar(); reconstruir(); };
@@ -272,7 +272,7 @@ $('sardas').onchange = (e) => { cfg.sardas = e.target.checked; reconstruir(); };
 $('piscar').onchange = () => reconstruir();
 const FALAS = ['Olá, aventureiro! Bem-vindo à vila.', 'Cuidado com a floresta depois que o sol se põe.', 'Tenho uma missão para você, se tiver coragem.', 'Hmm... você não me parece daqui.'];
 let iFala = 0;
-$('falar').onclick = () => { if (vida) vida.falar(FALAS[iFala++ % FALAS.length]); };
+$('falar').onclick = () => { if (vida) vida.say(FALAS[iFala++ % FALAS.length]); };
 $('nome').oninput = (e) => { cfg.nome = e.target.value; };
 for (const [v, rot] of [['Idle', 'Parado'], ['Walk', 'Andar'], ['Run', 'Correr'], ['Attack', 'Atacar'], ['Jump', 'Pular'], ['Roll', 'Rolar'], ['Hit', 'Dano'], ['Death', 'Morrer'], ['Interact', 'Pegar'], ['Sit', 'Sentar'], ['Block', 'Defender'], ['Aim', 'Mirar']]) {
   const b = document.createElement('button'); b.className = 'op'; b.textContent = rot; b.dataset.v = v; b.onclick = () => tocar(v); $('barra').appendChild(b);
@@ -288,9 +288,9 @@ function sincronizar() {
   marcar('cicatriz', cfg.cicatriz || 'nenhuma'); marcar('pinturaFacial', cfg.pinturaFacial || 'nenhuma');
   marcar('expressao', cfg.expressao || 'neutro'); marcar('sobrancelha', cfg.sobrancelha || 'fina');
   for (const k of ['superior', 'inferior', 'sapatos', 'luvas', 'cabeca', 'conjunto', 'armaD', 'armaE']) marcar(k, cfg[k] || '');
-  const avisos = []; armasDasMaos(cfg, avisos); $('avisoArmas').textContent = avisos.join(' · ');
+  const avisos = []; weaponsInHands(cfg, avisos); $('avisoArmas').textContent = avisos.join(' · ');
   // Defender só com escudo; Mirar só com arco ou besta
-  const tem = (id) => [cfg.armaD, cfg.armaE].some(x => x && definicaoArma(x)?.arquetipo === id);
+  const tem = (id) => [cfg.armaD, cfg.armaE].some(x => x && weaponDefinition(x)?.archetype === id);
   for (const [v, ok] of [['Block', tem('escudo')], ['Aim', tem('arco') || tem('besta')]]) { const b = document.querySelector(`#barra .op[data-v="${v}"]`); if (b) b.style.display = ok ? '' : 'none'; }
   for (const k of ['pele', 'corCabelo', 'corCabelo2', 'corMecha', 'corOlhos', 'corOlhos2', 'corPintura', 'corAcessorio', 'corAcessorio2', 'corSuperior1', 'corSuperior2', 'corInferior1', 'corInferior2', 'corSapatos', 'corLuvas', 'corCabeca1', 'corCabeca2', 'corArmaD1', 'corArmaD2', 'corArmaE1', 'corArmaE2']) {
     const v = String(cfg[k] || '').toUpperCase();
@@ -307,23 +307,23 @@ $('salvar').onclick = () => baixar(new Blob([JSON.stringify(cfg, null, 2)], { ty
 $('carregar').onclick = () => $('arquivo').click();
 $('arquivo').onchange = async (e) => {
   const f = e.target.files[0]; if (!f) return;
-  try { cfg = normalizar(JSON.parse(await f.text())); racaAtual = ''; sincronizar(); reconstruir(); }
+  try { cfg = normalize(JSON.parse(await f.text())); racaAtual = ''; sincronizar(); reconstruir(); }
   catch (err) { alert('Arquivo inválido: ' + err.message); }
   e.target.value = '';
 };
 // retrato do rosto (PNG 128 px, pixel art nítido) para HUD e diálogos
-$('baixarRetrato').onclick = async () => { if (atual) baixar(await retratoPNG(atual, { tamanho: 128 }), nomeArq() + '_retrato.png'); };
+$('baixarRetrato').onclick = async () => { if (atual) baixar(await portraitPNG(atual, { size: 128 }), nomeArq() + '_retrato.png'); };
 // NPC coerente com a raça escolhida (ou uma raça qualquer, se nenhuma estiver marcada)
 $('npc').onclick = () => {
-  const raca = RACAS_NPC.includes(racaAtual) ? racaAtual : undefined;
-  cfg = { ...npcAleatorio(raca, Math.floor(Math.random() * 1e9)) }; sincronizar(); reconstruir();
+  const raca = NPC_RACES.includes(racaAtual) ? racaAtual : undefined;
+  cfg = { ...randomNpc(raca, Math.floor(Math.random() * 1e9)) }; sincronizar(); reconstruir();
 };
-$('aleatorio').onclick = () => { cfg = { ...aleatorioConfig(), nome: cfg.nome }; racaAtual = ''; sincronizar(); reconstruir(); };
+$('aleatorio').onclick = () => { cfg = { ...randomConfig(), nome: cfg.nome }; racaAtual = ''; sincronizar(); reconstruir(); };
 $('glb').onclick = () => {
   // gera uma versão com a variação de cor gravada nos vértices (o GLB não leva o shader)
-  const p = criarPersonagem(cfg, { assar: 0.04 });
-  new GLTFExporter().parse(p.grupo, (res) => baixar(new Blob([res], { type: 'model/gltf-binary' }), nomeArq() + '.glb'),
-    (err) => alert('Erro ao exportar: ' + err), { binary: true, animations: Object.values(p.clipes) });
+  const p = createCharacter(cfg, { bake: 0.04 });
+  new GLTFExporter().parse(p.group, (res) => baixar(new Blob([res], { type: 'model/gltf-binary' }), nomeArq() + '.glb'),
+    (err) => alert('Erro ao exportar: ' + err), { binary: true, animations: Object.values(p.clips) });
 };
 
 // ---------- loop ----------
@@ -331,7 +331,7 @@ const relogio = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = relogio.getDelta();
   if (mixer) mixer.update(dt);
-  if (vida) vida.atualizar(dt);
+  if (vida) vida.update(dt);
   controls.update(); renderer.render(scene, camera);
 });
 sincronizar(); reconstruir();

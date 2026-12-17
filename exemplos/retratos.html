@@ -31,7 +31,7 @@
 <h1>Retratos automáticos — <code>retrato()</code> + <code>npcAleatorio()</code></h1>
 <div class="barra">
   <label>Tamanho <select id="tamanho"><option>48</option><option>64</option><option selected>96</option><option>128</option></select></label>
-  <label>Enquadramento <select id="enq"><option>rosto</option><option>busto</option></select></label>
+  <label>Enquadramento <select id="enq"><option value="face">rosto</option><option value="bust">busto</option></select></label>
   <label>Expressão <select id="expr"></select></label>
   <label>Ângulo <select id="ang"><option value="0">0° (frente)</option><option value="20">20°</option><option value="-20">-20°</option></select></label>
   <label>Fundo <select id="fundo"><option value="">transparente</option><option value="#34304a" selected>roxo</option><option value="#6b8ea8">céu</option></select></label>
@@ -45,19 +45,19 @@
 <div class="faixa" id="multidao"></div>
 <script type="module">
 import * as THREE from 'three';
-import { OPCOES } from '../src/opcoes.js';
-import { criarPersonagem } from '../src/personagem.js';
-import { npcAleatorio, multidao, RACAS_NPC, PAPEIS_NPC } from '../src/npc.js';
-import { retrato, retratoPNG, retratosEmLote, liberarRetratos } from '../src/retrato.js';
+import { OPTIONS } from '../src/options.js';
+import { createCharacter } from '../src/character.js';
+import { randomNpc, crowd, NPC_RACES, NPC_ROLES } from '../src/npc.js';
+import { portrait, portraitPNG, portraitBatch, disposePortraits } from '../src/portrait.js';
 
 const $ = (id) => document.getElementById(id);
-for (const [v, n] of OPCOES.expressoes) $('expr').add(new Option(n, v));
+for (const [v, n] of OPTIONS.expressoes) $('expr').add(new Option(n, v));
 $('expr').value = 'neutro';
 const nomeRaca = { humano: 'Humano', elfo: 'Elfo', fada: 'Fada', orc: 'Orc', felino: 'Felino', anao: 'Anão', demonio: 'Demônio' };
 const nomePapel = { guarda: 'Guarda', campones: 'Camponês', mago: 'Mago', mercador: 'Mercador', nobre: 'Nobre', ladino: 'Ladino', clerigo: 'Clérigo', cacador: 'Caçador', barbaro: 'Bárbaro' };
 
 function opcoes() {
-  return { tamanho: +$('tamanho').value, enquadramento: $('enq').value, expressao: $('expr').value, angulo: +$('ang').value, fundo: $('fundo').value || null };
+  return { size: +$('tamanho').value, framing: $('enq').value, expressao: $('expr').value, yaw: +$('ang').value, background: $('fundo').value || null };
 }
 function baixar(canvas, nome) {
   const a = document.createElement('a'); a.download = nome + '.png';
@@ -65,41 +65,41 @@ function baixar(canvas, nome) {
 }
 function gerar() {
   const o = opcoes(), sem = +$('sem').value, t0 = performance.now();
-  document.documentElement.style.setProperty('--lado', Math.max(o.tamanho, 96) + 'px');
+  document.documentElement.style.setProperty('--lado', Math.max(o.size, 96) + 'px');
   // 7 raças × 9 papéis, com um só renderer
-  const cfgs = []; for (const r of RACAS_NPC) for (const p of PAPEIS_NPC) cfgs.push(npcAleatorio(r, sem * 1000 + cfgs.length, { papel: p }));
-  const cs = retratosEmLote(cfgs, o);
+  const cfgs = []; for (const r of NPC_RACES) for (const p of NPC_ROLES) cfgs.push(randomNpc(r, sem * 1000 + cfgs.length, { papel: p }));
+  const cs = portraitBatch(cfgs, o);
   const grade = $('grade'); grade.innerHTML = '';
   const cab = grade.insertRow(); cab.insertCell().outerHTML = '<th></th>';
-  for (const p of PAPEIS_NPC) cab.insertCell().outerHTML = `<th>${nomePapel[p]}</th>`;
-  RACAS_NPC.forEach((r, i) => {
+  for (const p of NPC_ROLES) cab.insertCell().outerHTML = `<th>${nomePapel[p]}</th>`;
+  NPC_RACES.forEach((r, i) => {
     const tr = grade.insertRow(); tr.insertCell().outerHTML = `<th class="raca">${nomeRaca[r]}</th>`;
-    PAPEIS_NPC.forEach((p, j) => {
-      const cfg = cfgs[i * PAPEIS_NPC.length + j], c = cs[i * PAPEIS_NPC.length + j];
+    NPC_ROLES.forEach((p, j) => {
+      const cfg = cfgs[i * NPC_ROLES.length + j], c = cs[i * NPC_ROLES.length + j];
       c.title = `${cfg.nome} — ${nomeRaca[r]} ${nomePapel[p]} (${cfg.idade})`;
       c.onclick = () => baixar(c, `${cfg.nome}-${r}-${p}`);
       tr.insertCell().appendChild(c);
     });
   });
   const dt1 = performance.now() - t0;
-  const m = multidao(40, sem), cm = retratosEmLote(m, { ...o, enquadramento: 'busto' });
+  const m = crowd(40, sem), cm = portraitBatch(m, { ...o, framing: 'bust' });
   $('multidao').replaceChildren(...cm.map((c, i) => { c.title = `${m[i].nome} — ${m[i].raca} ${m[i].papel}`; c.onclick = () => baixar(c, m[i].nome); return c; }));
   $('estado').textContent = `${cs.length + cm.length} retratos em ${(performance.now() - t0).toFixed(0)} ms (grade: ${dt1.toFixed(0)} ms)`;
 }
 
 // Verificação: tirar o retrato não pode alterar o personagem do jogo (pose, animação, expressão, geometria).
 async function verificar() {
-  const p = criarPersonagem({ ...npcAleatorio('elfo', 5, { papel: 'mago' }), expressao: 'neutro' });
-  const mixer = new THREE.AnimationMixer(p.grupo); mixer.clipAction(p.clipes.Walk).play(); mixer.update(0.37);
-  p.grupo.position.set(3, 0, -2); p.grupo.rotation.y = 1;
-  const foto = () => JSON.stringify({ g: p.grupo.position.toArray(), r: p.grupo.rotation.toArray().slice(0, 3), expressao: p.config.expressao,
-    ossos: (() => { const l = []; p.grupo.traverse((o) => l.push(o.name, o.position.toArray(), o.quaternion.toArray(), o.scale.toArray(), o.children.length, o.geometry?.uuid)); return l; })() });
+  const p = createCharacter({ ...randomNpc('elfo', 5, { papel: 'mago' }), expressao: 'neutro' });
+  const mixer = new THREE.AnimationMixer(p.group); mixer.clipAction(p.clips.Walk).play(); mixer.update(0.37);
+  p.group.position.set(3, 0, -2); p.group.rotation.y = 1;
+  const foto = () => JSON.stringify({ g: p.group.position.toArray(), r: p.group.rotation.toArray().slice(0, 3), expressao: p.config.expressao,
+    ossos: (() => { const l = []; p.group.traverse((o) => l.push(o.name, o.position.toArray(), o.quaternion.toArray(), o.scale.toArray(), o.children.length, o.geometry?.uuid)); return l; })() });
   const antes = foto();
-  const a = retrato(p, { expressao: 'raiva', tamanho: 64 }), b = retrato(p, { tamanho: 64 }), c = await retratoPNG(p, { tamanho: 64, enquadramento: 'busto' });
+  const a = portrait(p, { expressao: 'raiva', size: 64 }), b = portrait(p, { size: 64 }), c = await portraitPNG(p, { size: 64, framing: 'bust' });
   const depois = foto();
   // com renderer próprio: o estado dele é restaurado
   const rd = new THREE.WebGLRenderer({ antialias: true }); rd.setClearColor(0x123456, 0.5);
-  const d = retrato(p, { renderer: rd, tamanho: 64, fundo: 0xff0000 });
+  const d = portrait(p, { renderer: rd, size: 64, background: 0xff0000 });
   const restaurou = rd.getRenderTarget() === null && rd.getClearColor(new THREE.Color()).getHex() === 0x123456 && Math.abs(rd.getClearAlpha() - 0.5) < 1e-6;
   rd.dispose();
   const px = (cv) => cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
@@ -116,7 +116,7 @@ $('sem').onchange = gerar;
 gerar();
 const v = await verificar();
 $('estado').textContent += '\nVerificação: ' + JSON.stringify(v);
-window.liberarRetratos = liberarRetratos;
+window.disposePortraits = disposePortraits;
 </script>
 </body>
 </html>
