@@ -83,6 +83,10 @@ export type OpcoesRetrato = {
      */
     margem?: number;
     /**
+     * altura máxima do enquadramento, em voxels acima da base da cabeça (padrão 24; Infinity = chapéu inteiro, mas o rosto encolhe)
+     */
+    alturaMax?: number;
+    /**
      * true (padrão): pixels por voxel inteiros; false: ajusta o enquadramento exato (pode borrar)
      */
     nitido?: boolean;

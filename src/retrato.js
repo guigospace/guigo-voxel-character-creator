@@ -44,6 +44,7 @@ import { geometriaCabeca, montarRosto } from './rosto.js';
  * @property {number} [inclinacao] inclinação vertical da câmera em graus (padrão 0; positivo olha de cima)
  * @property {OpcoesLuz | 'plana' | false} [luz] iluminação ('plana' = só luz ambiente, sem sombreamento)
  * @property {number} [margem] folga em voxels em volta do enquadramento (padrão 1)
+ * @property {number} [alturaMax] altura máxima do enquadramento, em voxels acima da base da cabeça (padrão 24; Infinity = chapéu inteiro, mas o rosto encolhe)
  * @property {boolean} [nitido] true (padrão): pixels por voxel inteiros; false: ajusta o enquadramento exato (pode borrar)
  * @property {boolean} [offscreen] true: devolve OffscreenCanvas (padrão: HTMLCanvasElement quando há `document`)
  */
@@ -182,6 +183,14 @@ function fotografar(entrada, opc, sessao) {
 
     // pontos que o enquadramento precisa conter
     const pontos = cantosDe(cabeca);
+    // chapéus muito altos (mago) não podem encolher o rosto: o topo é cortado acima de `alturaMax` voxels
+    // sobre a base da cabeça (cabelo, chifres, elmo viking e orelhas cabem; só a ponta do chapéu de mago some);
+    // o limite de baixo é 5 voxels abaixo do queixo no 'rosto' e 8 no 'busto'
+    const baseCabeca = new THREE.Vector3().setFromMatrixPosition(cabeca.matrixWorld);
+    const tetoY = baseCabeca.y + opc.alturaMax * S;
+    // cabelo e barba compridos descem muito além do queixo: o fundo também é limitado (o que passa sai do quadro)
+    const fundoY = baseCabeca.y - (enquadramento === 'busto' ? 8 : 5) * S;
+    for (const p of pontos) p.y = Math.min(tetoY, Math.max(fundoY, p.y));
     if (enquadramento === 'busto') {
       const m = personagem.medidas, base = new THREE.Vector3().setFromMatrixPosition(cabeca.matrixWorld);
       const meio = (m ? m.tw / 2 + 1 + m.bw : 8) * S;
@@ -244,7 +253,7 @@ function completar(o = {}) {
   if (o.enquadramento && !['rosto', 'busto'].includes(o.enquadramento)) throw new Error(`retrato: enquadramento "${o.enquadramento}" desconhecido (use 'rosto' ou 'busto')`);
   return {
     ...o, tamanho, escala, enquadramento: o.enquadramento || 'rosto', angulo: o.angulo ?? 0, inclinacao: o.inclinacao ?? 0,
-    margem: o.margem ?? 1, nitido: o.nitido !== false, fundo: o.fundo ?? null, luz: o.luz === undefined ? {} : o.luz,
+    margem: o.margem ?? 1, alturaMax: o.alturaMax ?? 24, nitido: o.nitido !== false, fundo: o.fundo ?? null, luz: o.luz === undefined ? {} : o.luz,
   };
 }
 
