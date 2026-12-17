@@ -23,6 +23,7 @@
     "testar:ts": "tsc -p testes/consumo-ts/tsconfig.json",
     "testar:rosto": "node testes/rosto.mjs",
     "colisao:armas": "node testes/colisao_armas.mjs",
+    "testar:npc": "node testes/npc.mjs",
     "testar:acoes": "node testes/acoes.mjs && node testes/colisao_acoes.mjs",
     "montar": "node ferramentas/montar-criador.mjs"
   },
