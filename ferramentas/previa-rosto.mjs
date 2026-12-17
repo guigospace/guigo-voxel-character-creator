@@ -2,20 +2,20 @@
 //   node ferramentas/previa-rosto.mjs
 import { deflateSync } from 'node:zlib';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { cor, escurecer } from 'guigo-voxel-engine';
+import { color, darken } from 'guigo-voxel-engine';
 import { PADRAO, RACAS, normalizar } from '../src/opcoes.js';
 import { montarRosto, naCabeca, FORMAS_BOCA } from '../src/rosto.js';
 
 const E = 12, M = 14, FUNDO = [30, 32, 40];
 const byte = (v) => Math.max(0, Math.min(255, Math.round(v * 255)));
 function rosto(cfg, estado) {
-  const r = montarRosto(cfg, estado), pele = cor(cfg.pele);
+  const r = montarRosto(cfg, estado), pele = color(cfg.pele);
   const w = 16 * E, h = 16 * E, img = [];
   for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
     const x = Math.floor(px / E) - 8, y = 15 - Math.floor(py / E);
     let c = FUNDO;
     if (naCabeca(x + 0.5, y + 0.5)) {
-      const v = r.get(x + ',' + y) || (y < 2 ? escurecer(pele, 0.93) : pele);
+      const v = r.get(x + ',' + y) || (y < 2 ? darken(pele, 0.93) : pele);
       c = [byte(v[0]), byte(v[1]), byte(v[2])];
       if (px % E === 0 || py % E === 0) c = c.map((q) => Math.round(q * 0.93));   // grade discreta de pixels
     }

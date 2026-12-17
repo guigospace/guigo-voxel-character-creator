@@ -1,5 +1,5 @@
 // roupas.js — definições das partes de roupa e resolução dos tokens de cor.
-import { cor, misturar, escurecer } from 'guigo-voxel-engine';
+import { color, mix, darken } from 'guigo-voxel-engine';
 
 // ======================================================================================
 // ROUPAS EM PARTES — parte de cima, parte de baixo, sapatos, luvas (a cabeça fica em CABECAS)
@@ -49,10 +49,10 @@ export function resolver(nome, cfg) {
   const mapa = { S1: cfg.corSuperior1, S2: cfg.corSuperior2, I1: cfg.corInferior1, I2: cfg.corInferior2, Z: cfg.corSapatos, L: cfg.corLuvas };
   const base = nome.replace(/[+-]$/, '');
   if (mapa[base]) {
-    if (nome.endsWith('+')) return misturar(mapa[base], 'FFFFFF', 0.25);
-    if (nome.endsWith('-')) return escurecer(mapa[base], 0.7);
-    return cor(mapa[base]);
+    if (nome.endsWith('+')) return mix(mapa[base], 'FFFFFF', 0.25);
+    if (nome.endsWith('-')) return darken(mapa[base], 0.7);
+    return color(mapa[base]);
   }
-  if (nome === 'pele') return cor(cfg.pele);
-  return cor(BASE[nome] || nome);
+  if (nome === 'pele') return color(cfg.pele);
+  return color(BASE[nome] || nome);
 }

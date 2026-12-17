@@ -118,7 +118,8 @@
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 // @ts-check
-// cores.js — cores e aleatoriedade determinística do motor voxel.
+// colors.js — cores e aleatoriedade determinística do motor voxel.
+// Os nomes em português (cor, misturar, escurecer, aleatorio, ruido) continuam exportados como apelidos obsoletos.
 
 import * as THREE from 'three';
 
@@ -127,81 +128,95 @@ const _c = new THREE.Color();
 /** Cor RGB linear [r, g, b] (0..1).
  * @typedef {[number, number, number]} RGB */
 /** Qualquer cor aceita: 'A0703A', '#A0703A', número 0xA0703A ou [r, g, b].
- * @typedef {string | number | number[]} CorEntrada */
+ * @typedef {string | number | number[]} ColorInput */
+/** @deprecated Use ColorInput.
+ * @typedef {ColorInput} CorEntrada */
 
 /**
  * Converte uma cor de entrada em [r, g, b] (arrays passam sem cópia).
- * @param {CorEntrada} h
+ * @param {ColorInput} input
  * @returns {number[]}
  */
-function cor(h) {
-  if (Array.isArray(h)) return h;
-  if (typeof h === 'string') _c.set(h[0] === '#' ? h : '#' + h);
-  else _c.set(h);
+function color(input) {
+  if (Array.isArray(input)) return input;
+  if (typeof input === 'string') _c.set(input[0] === '#' ? input : '#' + input);
+  else _c.set(input);
   return [_c.r, _c.g, _c.b];
 }
 /**
  * Interpola entre duas cores (t limitado a 0..1).
- * @param {CorEntrada} a @param {CorEntrada} b @param {number} t
+ * @param {ColorInput} a @param {ColorInput} b @param {number} t
  * @returns {number[]}
  */
-const misturar = (a, b, t) => {
-  a = cor(a); b = cor(b); t = Math.min(1, Math.max(0, t));
+const mix = (a, b, t) => {
+  a = color(a); b = color(b); t = Math.min(1, Math.max(0, t));
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 };
 /**
  * Multiplica a cor por um fator (< 1 escurece).
- * @param {CorEntrada} c @param {number} f
+ * @param {ColorInput} c @param {number} factor
  * @returns {number[]}
  */
-const escurecer = (c, f) => { c = cor(c); return [c[0] * f, c[1] * f, c[2] * f]; };
+const darken = (c, factor) => { c = color(c); return [c[0] * factor, c[1] * factor, c[2] * factor]; };
 
 // ---------- aleatoriedade determinística ----------
 /**
  * Hash determinístico de inteiros → número em [0, 1).
- * @param {number} x @param {number} [y] @param {number} [z] @param {number} [s] semente
+ * @param {number} x @param {number} [y] @param {number} [z] @param {number} [seed] semente
  * @returns {number}
  */
-function hash(x, y = 0, z = 0, s = 0) {
-  let h = (x * 374761393 + y * 668265263 + z * 2147483647 + s * 1274126177) | 0;
+function hash(x, y = 0, z = 0, seed = 0) {
+  let h = (x * 374761393 + y * 668265263 + z * 2147483647 + seed * 1274126177) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   h ^= h >>> 16;
   return (h >>> 0) / 4294967296;
 }
 /**
  * Gerador pseudoaleatório determinístico (xorshift): cada chamada devolve um número em [0, 1).
- * @param {number} [semente]
+ * @param {number} [seed] semente
  * @returns {() => number}
  */
-function aleatorio(semente = 1) {
-  let s = (semente * 2654435761) >>> 0 || 1;
+function seededRandom(seed = 1) {
+  let s = (seed * 2654435761) >>> 0 || 1;
   return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; };
 }
 /**
  * Ruído de valor 3D suave, em [0, 1).
  * @param {number} x @param {number} y @param {number} z
- * @param {number} [escala] tamanho da célula em voxels @param {number} [s] semente
+ * @param {number} [scale] tamanho da célula em voxels @param {number} [seed] semente
  * @returns {number}
  */
-function ruido(x, y, z, escala = 4, s = 0) {
-  x /= escala; y /= escala; z /= escala;
+function noise(x, y, z, scale = 4, seed = 0) {
+  x /= scale; y /= scale; z /= scale;
   const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
   const fx = x - xi, fy = y - yi, fz = z - zi;
   const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), w = fz * fz * (3 - 2 * fz);
   const l = (a, b, t) => a + (b - a) * t;
-  const h = (i, j, k) => hash(xi + i, yi + j, zi + k, s);
+  const h = (i, j, k) => hash(xi + i, yi + j, zi + k, seed);
   return l(l(l(h(0, 0, 0), h(1, 0, 0), u), l(h(0, 1, 0), h(1, 1, 0), u), v),
            l(l(h(0, 0, 1), h(1, 0, 1), u), l(h(0, 1, 1), h(1, 1, 1), u), v), w);
 }
+
+// ---------- apelidos obsoletos ----------
+/** @deprecated Use color. */
+const cor = color;
+/** @deprecated Use mix. */
+const misturar = mix;
+/** @deprecated Use darken. */
+const escurecer = darken;
+/** @deprecated Use seededRandom. */
+const aleatorio = seededRandom;
+/** @deprecated Use noise. */
+const ruido = noise;
 
 // @ts-check
 // voxel.js — gerador de modelos voxel no estilo da Aventureira (Three.js)
 //
 // Uso básico:
-//   import { Voxels, malha, PIXEL } from './voxel.js';
+//   import { Voxels, mesh, PIXEL } from './voxel.js';
 //   const v = new Voxels();
-//   v.caixa(0, 0, 0, 4, 8, 4, 'A0703A');          // x0,y0,z0 (incl.) até x1,y1,z1 (excl.)
-//   const objeto = malha(v, { tamanho: PIXEL });   // THREE.Mesh pronto para a cena
+//   v.box(0, 0, 0, 4, 8, 4, 'A0703A');            // x0,y0,z0 (incl.) até x1,y1,z1 (excl.)
+//   const object = mesh(v, { size: PIXEL });       // THREE.Mesh pronto para a cena
 //
 // Eixos: X direita, Y para cima, Z para a frente (a personagem olha para +Z).
 // PIXEL = 2,5 cm, o mesmo voxel da personagem. Para terreno/árvores use 2*PIXEL ou mais.
@@ -209,26 +224,30 @@ function ruido(x, y, z, escala = 4, s = 0) {
 // Desempenho:
 //  - faces vizinhas da mesma cor viram um único retângulo (greedy meshing);
 //  - a variação de brilho por voxel é feita no shader (não impede a junção de faces);
-//  - cores são quantizadas (opção `quantizar`) para que degradês formem faixas juntáveis;
-//  - Voxels.reduzir(f) gera versões de baixo detalhe para LOD;
-//  - InstanciasLOD desenha milhares de cópias com poucas chamadas de desenho.
-//  - geometria({assarRuido: 0.04}) grava a variação nas cores (sem juntar faces) — use para exportar GLB.
-
+//  - cores são quantizadas (opção `quantize`) para que degradês formem faixas juntáveis;
+//  - Voxels#reduce(f) gera versões de baixo detalhe para LOD;
+//  - LODInstances desenha milhares de cópias com poucas chamadas de desenho;
+//  - geometry({ bakeNoise: 0.04 }) grava a variação nas cores (sem juntar faces) — use para exportar GLB.
+//
+// Os nomes antigos em português continuam existindo como apelidos marcados @deprecated.
 
 
 
 /** Tamanho de 1 voxel padrão em metros (2,5 cm). */
 const PIXEL = 0.025;
 
+/** Faixa de coordenadas inteiras aceita em cada eixo (−65536 a 65535, inclusive). Fora dela, set() lança RangeError. */
+const COORD_LIMITS = Object.freeze({ min: -65536, max: 65535 });
+
 
 // ---------- geometria 2D ----------
-// Ponto (px, py) dentro de um polígono 2D [[x, y], ...] (regra par-ímpar).
 /**
+ * Ponto (px, py) dentro de um polígono 2D [[x, y], ...] (regra par-ímpar).
  * @param {number} px @param {number} py
  * @param {number[][]} pts vértices [[x, y], ...]
  * @returns {boolean}
  */
-function dentroPoligono(px, py, pts) {
+function insidePolygon(px, py, pts) {
   let r = false;
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
     const [xi, yi] = pts[i], [xj, yj] = pts[j];
@@ -236,80 +255,146 @@ function dentroPoligono(px, py, pts) {
   }
   return r;
 }
+/** @deprecated Use insidePolygon.
+ * @param {number} px @param {number} py @param {number[][]} pts @returns {boolean} */
+const dentroPoligono = (px, py, pts) => insidePolygon(px, py, pts);
 
 // ---------- modelo ----------
-const K = (x, y, z) => ((x + 1024) * 2048 + (y + 1024)) * 2048 + (z + 1024);
+// Chave numérica única por voxel: 17 bits por eixo (51 bits no total, dentro dos 53 bits exatos de um double).
+const K_OFF = 65536, K_SPAN = 131072;
+/** @param {number} x @param {number} y @param {number} z */
+function key(x, y, z) {
+  if (!(x >= -65536 && x <= 65535 && y >= -65536 && y <= 65535 && z >= -65536 && z <= 65535))
+    throw new RangeError(`Coordenada de voxel fora da faixa [${COORD_LIMITS.min}, ${COORD_LIMITS.max}]: (${x}, ${y}, ${z})`);
+  return ((x + K_OFF) * K_SPAN + (y + K_OFF)) * K_SPAN + (z + K_OFF);
+}
+
+/** Um voxel: posição inteira, cor [r, g, b] linear e `glow` (material sem iluminação, ex.: chamas). */
+class Voxel {
+  /** @param {number} x @param {number} y @param {number} z @param {number[]} color @param {boolean} glow */
+  constructor(x, y, z, color, glow) { this.x = x; this.y = y; this.z = z; this.color = color; this.glow = glow; }
+  /** @deprecated Use color. @type {number[]} */
+  get c() { return this.color; }
+  set c(v) { this.color = v; }
+  /** @deprecated Use glow. @type {boolean} */
+  get g() { return this.glow; }
+  set g(v) { this.glow = v; }
+}
+
+/** Cor por voxel: valor fixo ou função (x, y, z) → cor (null/undefined = não coloca o voxel).
+ * @typedef {import('./colors.js').ColorInput | ((x: number, y: number, z: number) => import('./colors.js').ColorInput | null | undefined)} ColorOrFn */
+/** @deprecated Use ColorOrFn.
+ * @typedef {ColorOrFn} CorOuFuncao */
 
 /**
- * @typedef {{ x: number, y: number, z: number, c: number[], g: boolean }} Voxel
- * Cor de cada voxel: [r, g, b] linear; `g` = brilho (material sem iluminação, ex.: chamas).
+ * Opções de geometry(). Os nomes antigos (`tamanho`, `origem`, `quantizar`, `assarRuido`) ainda são aceitos (obsoletos).
+ * @typedef {object} GeometryOptions
+ * @property {number} [size] tamanho do voxel em metros (padrão PIXEL)
+ * @property {'base' | 'center' | 'none'} [origin] 'base' (padrão: centro em X/Z, chão em y=0), 'center' ou 'none'
+ * @property {number} [quantize] níveis por canal de cor (padrão 40; 0 desliga)
+ * @property {number} [bakeNoise] grava variação de brilho (±) nas cores, sem juntar faces (padrão 0)
+ * @property {number} [tamanho] OBSOLETO: use size
+ * @property {'base' | 'centro' | 'nenhuma' | 'center' | 'none'} [origem] OBSOLETO: use origin
+ * @property {number} [quantizar] OBSOLETO: use quantize
+ * @property {number} [assarRuido] OBSOLETO: use bakeNoise
  */
-/** Cor por voxel: valor fixo ou função (x, y, z) → cor (null/undefined = não coloca o voxel).
- * @typedef {import('./cores.js').CorEntrada | ((x: number, y: number, z: number) => import('./cores.js').CorEntrada | null | undefined)} CorOuFuncao */
+/** Opções de mesh(): as de geometry() mais `colorNoise` (antigo `ruidoCor`, obsoleto).
+ * @typedef {GeometryOptions & { colorNoise?: number, ruidoCor?: number }} MeshOptions */
 
-/** Grade esparsa de voxels inteiros (X direita, Y cima, Z frente). Os métodos de desenho são encadeáveis. */
+/** @param {GeometryOptions} o */
+function normalizeOptions(o = {}) {
+  let origin = o.origin ?? o.origem ?? 'base';
+  if (origin === 'centro') origin = 'center'; else if (origin === 'nenhuma') origin = 'none';
+  return {
+    size: o.size ?? o.tamanho ?? PIXEL,
+    origin,
+    quantize: o.quantize ?? o.quantizar ?? 40,
+    bakeNoise: o.bakeNoise ?? o.assarRuido ?? 0,
+  };
+}
+
+/** BufferGeometry válida e vazia (modelo sem voxels). @param {number} size */
+function emptyGeometry(size) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute([], 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute([], 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute([], 3));
+  geo.setIndex(new THREE.Uint16BufferAttribute([], 1));
+  geo.boundingBox = new THREE.Box3(new THREE.Vector3(), new THREE.Vector3());
+  geo.boundingSphere = new THREE.Sphere();
+  geo.userData.size = size; geo.userData.tamanho = size;
+  return geo;
+}
+
+/** Grade esparsa de voxels inteiros (X direita, Y cima, Z frente). Os métodos de desenho são encadeáveis.
+ * Coordenadas aceitas: ver COORD_LIMITS (−65536 a 65535 em cada eixo). */
 class Voxels {
   constructor() {
     /** @type {Map<number, Voxel>} */
-    this.v = new Map();
-    /** Deslocamento (em voxels) da origem usado na última geometria(); ver pontoLocal. @type {number[]} */
-    this.deslocamento = [0, 0, 0];
+    this.cells = new Map();
+    /** Deslocamento (em voxels) da origem usado na última geometry(); ver localPoint. @type {number[]} */
+    this.offset = [0, 0, 0];
   }
 
+  /** @deprecated Use cells. @type {Map<number, Voxel>} */
+  get v() { return this.cells; }
+  /** @deprecated Use offset. @type {number[]} */
+  get deslocamento() { return this.offset; }
+  set deslocamento(d) { this.offset = d; }
 
-  /** Coloca um voxel (substitui o existente).
-   * @param {number} x @param {number} y @param {number} z @param {CorOuFuncao} c @param {boolean} [brilho]
+  /** Coloca um voxel (substitui o existente). Lança RangeError fora de COORD_LIMITS.
+   * @param {number} x @param {number} y @param {number} z @param {ColorOrFn} c @param {boolean} [glow]
    * @returns {this} */
-  set(x, y, z, c, brilho = false) {
+  set(x, y, z, c, glow = false) {
     if (typeof c === 'function') c = c(x, y, z);
     if (c == null) return this;
-    this.v.set(K(x, y, z), { x, y, z, c: cor(c), g: brilho });
+    this.cells.set(key(x, y, z), new Voxel(x, y, z, color(c), glow));
     return this;
   }
   /** Há voxel nessa posição? @param {number} x @param {number} y @param {number} z @returns {boolean} */
-  tem(x, y, z) { return this.v.has(K(x, y, z)); }
+  has(x, y, z) { return this.cells.has(key(x, y, z)); }
   /** O voxel nessa posição, se houver. @param {number} x @param {number} y @param {number} z @returns {Voxel | undefined} */
-  obter(x, y, z) { return this.v.get(K(x, y, z)); }
+  get(x, y, z) { return this.cells.get(key(x, y, z)); }
   /** Remove o voxel. @param {number} x @param {number} y @param {number} z @returns {this} */
-  apagar(x, y, z) { this.v.delete(K(x, y, z)); return this; }
+  delete(x, y, z) { this.cells.delete(key(x, y, z)); return this; }
 
   /** Preenche uma caixa: (x0,y0,z0) inclusivo até (x1,y1,z1) exclusivo.
-   * @param {number} x0 @param {number} y0 @param {number} z0 @param {number} x1 @param {number} y1 @param {number} z1 @param {CorOuFuncao} c @param {boolean} [brilho]
+   * @param {number} x0 @param {number} y0 @param {number} z0 @param {number} x1 @param {number} y1 @param {number} z1 @param {ColorOrFn} c @param {boolean} [glow]
    * @returns {this} */
-  caixa(x0, y0, z0, x1, y1, z1, c, brilho = false) {
-    for (let x = x0; x < x1; x++) for (let y = y0; y < y1; y++) for (let z = z0; z < z1; z++) this.set(x, y, z, c, brilho);
+  box(x0, y0, z0, x1, y1, z1, c, glow = false) {
+    for (let x = x0; x < x1; x++) for (let y = y0; y < y1; y++) for (let z = z0; z < z1; z++) this.set(x, y, z, c, glow);
     return this;
   }
-  /** Preenche um elipsoide de centro (cx,cy,cz) e raios (rx,ry,rz); `deformar(x,y,z)` soma ao raio normalizado.
-   * @param {number} cx @param {number} cy @param {number} cz @param {number} rx @param {number} ry @param {number} rz @param {CorOuFuncao} c @param {boolean} [brilho] @param {((x: number, y: number, z: number) => number) | null} [deformar]
+  /** Preenche um elipsoide de centro (cx,cy,cz) e raios (rx,ry,rz); `warp(x,y,z)` soma ao raio normalizado.
+   * @param {number} cx @param {number} cy @param {number} cz @param {number} rx @param {number} ry @param {number} rz @param {ColorOrFn} c @param {boolean} [glow] @param {((x: number, y: number, z: number) => number) | null} [warp]
    * @returns {this} */
-  elipsoide(cx, cy, cz, rx, ry, rz, c, brilho = false, deformar = null) {
+  ellipsoid(cx, cy, cz, rx, ry, rz, c, glow = false, warp = null) {
     for (let x = Math.floor(cx - rx - 2); x <= cx + rx + 2; x++)
       for (let y = Math.floor(cy - ry - 2); y <= cy + ry + 2; y++)
         for (let z = Math.floor(cz - rz - 2); z <= cz + rz + 2; z++) {
           const dx = (x + 0.5 - cx) / rx, dy = (y + 0.5 - cy) / ry, dz = (z + 0.5 - cz) / rz;
           let d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-          if (deformar) d += deformar(x, y, z);
-          if (d <= 1) this.set(x, y, z, c, brilho);
+          if (warp) d += warp(x, y, z);
+          if (d <= 1) this.set(x, y, z, c, glow);
         }
     return this;
   }
-  /** Cilindro vertical de y0 (incl.) a y1 (excl.); `raio` pode ser função de y.
-   * @param {number} cx @param {number} cz @param {number} y0 @param {number} y1 @param {number | ((y: number) => number)} raio @param {CorOuFuncao} c @param {boolean} [brilho]
+  /** Cilindro vertical de y0 (incl.) a y1 (excl.); `radius` pode ser função de y.
+   * @param {number} cx @param {number} cz @param {number} y0 @param {number} y1 @param {number | ((y: number) => number)} radius @param {ColorOrFn} c @param {boolean} [glow]
    * @returns {this} */
-  cilindro(cx, cz, y0, y1, raio, c, brilho = false) {
+  cylinder(cx, cz, y0, y1, radius, c, glow = false) {
     for (let y = y0; y < y1; y++) {
-      const r = typeof raio === 'function' ? raio(y) : raio;
+      const r = typeof radius === 'function' ? radius(y) : radius;
       for (let x = Math.floor(cx - r - 1); x <= cx + r + 1; x++)
         for (let z = Math.floor(cz - r - 1); z <= cz + r + 1; z++)
-          if (Math.hypot(x + 0.5 - cx, z + 0.5 - cz) <= r) this.set(x, y, z, c, brilho);
+          if (Math.hypot(x + 0.5 - cx, z + 0.5 - cz) <= r) this.set(x, y, z, c, glow);
     }
     return this;
   }
   /** Tubo de A a B com raio de r0 a r1.
-   * @param {number} ax @param {number} ay @param {number} az @param {number} bx @param {number} by @param {number} bz @param {number} r0 @param {number} r1 @param {CorOuFuncao} c
+   * @param {number} ax @param {number} ay @param {number} az @param {number} bx @param {number} by @param {number} bz @param {number} r0 @param {number} r1 @param {ColorOrFn} c @param {boolean} [glow]
    * @returns {this} */
-  linha(ax, ay, az, bx, by, bz, r0, r1, c) {
+  line(ax, ay, az, bx, by, bz, r0, r1, c, glow = false) {
     const n = Math.ceil(Math.hypot(bx - ax, by - ay, bz - az) * 2) + 1;
     for (let i = 0; i <= n; i++) {
       const t = i / n, r = r0 + (r1 - r0) * t;
@@ -317,87 +402,90 @@ class Voxels {
       for (let x = Math.floor(px - r); x <= px + r; x++)
         for (let y = Math.floor(py - r); y <= py + r; y++)
           for (let z = Math.floor(pz - r); z <= pz + r; z++)
-            if (Math.hypot(x + 0.5 - px, y + 0.5 - py, z + 0.5 - pz) <= r + 0.35) this.set(x, y, z, c);
+            if (Math.hypot(x + 0.5 - px, y + 0.5 - py, z + 0.5 - pz) <= r + 0.35) this.set(x, y, z, c, glow);
     }
     return this;
   }
   /** Repinta os voxels existentes: fn(x, y, z, corAtual) → cor nova (null/undefined mantém a atual).
-   * @param {(x: number, y: number, z: number, c: number[]) => import('./cores.js').CorEntrada | null | undefined} fn
+   * @param {(x: number, y: number, z: number, c: number[]) => import('./colors.js').ColorInput | null | undefined} fn
    * @returns {this} */
-  pintar(fn) {
-    for (const e of this.v.values()) { const c = fn(e.x, e.y, e.z, e.c); if (c != null) e.c = cor(c); }
+  paint(fn) {
+    for (const e of this.cells.values()) { const c = fn(e.x, e.y, e.z, e.color); if (c != null) e.color = color(c); }
     return this;
   }
   /** Tubo por uma sequência de pontos [[x,y,z], ...], com raio de r0 a r1.
    * `c` pode ser função (x, y, z, t) com t = posição (0..1) do segmento ao longo da curva.
-   * @param {number[][]} pts @param {number} r0 @param {number} r1 @param {import('./cores.js').CorEntrada | ((x: number, y: number, z: number, t: number) => import('./cores.js').CorEntrada | null | undefined)} c
+   * @param {number[][]} pts @param {number} r0 @param {number} r1 @param {import('./colors.js').ColorInput | ((x: number, y: number, z: number, t: number) => import('./colors.js').ColorInput | null | undefined)} c @param {boolean} [glow]
    * @returns {this} */
-  curva(pts, r0, r1, c) {
+  curve(pts, r0, r1, c, glow = false) {
     for (let i = 0; i < pts.length - 1; i++) {
       const t0 = i / (pts.length - 1), t1 = (i + 1) / (pts.length - 1);
       const [ax, ay, az] = pts[i], [bx, by, bz] = pts[i + 1];
-      this.linha(ax, ay, az, bx, by, bz, r0 + (r1 - r0) * t0, r0 + (r1 - r0) * t1, typeof c === 'function' ? (x, y, z) => c(x, y, z, t0) : c);
+      this.line(ax, ay, az, bx, by, bz, r0 + (r1 - r0) * t0, r0 + (r1 - r0) * t1, typeof c === 'function' ? (x, y, z) => c(x, y, z, t0) : c, glow);
     }
     return this;
   }
-  /** Caixa envolvente: min inclusivo, max exclusivo (em voxels).
+  /** Caixa envolvente: min inclusivo, max exclusivo (em voxels). Vazio: min = +Infinity, max = −Infinity.
    * @returns {{ min: number[], max: number[] }} */
-  limites() {
+  bounds() {
     const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
-    for (const { x, y, z } of this.v.values()) {
+    for (const { x, y, z } of this.cells.values()) {
       if (x < mn[0]) mn[0] = x; if (y < mn[1]) mn[1] = y; if (z < mn[2]) mn[2] = z;
       if (x + 1 > mx[0]) mx[0] = x + 1; if (y + 1 > mx[1]) mx[1] = y + 1; if (z + 1 > mx[2]) mx[2] = z + 1;
     }
     return { min: mn, max: mx };
   }
-  /** Converte um ponto em voxels para coordenadas locais da malha (vale após geometria()/malha()).
-   * @param {number} x @param {number} y @param {number} z @param {number} [tamanho]
+  /** Converte um ponto em voxels para coordenadas locais da malha (vale após geometry()/mesh()).
+   * @param {number} x @param {number} y @param {number} z @param {number} [size]
    * @returns {THREE.Vector3} */
-  pontoLocal(x, y, z, tamanho = PIXEL) {
-    const d = this.deslocamento;
-    return new THREE.Vector3((x - d[0]) * tamanho, (y - d[1]) * tamanho, (z - d[2]) * tamanho);
+  localPoint(x, y, z, size = PIXEL) {
+    const d = this.offset;
+    return new THREE.Vector3((x - d[0]) * size, (y - d[1]) * size, (z - d[2]) * size);
   }
 
-  /** Versão de baixo detalhe: cada bloco f×f×f vira um voxel (cor média), se estiver ao menos `cheio` ocupado.
-   * A malha resultante deve ser gerada com tamanho*f.
-   * @param {number} [f] fator de redução @param {number} [cheio] fração mínima de ocupação
+  /** Versão de baixo detalhe: cada bloco f×f×f vira um voxel (cor média), se estiver ao menos `fill` ocupado.
+   * A malha resultante deve ser gerada com size*f.
+   * @param {number} [f] fator de redução @param {number} [fill] fração mínima de ocupação
    * @returns {Voxels} */
-  reduzir(f = 2, cheio = 0.3) {
+  reduce(f = 2, fill = 0.3) {
     const acc = new Map();
-    for (const { x, y, z, c, g } of this.v.values()) {
-      const X = Math.floor(x / f), Y = Math.floor(y / f), Z = Math.floor(z / f), k = K(X, Y, Z);
+    for (const { x, y, z, color: c, glow } of this.cells.values()) {
+      const X = Math.floor(x / f), Y = Math.floor(y / f), Z = Math.floor(z / f), k = key(X, Y, Z);
       let a = acc.get(k);
       if (!a) acc.set(k, a = { X, Y, Z, r: 0, gg: 0, b: 0, n: 0, g: 0 });
-      a.r += c[0]; a.gg += c[1]; a.b += c[2]; a.n++; if (g) a.g++;
+      a.r += c[0]; a.gg += c[1]; a.b += c[2]; a.n++; if (glow) a.g++;
     }
-    const out = new Voxels(), min = f * f * f * cheio;
+    const out = new Voxels(), min = f * f * f * fill;
     for (const a of acc.values()) if (a.n >= min) out.set(a.X, a.Y, a.Z, [a.r / a.n, a.gg / a.n, a.b / a.n], a.g > a.n / 2);
     return out;
   }
 
   // Gera uma BufferGeometry indexada só com as faces visíveis, juntando faces vizinhas de mesma cor.
-  // origem: 'base' (centro em X/Z, chão em y=0), 'centro' ou 'nenhuma'.
-  // quantizar: níveis por canal de cor (0 = desliga). Menos níveis = mais junção de faces.
-  /** @param {{ tamanho?: number, origem?: 'base' | 'centro' | 'nenhuma', quantizar?: number, assarRuido?: number }} [opcoes]
-   * @returns {THREE.BufferGeometry} (userData.tamanho = tamanho do voxel) */
-  geometria({ tamanho = PIXEL, origem = 'base', quantizar = 40, assarRuido = 0 } = {}) {
-    const { min, max } = this.limites();
+  // origin: 'base' (centro em X/Z, chão em y=0), 'center' ou 'none'.
+  // quantize: níveis por canal de cor (0 = desliga). Menos níveis = mais junção de faces.
+  /** Modelo sem voxels devolve uma BufferGeometry vazia (sem vértices).
+   * @param {GeometryOptions} [options]
+   * @returns {THREE.BufferGeometry} (userData.size = tamanho do voxel; userData.tamanho é apelido obsoleto) */
+  geometry(options = {}) {
+    const { size, origin, quantize, bakeNoise } = normalizeOptions(options);
+    if (!this.cells.size) { this.offset = [0, 0, 0]; return emptyGeometry(size); }
+    const { min, max } = this.bounds();
     let d = [0, 0, 0];
-    if (origem === 'base') d = [Math.round((min[0] + max[0]) / 2), min[1], Math.round((min[2] + max[2]) / 2)];
-    else if (origem === 'centro') d = [Math.round((min[0] + max[0]) / 2), Math.round((min[1] + max[1]) / 2), Math.round((min[2] + max[2]) / 2)];
-    this.deslocamento = d;
+    if (origin === 'base') d = [Math.round((min[0] + max[0]) / 2), min[1], Math.round((min[2] + max[2]) / 2)];
+    else if (origin === 'center') d = [Math.round((min[0] + max[0]) / 2), Math.round((min[1] + max[1]) / 2), Math.round((min[2] + max[2]) / 2)];
+    this.offset = d;
     const dims = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
     // paleta de cores (quantizadas) + grade densa
     const pal = [], palIdx = new Map();
-    const q = (v) => quantizar ? Math.round(Math.pow(Math.max(0, v), 1 / 2.2) * quantizar) : v;
+    const q = (v) => quantize ? Math.round(Math.pow(Math.max(0, v), 1 / 2.2) * quantize) : v;
     const grid = new Int32Array(dims[0] * dims[1] * dims[2]);
     const at = (x, y, z) => (x * dims[1] + y) * dims[2] + z;
-    for (const { x, y, z, c, g } of this.v.values()) {
-      const key = q(c[0]) + ',' + q(c[1]) + ',' + q(c[2]) + (g ? 'g' : '');
-      let id = palIdx.get(key);
+    for (const { x, y, z, color: c, glow: g } of this.cells.values()) {
+      const k = q(c[0]) + ',' + q(c[1]) + ',' + q(c[2]) + (g ? 'g' : '');
+      let id = palIdx.get(k);
       if (id === undefined) {
-        const cc = quantizar ? c.map(v => Math.pow(Math.round(Math.pow(Math.max(0, v), 1 / 2.2) * quantizar) / quantizar, 2.2)) : c;
-        id = pal.length; pal.push({ c: cc, g }); palIdx.set(key, id);
+        const cc = quantize ? c.map(v => Math.pow(Math.round(Math.pow(Math.max(0, v), 1 / 2.2) * quantize) / quantize, 2.2)) : c;
+        id = pal.length; pal.push({ c: cc, g }); palIdx.set(k, id);
       }
       grid[at(x - min[0], y - min[1], z - min[2])] = id + 1;
     }
@@ -422,21 +510,21 @@ class Voxels {
           for (let b = 0; b < dw; b++) for (let a = 0; a < du;) {
             const id = mask[a + b * du];
             if (!id) { a++; continue; }
-            let wa = 1; if (!assarRuido) while (a + wa < du && mask[a + wa + b * du] === id) wa++;
+            let wa = 1; if (!bakeNoise) while (a + wa < du && mask[a + wa + b * du] === id) wa++;
             let hb = 1;
-            outer: while (!assarRuido && b + hb < dw) {
+            outer: while (!bakeNoise && b + hb < dw) {
               for (let k = 0; k < wa; k++) if (mask[a + k + (b + hb) * du] !== id) break outer;
               hb++;
             }
             for (let y2 = 0; y2 < hb; y2++) for (let k = 0; k < wa; k++) mask[a + k + (b + y2) * du] = 0;
             const e = pal[id - 1], B = buf[e.g ? 1 : 0], base = B.P.length / 3;
             let fc = 1;
-            if (assarRuido) { const g3 = [0, 0, 0]; g3[ax] = i; g3[u] = a; g3[w] = b; fc = 1 + (hash(g3[0] + min[0], g3[1] + min[1], g3[2] + min[2], 7) * 2 - 1) * assarRuido; }
-            const plano = i + (s > 0 ? 1 : 0);
+            if (bakeNoise) { const g3 = [0, 0, 0]; g3[ax] = i; g3[u] = a; g3[w] = b; fc = 1 + (hash(g3[0] + min[0], g3[1] + min[1], g3[2] + min[2], 7) * 2 - 1) * bakeNoise; }
+            const plane = i + (s > 0 ? 1 : 0);
             const cs = [[a, b], [a + wa, b], [a + wa, b + hb], [a, b + hb]];
             for (const [ca, cb] of cs) {
-              const v = [0, 0, 0]; v[ax] = plano; v[u] = ca; v[w] = cb;
-              B.P.push((v[0] + off[0]) * tamanho, (v[1] + off[1]) * tamanho, (v[2] + off[2]) * tamanho);
+              const v = [0, 0, 0]; v[ax] = plane; v[u] = ca; v[w] = cb;
+              B.P.push((v[0] + off[0]) * size, (v[1] + off[1]) * size, (v[2] + off[2]) * size);
               const n = [0, 0, 0]; n[ax] = s; B.N.push(n[0], n[1], n[2]);
               B.C.push(e.c[0] * fc, e.c[1] * fc, e.c[2] * fc);
             }
@@ -458,19 +546,47 @@ class Voxels {
     geo.addGroup(0, ni0, 0);
     if (ni1) geo.addGroup(ni0, ni1, 1);
     geo.computeBoundingBox(); geo.computeBoundingSphere();
-    geo.userData.tamanho = tamanho;
+    geo.userData.size = size; geo.userData.tamanho = size;
     return geo;
   }
+
+  // ---------- apelidos obsoletos (nomes antigos em português) ----------
+  /** @deprecated Use has. @param {number} x @param {number} y @param {number} z @returns {boolean} */
+  tem(x, y, z) { return this.has(x, y, z); }
+  /** @deprecated Use get. @param {number} x @param {number} y @param {number} z @returns {Voxel | undefined} */
+  obter(x, y, z) { return this.get(x, y, z); }
+  /** @deprecated Use delete. @param {number} x @param {number} y @param {number} z @returns {this} */
+  apagar(x, y, z) { return this.delete(x, y, z); }
+  /** @deprecated Use box. @param {Parameters<Voxels['box']>} a @returns {this} */
+  caixa(...a) { return this.box(...a); }
+  /** @deprecated Use ellipsoid. @param {Parameters<Voxels['ellipsoid']>} a @returns {this} */
+  elipsoide(...a) { return this.ellipsoid(...a); }
+  /** @deprecated Use cylinder. @param {Parameters<Voxels['cylinder']>} a @returns {this} */
+  cilindro(...a) { return this.cylinder(...a); }
+  /** @deprecated Use line. @param {Parameters<Voxels['line']>} a @returns {this} */
+  linha(...a) { return this.line(...a); }
+  /** @deprecated Use paint. @param {Parameters<Voxels['paint']>} a @returns {this} */
+  pintar(...a) { return this.paint(...a); }
+  /** @deprecated Use curve. @param {Parameters<Voxels['curve']>} a @returns {this} */
+  curva(...a) { return this.curve(...a); }
+  /** @deprecated Use bounds. @returns {{ min: number[], max: number[] }} */
+  limites() { return this.bounds(); }
+  /** @deprecated Use localPoint. @param {Parameters<Voxels['localPoint']>} a @returns {THREE.Vector3} */
+  pontoLocal(...a) { return this.localPoint(...a); }
+  /** @deprecated Use reduce. @param {Parameters<Voxels['reduce']>} a @returns {Voxels} */
+  reduzir(...a) { return this.reduce(...a); }
+  /** @deprecated Use geometry. @param {GeometryOptions} [options] @returns {THREE.BufferGeometry} */
+  geometria(options) { return this.geometry(options); }
 }
 
 // ---------- materiais ----------
-// A variação de brilho por voxel (±ruido) é calculada no shader a partir da posição local,
+// A variação de brilho por voxel (±ruído) é calculada no shader a partir da posição local,
 // então faces juntadas continuam "pixeladas". Um par de materiais por tamanho de voxel.
 const _mats = new Map();
-function comRuidoVoxel(mat, tamanho, intensidade) {
+function withVoxelNoise(mat, size, intensity) {
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTamVoxel = { value: tamanho };
-    sh.uniforms.uRuidoVoxel = { value: intensidade };
+    sh.uniforms.uTamVoxel = { value: size };
+    sh.uniforms.uRuidoVoxel = { value: intensity };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vPosVoxel;\nvarying vec3 vNorVoxel;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPosVoxel = position;\nvNorVoxel = normal;');
@@ -486,32 +602,53 @@ function comRuidoVoxel(mat, tamanho, intensidade) {
 }
 /**
  * Par de materiais [com iluminação, sem iluminação (brilho)] para um tamanho de voxel; um par por combinação.
- * @param {number} [tamanho] @param {number} [ruidoCor] intensidade da variação de brilho por voxel
+ * @param {number} [size] @param {number} [colorNoise] intensidade da variação de brilho por voxel
  * @returns {THREE.Material[]}
  */
-function materiais(tamanho = PIXEL, ruidoCor = 0.04) {
-  const k = tamanho + '|' + ruidoCor;
+function materials(size = PIXEL, colorNoise = 0.04) {
+  const k = size + '|' + colorNoise;
   if (!_mats.has(k)) _mats.set(k, [
-    comRuidoVoxel(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 }), tamanho, ruidoCor),
-    comRuidoVoxel(new THREE.MeshBasicMaterial({ vertexColors: true }), tamanho, ruidoCor),
+    withVoxelNoise(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 }), size, colorNoise),
+    withVoxelNoise(new THREE.MeshBasicMaterial({ vertexColors: true }), size, colorNoise),
   ]);
   return _mats.get(k);
 }
-/** Materiais do tamanho padrão (PIXEL). */
-const MATERIAIS = materiais(PIXEL);
+/** Materiais do tamanho padrão (PIXEL), criados só no primeiro uso. @returns {THREE.Material[]} */
+function defaultMaterials() { return materials(PIXEL); }
+/**
+ * Materiais do tamanho padrão (PIXEL), como array. É um proxy preguiçoso: nada é criado ao importar o módulo,
+ * e os materiais só nascem no primeiro acesso (MATERIALS[0], MATERIALS.length, iteração…).
+ * Prefira defaultMaterials() ou materials().
+ * @type {THREE.Material[]}
+ */
+const MATERIALS = new Proxy(/** @type {THREE.Material[]} */ ([]), {
+  get: (_, p) => Reflect.get(defaultMaterials(), p),
+  has: (_, p) => Reflect.has(defaultMaterials(), p),
+  ownKeys: () => Reflect.ownKeys(defaultMaterials()),
+  getOwnPropertyDescriptor: (_, p) => Reflect.getOwnPropertyDescriptor(defaultMaterials(), p),
+  getPrototypeOf: () => Array.prototype,
+});
 
 /**
  * Gera a THREE.Mesh pronta para a cena (geometria + materiais compartilhados, com sombras).
  * @param {Voxels} voxels
- * @param {{ tamanho?: number, origem?: 'base' | 'centro' | 'nenhuma', quantizar?: number, assarRuido?: number, ruidoCor?: number }} [opcoes]
+ * @param {MeshOptions} [options]
  * @returns {THREE.Mesh}
  */
-function malha(voxels, opcoes = {}) {
-  const geo = voxels.geometria(opcoes);
-  const m = new THREE.Mesh(geo, materiais(geo.userData.tamanho, opcoes.ruidoCor));
+function mesh(voxels, options = {}) {
+  const geo = voxels.geometry(options);
+  const m = new THREE.Mesh(geo, materials(geo.userData.size, options.colorNoise ?? options.ruidoCor));
   m.castShadow = true; m.receiveShadow = true;
   return m;
 }
+
+// ---------- apelidos obsoletos ----------
+/** @deprecated Use materials. @param {number} [size] @param {number} [colorNoise] @returns {THREE.Material[]} */
+const materiais = (size, colorNoise) => materials(size, colorNoise);
+/** @deprecated Use MATERIALS. @type {THREE.Material[]} */
+const MATERIAIS = MATERIALS;
+/** @deprecated Use mesh. @param {Voxels} voxels @param {MeshOptions} [options] @returns {THREE.Mesh} */
+const malha = (voxels, options) => mesh(voxels, options);
 
 // comum.js — constantes compartilhadas pelos módulos do personagem.
 
@@ -833,11 +970,11 @@ function validarArma(def) {
   let voxels;
   try { voxels = def.construir({ cor1: (def.cores || CORES_PADRAO)[0], cor2: (def.cores || CORES_PADRAO)[1], semente: 1 })?.voxels; }
   catch (e) { erros.push('construir falhou: ' + e.message); return erros; }
-  if (!voxels || !voxels.v || !voxels.v.size) { erros.push('construir não devolveu voxels'); return erros; }
+  if (!voxels || !voxels.cells || !voxels.cells.size) { erros.push('construir não devolveu voxels'); return erros; }
   const { min, max } = a.envelope;
   let fora = 0, exemplo = null, naPegada = false, naSecundaria = false;
   const sec = a.maos === 'duas' && a.pegadaSecundaria;
-  for (const { x, y, z } of voxels.v.values()) {
+  for (const { x, y, z } of voxels.cells.values()) {
     if (x < min[0] || y < min[1] || z < min[2] || x + 1 > max[0] || y + 1 > max[1] || z + 1 > max[2]) { fora++; exemplo = exemplo || [x, y, z]; }
     if (x >= a.pegada.min[0] && x < a.pegada.max[0] && y >= a.pegada.min[1] && y < a.pegada.max[1] && z >= a.pegada.min[2] && z < a.pegada.max[2]) naPegada = true;
     if (sec && Math.abs(x + 0.5 - sec[0]) <= 1 && Math.abs(y + 0.5 - sec[1]) <= 2 && Math.abs(z + 0.5 - sec[2]) <= 1) naSecundaria = true;
@@ -886,8 +1023,8 @@ function definicaoArma(id) { return ARMAS.get(id); }
 // malha da arma
 // ---------------------------------------------------------------------------------------
 function malhaVoxels(v, assar) {
-  const g = v.geometria({ tamanho: S, origem: 'nenhuma', assarRuido: assar || 0 });
-  const me = new THREE.Mesh(g, materiais(S, assar ? 0 : 0.04));
+  const g = v.geometry({ size: S, origin: 'none', bakeNoise: assar || 0 });
+  const me = new THREE.Mesh(g, materials(S, assar ? 0 : 0.04));
   me.castShadow = true; me.receiveShadow = true;
   return me;
 }
@@ -912,7 +1049,7 @@ function montarCordaEFlecha(malha, def, opcoes) {
   const F = new Voxels(), haste = '8B5A2B', pena = 'C0392B', ponta = '9AA3AD';
   for (let z = 0; z < 22; z++) F.set(0, 0, z, z < 4 ? escurecerHex(haste) : haste);
   for (const [x, y] of [[-1, 0], [1, 0], [0, 1], [0, -1]]) for (let z = 1; z < 4; z++) F.set(x, y, z, pena);
-  F.caixa(-1, -1, 22, 2, 2, 23, ponta); F.set(0, 0, 23, ponta);
+  F.box(-1, -1, 22, 2, 2, 23, ponta); F.set(0, 0, 23, ponta);
   const fl = new THREE.Group(); fl.name = 'Flecha'; fl.visible = false;
   fl.position.set(0, p.disparo[1] * S, sup[2] * S);
   const mf = malhaVoxels(F, opcoes.assar); mf.position.set(-0.5 * S, -0.5 * S, 0);
@@ -1257,7 +1394,7 @@ function geometriaCabeca(rosto, pele, assar) {
     for (const p of pts) { P.push(p[0] * S, p[1] * S, p[2] * S); N.push(...n); C.push(c[0] * f, c[1] * f, c[2] * f); }
     if (pts.length === 4) I.push(base, base + 1, base + 2, base, base + 2, base + 3); else I.push(base, base + 1, base + 2);
   };
-  const tom = (y) => y < 2 ? escurecer(pele, 0.93) : pele;
+  const tom = (y) => y < 2 ? darken(pele, 0.93) : pele;
   const nz = (x, y, z) => assar ? 1 + (hash(x, y, z, 11) * 2 - 1) * assar : 1;
   // frente e trás
   for (const lado of [1, -1]) {
@@ -1317,7 +1454,7 @@ function geometriaCabeca(rosto, pele, assar) {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
   g.setIndex(I); g.addGroup(0, I.length, 0);
-  g.computeBoundingBox(); g.computeBoundingSphere(); g.userData.tamanho = S;
+  g.computeBoundingBox(); g.computeBoundingSphere(); g.userData.size = S;
   return g;
 }
 
@@ -1426,14 +1563,14 @@ function palpebra(linhas, piscar) {
  */
 function montarRosto(cfg, estado = {}) {
   const { piscar, boca: formaBoca } = normalizarEstado(cfg, estado);
-  const r = new Map(), pele = cor(cfg.pele), iris = cor(cfg.corOlhos), cab = cor(cfg.corCabelo);
+  const r = new Map(), pele = color(cfg.pele), iris = color(cfg.corOlhos), cab = color(cfg.corCabelo);
   const ex = EXPRESSOES[cfg.expressao] || EXPRESSOES.neutro;
   const paleta = (c) => ({
     L: [0.025, 0.012, 0.008], H: [1, 1, 1], S: [0.88, 0.89, 0.92], P: [0.01, 0.01, 0.01],
-    D: escurecer(c, 0.45), M: c, G: misturar(c, 'FFFFFF', 0.45), b: escurecer(pele, 0.62),
+    D: darken(c, 0.45), M: c, G: mix(c, 'FFFFFF', 0.45), b: darken(pele, 0.62),
   });
   // corOlhos2 (opcional): heterocromia, pinta o olho esquerdo (x >= 0)
-  const pal = paleta(iris), palE = cfg.corOlhos2 ? paleta(cor(cfg.corOlhos2)) : pal;
+  const pal = paleta(iris), palE = cfg.corOlhos2 ? paleta(color(cfg.corOlhos2)) : pal;
   const o = OLHOS[ex.trocaOlhos || cfg.olhos] || OLHOS.anime;
   let linhas = o.l.map(l => [...l]);
   if (linhas.length >= 3) {
@@ -1453,7 +1590,7 @@ function montarRosto(cfg, estado = {}) {
     const yc = o.y - pisc.topo;
     for (const x of [-7, 6]) { r.set(x + ',' + yc, pal.L); r.set(x + ',' + (yc + 1), pal.L); olhos.add(x + ',' + yc); olhos.add(x + ',' + (yc + 1)); }
   }
-  const sob = escurecer(misturar(cab, [0.05, 0.03, 0.02], 0.4), 0.9);
+  const sob = darken(mix(cab, [0.05, 0.03, 0.02], 0.4), 0.9);
   const baseSob = o.y >= 8 ? 10 : 9;
   for (const [c, dy] of SOBRANCELHAS[cfg.sobrancelha] || SOBRANCELHAS.fina) {
     const y = baseSob + dy + (ex.sob ? ex.sob(c) : 0);
@@ -1462,11 +1599,11 @@ function montarRosto(cfg, estado = {}) {
   // sardas (sob o rubor): pontinhos nas bochechas, levemente assimétricos
   const livre = (x, y) => !olhos.has(x + ',' + y);
   const pinta = (lista, c) => { for (const [x, y] of lista) if (livre(x, y)) r.set(x + ',' + y, c); };
-  if (cfg.sardas) pinta([[-7, 3], [-6, 4], [-4, 3], [-5, 2], [-3, 4], [6, 3], [4, 4], [3, 3], [5, 2], [2, 2]], misturar(pele, '8A4B2A', 0.5));
-  if (cfg.rubor || cfg.expressao === 'rindo') for (const x of [-6, -5, 4, 5]) r.set(x + ',3', misturar(pele, 'E8737A', 0.45));
-  if (ex.corar) pinta([[-7, 3], [-6, 3], [-5, 3], [-4, 3], [3, 3], [4, 3], [5, 3], [6, 3], [-6, 2], [-5, 2], [4, 2], [5, 2]], misturar(pele, 'E8606A', 0.62));
+  if (cfg.sardas) pinta([[-7, 3], [-6, 4], [-4, 3], [-5, 2], [-3, 4], [6, 3], [4, 4], [3, 3], [5, 2], [2, 2]], mix(pele, '8A4B2A', 0.5));
+  if (cfg.rubor || cfg.expressao === 'rindo') for (const x of [-6, -5, 4, 5]) r.set(x + ',3', mix(pele, 'E8737A', 0.45));
+  if (ex.corar) pinta([[-7, 3], [-6, 3], [-5, 3], [-4, 3], [3, 3], [4, 3], [5, 3], [6, 3], [-6, 2], [-5, 2], [4, 2], [5, 2]], mix(pele, 'E8606A', 0.62));
   // pintura facial (sobre as bochechas, nunca sobre os olhos)
-  const pint = cor(cfg.corPintura || 'B53A2E');
+  const pint = color(cfg.corPintura || 'B53A2E');
   const n = linhas.length, baixo = o.y - n + 1;
   const espelho = (l) => l.flatMap(([x, y]) => [[x, y], [-1 - x, y]]);
   switch (cfg.pinturaFacial) {
@@ -1481,12 +1618,12 @@ function montarRosto(cfg, estado = {}) {
   }
   // cicatriz
   const cic = cfg.cicatriz === true ? 'olho' : cfg.cicatriz;
-  const corCic = escurecer(misturar(pele, 'B03A3A', 0.55), 0.9);
+  const corCic = darken(mix(pele, 'B03A3A', 0.55), 0.9);
   if (cic === 'olho') for (const [x, y] of [[4, o.y + 1], [4, o.y], [3, o.y - 1], [3, o.y - 2], [2, o.y - 3]]) r.set(x + ',' + y, corCic);
   else if (cic === 'bochecha') pinta([[-7, 4], [-6, 3], [-5, 2], [-4, 1]], corCic);
   else if (cic === 'queixo') pinta([[3, 2], [3, 1], [3, 0]], corCic);
   // boca (por último: nunca é coberta por detalhes)
-  const bc = { m: escurecer(misturar(pele, 'A0403C', 0.6), 0.9), e: [0.12, 0.02, 0.02], l: cor('D9666E'), d: [0.95, 0.95, 0.92], g: [0.05, 0.035, 0.05] };
+  const bc = { m: darken(mix(pele, 'A0403C', 0.6), 0.9), e: [0.12, 0.02, 0.02], l: color('D9666E'), d: [0.95, 0.95, 0.92], g: [0.05, 0.035, 0.05] };
   const nomeBoca = ex.boca ? ex.boca(cfg.boca) : cfg.boca;
   const base = BOCAS[nomeBoca] || BOCAS.pequena;
   if (formaBoca === 'fechada') { for (const [x, y, t] of base) r.set(x + ',' + y, bc[t]); }
@@ -1563,7 +1700,7 @@ function geometriaBusto(tx0, tx1, z0, tL, tamanho, corFrente) {
     for (let y = yb; y < tL - 1e-6; y += st) {
       const h0 = altura(xs, y), h1 = altura(xs, y + st);
       if (h0 <= 1e-4 && h1 <= 1e-4) continue;
-      const col = escurecer(corFrente(colx, Math.floor(y + 1e-6)), 0.9), n = [nx, 0, 0];
+      const col = darken(corFrente(colx, Math.floor(y + 1e-6)), 0.9), n = [nx, 0, 0];
       const quad = [[xs, y, zf], [xs, y + st, zf], [xs, y + st, zf + h1], [xs, y, zf + h0]];
       const ord = nx > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
       for (const i of ord) { const p = quad[i]; P.push(p[0] * S, p[1] * S, p[2] * S); N.push(...n); C.push(...col); }
@@ -1574,7 +1711,7 @@ function geometriaBusto(tx0, tx1, z0, tL, tamanho, corFrente) {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
   g.setIndex([...Array(P.length / 3).keys()]); g.addGroup(0, P.length / 3, 0);
-  g.computeBoundingBox(); g.computeBoundingSphere(); g.userData.tamanho = S;
+  g.computeBoundingBox(); g.computeBoundingSphere(); g.userData.size = S;
   return g;
 }
 
@@ -1595,16 +1732,16 @@ const nuca = (x, y, z) => z <= 0 && y >= 0;   // toda a parte de trás da cabeç
 
 // base2 (opcional): cor das pontas; o cabelo passa para ela na metade de baixo (degradê de duas cores).
 function corDeCabelo(base, base2) {
-  base = cor(base);
-  const pontas = base2 ? cor(base2) : null;
-  const esc = escurecer(base, 0.6), cla = misturar(base, 'FFFFFF', 0.15), bri = misturar(base, 'FFE6C8', 0.42);
+  base = color(base);
+  const pontas = base2 ? color(base2) : null;
+  const esc = darken(base, 0.6), cla = mix(base, 'FFFFFF', 0.15), bri = mix(base, 'FFE6C8', 0.42);
   return (x, y, z, fio = 0, ponta = false) => {
     const t = Math.min(1, Math.max(0, (y + 16) / 32));
-    let c = t < 0.6 ? misturar(esc, base, t / 0.6) : misturar(base, cla, (t - 0.6) / 0.4);
-    if ((y === 12 || y === 13) && z >= -2 && hash(x >> 1, fio, 3) > 0.35) c = misturar(c, bri, 0.65);
-    if (pontas && y < 10) c = misturar(c, pontas, Math.min(1, (10 - y) / 22));
-    c = escurecer(c, 0.93 + 0.12 * hash(x >> 1, z >> 1, fio));
-    return ponta ? escurecer(c, 0.85) : c;
+    let c = t < 0.6 ? mix(esc, base, t / 0.6) : mix(base, cla, (t - 0.6) / 0.4);
+    if ((y === 12 || y === 13) && z >= -2 && hash(x >> 1, fio, 3) > 0.35) c = mix(c, bri, 0.65);
+    if (pontas && y < 10) c = mix(c, pontas, Math.min(1, (10 - y) / 22));
+    c = darken(c, 0.93 + 0.12 * hash(x >> 1, z >> 1, fio));
+    return ponta ? darken(c, 0.85) : c;
   };
 }
 
@@ -1639,7 +1776,7 @@ const CABELOS = {
     CABELOS.curto(H, hc);
     const sp = [[0, 17, 0, 0, 23, 1], [-4, 17, 1, -7, 22, 3], [4, 17, 1, 7, 22, 3], [-2, 17, -4, -4, 23, -7], [3, 17, -4, 5, 22, -8],
       [0, 15, -7, 0, 18, -13], [-6, 14, -5, -11, 17, -8], [6, 14, -5, 11, 17, -8], [-7, 15, 3, -11, 18, 5], [7, 15, 3, 11, 18, 5], [0, 16, 5, 1, 19, 10]];
-    sp.forEach(([a, b, c, d, e, f], i) => H.linha(a, b, c, d, e, f, 2, 0.4, (x, y, z) => hc(x, y, z, i)));
+    sp.forEach(([a, b, c, d, e, f], i) => H.line(a, b, c, d, e, f, 2, 0.4, (x, y, z) => hc(x, y, z, i)));
   },
   chanel(H, hc) {
     cabeloCasca(H, hc, (x, y, z) => y >= 13 || nuca(x, y, z) || (lado(x) && y >= 1), 1);
@@ -1663,31 +1800,31 @@ const CABELOS = {
   rabo(H, hc, cfg) {
     cabeloCasca(H, hc, (x, y, z) => y >= 13 || nuca(x, y, z) || (lado(x) && y >= 2 && z <= 7));
     franja(H, hc, FRANJA_ANIME);
-    const fita = cor(cfg.corSuperior2);
-    H.caixa(-2, 10, -HZ - 3, 2, 13, -HZ - 1, (x, y) => y === 10 ? escurecer(fita, 0.75) : fita);
+    const fita = color(cfg.corSuperior2);
+    H.box(-2, 10, -HZ - 3, 2, 13, -HZ - 1, (x, y) => y === 10 ? darken(fita, 0.75) : fita);
     for (let y = -14; y < 12; y++) {
       const zc = -HZ - 4 - Math.round(1.6 * Math.sin((12 - y) / 7)), w = y > 4 ? 2 : y > -6 ? 2 : 1;
-      H.caixa(-w, y, zc - (y > 4 ? 1 : 0), w, y + 1, zc + 1, (x, yy, z) => hc(x, yy + 6, z, 11, yy < -12));
+      H.box(-w, y, zc - (y > 4 ? 1 : 0), w, y + 1, zc + 1, (x, yy, z) => hc(x, yy + 6, z, 11, yy < -12));
     }
   },
   chiquinhas(H, hc, cfg) {
     cabeloCasca(H, hc, (x, y, z) => y >= 13 || nuca(x, y, z) || (lado(x) && y >= 2 && z <= 7));
     franja(H, hc, FRANJA_ANIME);
-    const fita = cor(cfg.corSuperior2);
+    const fita = color(cfg.corSuperior2);
     for (const s of [-1, 1]) {
       const xb = s < 0 ? -11 : 9;
-      H.caixa(xb, 10, -2, xb + 2, 13, 1, fita);
+      H.box(xb, 10, -2, xb + 2, 13, 1, fita);
       for (let y = -12; y < 12; y++) {
         const xc = s * (11 + Math.round(Math.sin((12 - y) / 6) * 1.5)) + (s < 0 ? 0 : -1), w = y > -4 ? 2 : 1;
-        H.caixa(xc - w + 1, y, -3, xc + w, y + 1, w > 1 ? 2 : 0, (x, yy, z) => hc(x, yy + 6, z, 4 + s, yy < -10));
+        H.box(xc - w + 1, y, -3, xc + w, y + 1, w > 1 ? 2 : 0, (x, yy, z) => hc(x, yy + 6, z, 4 + s, yy < -10));
       }
     }
   },
   coque(H, hc, cfg) {
     cabeloCasca(H, hc, (x, y, z) => y >= 13 || nuca(x, y, z) || (lado(x) && y >= 2 && z <= 7));
     franja(H, hc, FRANJA_LADO);
-    H.elipsoide(0, 15, -8, 4.6, 4.2, 4.6, (x, y, z) => hc(x, y, z, 6), false, (x, y, z) => (ruido(x, y, z, 2, 5) - 0.5) * 0.25);
-    H.caixa(-3, 13, -6, 3, 14, -4, cor(cfg.corSuperior2));
+    H.ellipsoid(0, 15, -8, 4.6, 4.2, 4.6, (x, y, z) => hc(x, y, z, 6), false, (x, y, z) => (noise(x, y, z, 2, 5) - 0.5) * 0.25);
+    H.box(-3, 13, -6, 3, 14, -4, color(cfg.corSuperior2));
   },
   moicano(H, hc) {
     cabeloCasca(H, hc, (x, y, z) => Math.abs(x + 0.5) <= 2.5 && y >= 13);
@@ -1697,22 +1834,22 @@ const CABELOS = {
     }
   },
   cacheado(H, hc) {
-    H.elipsoide(0, 10, -1, 12.5, 10.5, 11.5, (x, y, z) => {
+    H.ellipsoid(0, 10, -1, 12.5, 10.5, 11.5, (x, y, z) => {
       if (celulaNaCabeca(x, y, z)) return null;
       if (z >= 5 && y <= 12 && Math.abs(x + 0.5) <= 7.5) return null;
       if (y < 2 && z > -2) return null;
       return hc(x, y, z, (x * 7 + z) & 7);
-    }, false, (x, y, z) => (ruido(x, y, z, 2.2, 9) - 0.5) * 0.35);
+    }, false, (x, y, z) => (noise(x, y, z, 2.2, 9) - 0.5) * 0.35);
     cabeloCasca(H, hc, (x, y, z) => y >= 13 || nuca(x, y, z) || (lado(x) && y >= 2));
     franja(H, hc, [[-8, 2, 8], [-6, 2, 11], [-4, 3, 12], [-1, 2, 11], [1, 3, 12], [4, 2, 11], [6, 2, 8]]);
   },
   // longo, armado e ondulado até o quadril, com mechas laterais que se abrem como orelhas (presas por grampos)
   volumoso(H, hc, cfg) {
-    const fundo = cfg.corCabelo2 ? cor(cfg.corCabelo2) : null;
+    const fundo = cfg.corCabelo2 ? color(cfg.corCabelo2) : null;
     // camada de dentro (perto do corpo) e as pontas puxam para a cor das pontas
     const tom = (x, y, z, fio, dentro) => {
       const c = hc(x, y, z, fio, false);
-      return fundo && dentro > 0 ? misturar(c, fundo, Math.min(0.85, dentro)) : c;
+      return fundo && dentro > 0 ? mix(c, fundo, Math.min(0.85, dentro)) : c;
     };
     cabeloCasca(H, hc, (x, y, z) => y >= 12 || z <= 0 || (lado(x) && y >= 0), 1);
     // massa de trás: arredondada, alarga para baixo e termina em mechas pontudas que viram para fora
@@ -1726,13 +1863,13 @@ const CABELOS = {
         if (ax > meia) continue;
         const borda = Math.sqrt(Math.max(0, 1 - (ax / meia) ** 2));   // perfil redondo (mais fundo no meio)
         const prof = Math.max(1, Math.round((1.5 + 4 * Math.sin(Math.min(1, t * 1.4) * Math.PI / 2)) * borda
-          + (ruido(x, y, 0, 3, 7) - 0.5) * 2.2 - (pe < 2 ? 1 : 0)));
+          + (noise(x, y, 0, 3, 7) - 0.5) * 2.2 - (pe < 2 ? 1 : 0)));
         const zf = y >= 1 ? -HZ - 1 : -4, zt = Math.min(zf, -HZ - 1 - prof);
         for (let z = zt; z <= zf; z++) {
           if (celulaNaCabeca(x, y, z)) continue;
           const dentro = (z - zt) / Math.max(1, zf - zt) * 0.6 + Math.max(0, t - 0.5) * 0.8 - (z === zt ? 0.3 : 0);
           const c = tom(x, y, z, mecha, dentro);
-          H.set(x, y, z, hash(mecha, 9) < 0.3 || pe === 0 ? escurecer(c, 0.9) : c);
+          H.set(x, y, z, hash(mecha, 9) < 0.3 || pe === 0 ? darken(c, 0.9) : c);
         }
       }
     }
@@ -1751,19 +1888,19 @@ const CABELOS = {
     for (const s of [-1, 1]) for (let k = 0; k < 6; k++) for (let y = -3; y < 17; y++) for (let z = -HZ - 4; z < 4; z++) {
       const x = s < 0 ? -9 - k : 8 + k;
       const q = ((k + 0.5) / 5.2) ** 2 + ((y + 0.5 - 7) / 10) ** 2 + ((z + 0.5 + 3) / 7.5) ** 2;
-      if (q > 1 + (ruido(x, y, z, 2.5, 3) - 0.5) * 0.35 || celulaNaCabeca(x, y, z)) continue;
+      if (q > 1 + (noise(x, y, z, 2.5, 3) - 0.5) * 0.35 || celulaNaCabeca(x, y, z)) continue;
       H.set(x, y, z, tom(x, y, z, 10 + s + (k >> 1), Math.max(0, (6 - y) / 14) + (z < -HZ ? 0.15 : 0)));
     }
     // mechas-orelha: saem dos lados, caem e viram a ponta para cima
-    const grampo = cor(cfg.corAcessorio || '3A2A3A');
+    const grampo = color(cfg.corAcessorio || '3A2A3A');
     for (const s of [-1, 1]) {
       for (let i = 0; i <= 14; i++) {
         const t = i / 14, cx = s * (8 + 11 * t), cy = 12 - 7.5 * t + 6 * t ** 4;
-        H.elipsoide(cx, cy, 0.5, 1.9, 3.6 - 1.8 * t, 2.4 - 0.9 * t,
+        H.ellipsoid(cx, cy, 0.5, 1.9, 3.6 - 1.8 * t, 2.4 - 0.9 * t,
           (x, y, z) => (celulaNaCabeca(x, y, z) ? null : tom(x, y, z, 12 + s, y < cy - 1.2 ? 0.6 : 0)));
       }
       const gx = s < 0 ? -15 : 13;
-      H.caixa(gx, 7, 1, gx + 2, 11, 4, (x, y) => (y === 8 ? misturar(grampo, 'FFFFFF', 0.3) : grampo));
+      H.box(gx, 7, 1, gx + 2, 11, 4, (x, y) => (y === 8 ? mix(grampo, 'FFFFFF', 0.3) : grampo));
     }
     franja(H, hc, FRANJA_VOLUMOSA);
   },
@@ -1772,48 +1909,48 @@ const CABELOS = {
     franja(H, hc, FRANJA_LADO);
     for (let y = -17; y < 10; y++) {
       const ph = Math.floor((y + 40) / 2) % 2, xc = ph ? 0 : -1;
-      H.caixa(xc - 1, y, -HZ - 3, xc + 2, y + 1, -HZ - 1, (x, yy, z) => (yy % 2 === 0 ? escurecer(hc(x, yy + 6, z, 3), 0.82) : hc(x, yy + 6, z, 3)));
+      H.box(xc - 1, y, -HZ - 3, xc + 2, y + 1, -HZ - 1, (x, yy, z) => (yy % 2 === 0 ? darken(hc(x, yy + 6, z, 3), 0.82) : hc(x, yy + 6, z, 3)));
     }
-    H.caixa(-2, -18, -HZ - 3, 2, -16, -HZ - 1, cor(cfg.corSuperior2));
-    H.elipsoide(-0.5, -20, -HZ - 2, 2, 2.5, 1.5, (x, y, z) => hc(x, y + 6, z, 9, true));
+    H.box(-2, -18, -HZ - 3, 2, -16, -HZ - 1, color(cfg.corSuperior2));
+    H.ellipsoid(-0.5, -20, -HZ - 2, 2, 2.5, 1.5, (x, y, z) => hc(x, y + 6, z, 9, true));
   },
 };
 
 // mecha de outra cor na franja (cfg.corMecha), por cima de qualquer cabelo
 function mechaCabelo(H, cfg) {
   if (!cfg.corMecha) return;
-  const c = cor(cfg.corMecha);
-  for (const e of H.v.values()) if (e.z >= HZ && (e.x === 1 || e.x === 2) && e.y >= 9)
-    H.set(e.x, e.y, e.z, escurecer(c, 0.9 + 0.1 * hash(e.x, e.y, 5)));
+  const c = color(cfg.corMecha);
+  for (const e of H.cells.values()) if (e.z >= HZ && (e.x === 1 || e.x === 2) && e.y >= 9)
+    H.set(e.x, e.y, e.z, darken(c, 0.9 + 0.1 * hash(e.x, e.y, 5)));
 }
 
 // ---------------- acessórios de cabeça ----------------
 function acessoriosCabeca(H, cfg, hc) {
-  const acc = new Set(cfg.acessorios || []), pele = cor(cfg.pele), ca = cor(cfg.corAcessorio);
+  const acc = new Set(cfg.acessorios || []), pele = color(cfg.pele), ca = color(cfg.corAcessorio);
   if (acc.has('orelhasElficas')) for (const s of [-1, 1]) for (let k = 0; k < 6; k++) {
     const x = s < 0 ? -9 - k : 8 + k, y0 = 6 + Math.floor(k * 0.6), y1 = 9 + Math.floor(k * 0.9);
     for (let y = y0; y < y1 + (k === 5 ? 1 : 0); y++) for (let z = -2; z < 0; z++)
-      H.set(x, y, z, z === -1 && k < 4 && y > y0 && y < y1 - 1 ? misturar(pele, 'D07070', 0.3) : pele);
+      H.set(x, y, z, z === -1 && k < 4 && y > y0 && y < y1 - 1 ? mix(pele, 'D07070', 0.3) : pele);
   }
   if (acc.has('orelhasFelinas')) for (const s of [-1, 1]) for (let k = 0; k < 6; k++) {
     const w = 6 - k, cx = s * 5.5 - 0.5;
     for (let x = Math.round(cx - w / 2); x < Math.round(cx - w / 2) + w; x++) for (let z = -2; z < 1; z++) {
       const borda = x === Math.round(cx - w / 2) || x === Math.round(cx - w / 2) + w - 1 || k >= 4;
-      H.set(x, 16 + k, z, z === 0 && !borda ? cor('F2A7B0') : hc(x, 16 + k, z, 9));
+      H.set(x, 16 + k, z, z === 0 && !borda ? color('F2A7B0') : hc(x, 16 + k, z, 9));
     }
   }
   if (acc.has('chifres')) for (const s of [-1, 1])
-    H.curva([[s * 4.5, 15, 3], [s * 5.5, 18, 3], [s * 6.5, 20.5, 0.5], [s * 6.8, 21.5, -2.5], [s * 6.2, 21.8, -5]], 1.9, 0.5,
-      (x, y, z, t) => misturar(ca, misturar(ca, 'E8D8C0', 0.6), t));
+    H.curve([[s * 4.5, 15, 3], [s * 5.5, 18, 3], [s * 6.5, 20.5, 0.5], [s * 6.8, 21.5, -2.5], [s * 6.2, 21.8, -5]], 1.9, 0.5,
+      (x, y, z, t) => mix(ca, mix(ca, 'E8D8C0', 0.6), t));
   // chifres curvos (de cabra): sobem, curvam para trás e descem; corAcessorio2 pinta o da esquerda
   if (acc.has('chifresCurvos')) for (const s of [-1, 1]) {
-    const base = s < 0 ? ca : cor(cfg.corAcessorio2 || cfg.corAcessorio), clara = misturar(base, 'FFFFFF', 0.28);
-    H.curva([[s * 5, 15, 1], [s * 6.2, 18, 0.5], [s * 8.2, 19.4, -1.2], [s * 10.2, 18.8, -2.8], [s * 11.2, 16.8, -3], [s * 11, 14.8, -1.8], [s * 10.2, 13.6, -0.6]],
-      2, 0.55, (x, y, z, t) => (Math.floor(t * 14) % 3 === 2 ? clara : misturar(base, escurecer(base, 0.75), t)));
+    const base = s < 0 ? ca : color(cfg.corAcessorio2 || cfg.corAcessorio), clara = mix(base, 'FFFFFF', 0.28);
+    H.curve([[s * 5, 15, 1], [s * 6.2, 18, 0.5], [s * 8.2, 19.4, -1.2], [s * 10.2, 18.8, -2.8], [s * 11.2, 16.8, -3], [s * 11, 14.8, -1.8], [s * 10.2, 13.6, -0.6]],
+      2, 0.55, (x, y, z, t) => (Math.floor(t * 14) % 3 === 2 ? clara : mix(base, darken(base, 0.75), t)));
   }
   if (acc.has('chifresCarneiro')) for (const s of [-1, 1]) {
     const pts = []; for (let i = 0; i <= 14; i++) { const a = i / 14 * Math.PI * 1.7; pts.push([s * (8.5 + i * 0.22), 12 + 4.2 * Math.cos(a), -0.5 - 4.2 * Math.sin(a)]); }
-    H.curva([[s * 6, 15, 1], ...pts], 2.2, 0.8, (x, y, z, t) => (Math.floor(t * 18) % 2 ? cor('C8B48C') : cor('A8946C')));
+    H.curve([[s * 6, 15, 1], ...pts], 2.2, 0.8, (x, y, z, t) => (Math.floor(t * 18) % 2 ? color('C8B48C') : color('A8946C')));
   }
   if (acc.has('barba')) {
     for (let x = -8; x < 8; x++) for (let y = -6; y < 9; y++) for (let z = 3; z < HZ + 2; z++) {
@@ -1835,7 +1972,7 @@ function acessoriosCabeca(H, cfg, hc) {
 // ======================================================================================
 const naFranja = (x, y, z) => (z === HZ || z === HZ + 1) && Math.abs(x + 0.5) <= 7.5 && y < 15;
 function cortar(H, yMin, manter) {
-  for (const k of [...H.v.keys()]) { const e = H.v.get(k); if (e.y >= yMin && !(manter && manter(e.x, e.y, e.z))) H.v.delete(k); }
+  for (const k of [...H.cells.keys()]) { const e = H.cells.get(k); if (e.y >= yMin && !(manter && manter(e.x, e.y, e.z))) H.cells.delete(k); }
 }
 const CABECAS = {
   nenhum() {},
@@ -1843,12 +1980,12 @@ const CABECAS = {
     cortar(H, 15, naFranja);
     for (let x = -14; x < 14; x++) for (let z = -14; z < 14; z++) {
       const d = Math.hypot(x + 0.5, z + 0.5);
-      if (d <= 13.5) H.set(x, 15, z, d > 12.4 ? escurecer(c1, 0.75) : c1);
+      if (d <= 13.5) H.set(x, 15, z, d > 12.4 ? darken(c1, 0.75) : c1);
     }
     for (let y = 16; y < 34; y++) {
       const t = (y - 16) / 18, r = 9.6 * (1 - t) + 0.7, cz = -t * t * 8;
       for (let x = -11; x < 11; x++) for (let z = -18; z < 11; z++)
-        if (Math.hypot(x + 0.5, z + 0.5 - cz) <= r) H.set(x, y, z, y <= 17 ? c2 : misturar(escurecer(c1, 0.8), c1, t + 0.2));
+        if (Math.hypot(x + 0.5, z + 0.5 - cz) <= r) H.set(x, y, z, y <= 17 ? c2 : mix(darken(c1, 0.8), c1, t + 0.2));
     }
     for (const [x, y] of [[3, 21], [2, 22], [4, 22], [3, 23], [3, 22]]) H.set(x, y, Math.round(Math.sqrt(Math.max(0, 9.6 * 9.6 * Math.pow(1 - (y - 16) / 18, 2) - 9))) - 1, c2);
   },
@@ -1858,12 +1995,12 @@ const CABECAS = {
       const t = (y - 14) / 8, rx = 9.9 - t * 6, rz = 10.3 - t * 4.5, cz = -t * 4;
       for (let x = -11; x < 11; x++) for (let z = -16; z < 12; z++) {
         const q = ((x + 0.5) / rx) ** 2 + ((z + 0.5 - cz) / rz) ** 2;
-        if (q <= 1) H.set(x, y, z, y === 15 ? escurecer(c1, 0.75) : misturar(escurecer(c1, 0.85), c1, t));
+        if (q <= 1) H.set(x, y, z, y === 15 ? darken(c1, 0.75) : mix(darken(c1, 0.85), c1, t));
       }
     }
-    for (let x = -8; x < 8; x++) for (let z = 8; z < 12; z++) H.set(x, 14 + (z > 9 ? 1 : 0), z, escurecer(c1, 0.8));   // aba da frente
-    H.linha(6, 17, -1, 12, 27, -9, 1.1, 0.4, c2);                                                          // pena
-    H.linha(6.5, 18, -1.5, 11, 25, -8, 0.6, 0.3, misturar(c2, 'FFFFFF', 0.35));
+    for (let x = -8; x < 8; x++) for (let z = 8; z < 12; z++) H.set(x, 14 + (z > 9 ? 1 : 0), z, darken(c1, 0.8));   // aba da frente
+    H.line(6, 17, -1, 12, 27, -9, 1.1, 0.4, c2);                                                          // pena
+    H.line(6.5, 18, -1.5, 11, 25, -8, 0.6, 0.3, mix(c2, 'FFFFFF', 0.35));
   },
   capuz(H, c1) {
     cortar(H, 0, naFranja);
@@ -1875,7 +2012,7 @@ const CABECAS = {
       if (!ok && y < 0 && (Math.abs(x + 0.5) >= 6.5 || z <= -5 || z >= 5) && Math.abs(x + 0.5) <= 10.5 && z >= -9 && z <= 7) ok = true;   // gola
       if (!ok) continue;
       const borda = z >= 3 && Math.abs(x + 0.5) <= 8.5 && y <= 14 && y >= 0;
-      H.set(x, y, z, borda ? escurecer(c1, 0.6) : misturar(escurecer(c1, 0.82), c1, (y + 2) / 20));
+      H.set(x, y, z, borda ? darken(c1, 0.6) : mix(darken(c1, 0.82), c1, (y + 2) / 20));
     }
   },
   elmo(H, c1, c2) {
@@ -1885,34 +2022,34 @@ const CABECAS = {
       const nasal = Math.abs(x + 0.5) < 1 && y >= 5;
       if (z >= 4 && Math.abs(x + 0.5) <= 6.5 && y <= 11 && !nasal) continue;
       const rebite = (y === 4 || y === 13) && (x + z) % 4 === 0;
-      H.set(x, y, z, rebite ? misturar(c1, 'FFFFFF', 0.45) : y >= 15 ? misturar(c1, 'FFFFFF', 0.15) : y <= 3 ? escurecer(c1, 0.75) : c1);
+      H.set(x, y, z, rebite ? mix(c1, 'FFFFFF', 0.45) : y >= 15 ? mix(c1, 'FFFFFF', 0.15) : y <= 3 ? darken(c1, 0.75) : c1);
     }
-    for (let z = -9; z < 7; z++) { const h = 3 - Math.abs(z + 1) * 0.2; for (let y = 18; y < 18 + h; y++) for (const x of [-1, 0]) H.set(x, y, z, escurecer(c2, 0.85 + 0.2 * hash(x, y, z))); }
+    for (let z = -9; z < 7; z++) { const h = 3 - Math.abs(z + 1) * 0.2; for (let y = 18; y < 18 + h; y++) for (const x of [-1, 0]) H.set(x, y, z, darken(c2, 0.85 + 0.2 * hash(x, y, z))); }
   },
   elmoViking(H, c1, c2) {
     cortar(H, 11, naFranja);
     for (let x = -11; x < 11; x++) for (let y = 11; y < 20; y++) for (let z = -11; z < 11; z++) {
       if (celulaNaCabeca(x, y, z)) continue;
       if (sdfCab(x, y, z, 10, 10, 9.4, 5) > 0) continue;
-      H.set(x, y, z, y <= 12 ? c2 : misturar(c1, 'FFFFFF', (y - 12) * 0.03));
+      H.set(x, y, z, y <= 12 ? c2 : mix(c1, 'FFFFFF', (y - 12) * 0.03));
     }
-    H.caixa(-1, 5, 7, 1, 12, 9, c1);
-    for (const s of [-1, 1]) H.curva([[s * 9.5, 13, 0], [s * 12.5, 15, 0], [s * 14.5, 19, -1], [s * 15, 23, -2.5]], 2.2, 0.6, (x, y, z, t) => misturar('E9DEC6', 'FFFFFF', t * 0.6));
+    H.box(-1, 5, 7, 1, 12, 9, c1);
+    for (const s of [-1, 1]) H.curve([[s * 9.5, 13, 0], [s * 12.5, 15, 0], [s * 14.5, 19, -1], [s * 15, 23, -2.5]], 2.2, 0.6, (x, y, z, t) => mix('E9DEC6', 'FFFFFF', t * 0.6));
   },
   coroa(H, c1, c2) {
     for (let x = -9; x < 9; x++) for (let z = -8; z < 8; z++) {
       if (!(x === -9 || x === 8 || z === -8 || z === 7)) continue;
-      H.set(x, 16, z, escurecer(c1, 0.8)); H.set(x, 17, z, (x + z) % 4 === 0 ? c2 : c1);
-      if ((x + z + 40) % 3 === 0) { H.set(x, 18, z, c1); H.set(x, 19, z, misturar(c1, 'FFFFFF', 0.3)); }
+      H.set(x, 16, z, darken(c1, 0.8)); H.set(x, 17, z, (x + z) % 4 === 0 ? c2 : c1);
+      if ((x + z + 40) % 3 === 0) { H.set(x, 18, z, c1); H.set(x, 19, z, mix(c1, 'FFFFFF', 0.3)); }
     }
   },
   bandana(H, c1) {
     for (let x = -10; x < 10; x++) for (let y = 12; y < 14; y++) for (let z = -10; z < 10; z++) {
       if (celulaNaCabeca(x, y, z)) continue;
-      if (sdfCab(x, y, z, 9, 9, 8, 5) <= 0 || encosta(x, y, z) || H.tem(x, y, z)) H.set(x, y, z, y === 12 ? escurecer(c1, 0.85) : c1);
+      if (sdfCab(x, y, z, 9, 9, 8, 5) <= 0 || encosta(x, y, z) || H.has(x, y, z)) H.set(x, y, z, y === 12 ? darken(c1, 0.85) : c1);
     }
-    H.caixa(-1, 11, -11, 1, 15, -9, escurecer(c1, 0.8));
-    H.caixa(-2, 5, -11, -1, 11, -10, c1); H.caixa(1, 6, -11, 2, 11, -10, c1);
+    H.box(-1, 11, -11, 1, 15, -9, darken(c1, 0.8));
+    H.box(-2, 5, -11, -1, 11, -10, c1); H.box(1, 6, -11, 2, 11, -10, c1);
   },
 };
 
@@ -1966,12 +2103,12 @@ function resolver(nome, cfg) {
   const mapa = { S1: cfg.corSuperior1, S2: cfg.corSuperior2, I1: cfg.corInferior1, I2: cfg.corInferior2, Z: cfg.corSapatos, L: cfg.corLuvas };
   const base = nome.replace(/[+-]$/, '');
   if (mapa[base]) {
-    if (nome.endsWith('+')) return misturar(mapa[base], 'FFFFFF', 0.25);
-    if (nome.endsWith('-')) return escurecer(mapa[base], 0.7);
-    return cor(mapa[base]);
+    if (nome.endsWith('+')) return mix(mapa[base], 'FFFFFF', 0.25);
+    if (nome.endsWith('-')) return darken(mapa[base], 0.7);
+    return color(mapa[base]);
   }
-  if (nome === 'pele') return cor(cfg.pele);
-  return cor(BASE[nome] || nome);
+  if (nome === 'pele') return color(cfg.pele);
+  return color(BASE[nome] || nome);
 }
 
 // armas/basicas.js — as 10 armas básicas, uma por arquétipo (o id da básica é o id do arquétipo).
@@ -1979,25 +2116,25 @@ function resolver(nome, cfg) {
 // seu arquétipo. cor1 = metal / lâmina / madeira principal; cor2 = detalhe / empunhadura.
 
 
-const claro = (c, t = 0.35) => misturar(c, 'FFFFFF', t);
+const claro = (c, t = 0.35) => mix(c, 'FFFFFF', t);
 const OURO = 'C9A227';
 
 // empunhadura enrolada (faixas alternadas) ao longo de y0..y1, seção 2×2
 function cabo(V, y0, y1, c, faixas = true) {
-  V.caixa(-1, y0, -1, 1, y1, 1, (x, y) => (faixas && (y & 1) ? escurecer(c, 0.78) : c));
+  V.box(-1, y0, -1, 1, y1, 1, (x, y) => (faixas && (y & 1) ? darken(c, 0.78) : c));
 }
 // lâmina reta de y0 a y1, largura 2·m (em z), 2 de espessura; fio claro, sulco central escuro
 function lamina(V, y0, y1, m, c, sulco = true) {
-  V.caixa(-1, y0, -m, 1, y1, m, (x, y, z) => {
+  V.box(-1, y0, -m, 1, y1, m, (x, y, z) => {
     if (z === -m || z === m - 1) return claro(c, 0.38);
-    if (sulco && y < y1 - 3 && m > 1 && (z === -1 || z === 0) && x === 0) return escurecer(c, 0.82);
+    if (sulco && y < y1 - 3 && m > 1 && (z === -1 || z === 0) && x === 0) return darken(c, 0.82);
     return c;
   });
 }
 // ponta afinando: a cada `passo` voxels, a largura cai 1
 function ponta(V, y0, m, c, passo = 2) {
   let y = y0;
-  for (let w = m; w > 0; w--) { V.caixa(-1, y, -w, 1, y + passo, w, (x, yy, z) => (z === -w || z === w - 1 ? claro(c, 0.38) : c)); y += passo; }
+  for (let w = m; w > 0; w--) { V.box(-1, y, -w, 1, y + passo, w, (x, yy, z) => (z === -w || z === w - 1 ? claro(c, 0.38) : c)); y += passo; }
   return y;
 }
 
@@ -2006,9 +2143,9 @@ const BASICAS = [
     id: 'espada1M', arquetipo: 'espada1M', nome: 'Espada', cores: ['C8CED6', '6B4423'],
     construir({ cor1, cor2 }) {
       const V = new Voxels();
-      V.caixa(-1, -4, -2, 1, -2, 2, (x, y, z) => (y === -4 && Math.abs(z + 0.5) > 1 ? null : escurecer(cor1, 0.7)));   // pomo
+      V.box(-1, -4, -2, 1, -2, 2, (x, y, z) => (y === -4 && Math.abs(z + 0.5) > 1 ? null : darken(cor1, 0.7)));   // pomo
       cabo(V, -2, 2, cor2);
-      V.caixa(-1, 2, -3, 1, 3, 3, (x, y, z) => (Math.abs(z + 0.5) > 2 ? claro(escurecer(cor1, 0.75), 0.2) : escurecer(cor1, 0.75)));   // guarda
+      V.box(-1, 2, -3, 1, 3, 3, (x, y, z) => (Math.abs(z + 0.5) > 2 ? claro(darken(cor1, 0.75), 0.2) : darken(cor1, 0.75)));   // guarda
       lamina(V, 3, 21, 2, cor1);
       ponta(V, 21, 2, cor1, 2);
       return { voxels: V };
@@ -2018,11 +2155,11 @@ const BASICAS = [
     id: 'espada2M', arquetipo: 'espada2M', nome: 'Montante', cores: ['B9C1CA', '3A2A2A'],
     construir({ cor1, cor2 }) {
       const V = new Voxels();
-      V.caixa(-1, -7, -2, 1, -5, 2, (x, y, z) => (y === -7 && Math.abs(z + 0.5) > 1 ? null : OURO));   // pomo
+      V.box(-1, -7, -2, 1, -5, 2, (x, y, z) => (y === -7 && Math.abs(z + 0.5) > 1 ? null : OURO));   // pomo
       cabo(V, -5, 2, cor2);
-      V.caixa(-1, 2, -4, 1, 4, 4, (x, y, z) => (y === 3 && Math.abs(z + 0.5) < 2.5 ? null : (Math.abs(z + 0.5) > 2.5 ? claro(OURO, 0.2) : OURO)));   // guarda
-      V.caixa(-1, 3, -1, 1, 4, 1, OURO);
-      V.caixa(-1, 4, -1, 1, 7, 1, escurecer(cor1, 0.85));   // ricasso
+      V.box(-1, 2, -4, 1, 4, 4, (x, y, z) => (y === 3 && Math.abs(z + 0.5) < 2.5 ? null : (Math.abs(z + 0.5) > 2.5 ? claro(OURO, 0.2) : OURO)));   // guarda
+      V.box(-1, 3, -1, 1, 4, 1, OURO);
+      V.box(-1, 4, -1, 1, 7, 1, darken(cor1, 0.85));   // ricasso
       lamina(V, 7, 33, 2, cor1);
       ponta(V, 33, 2, cor1, 3);
       return { voxels: V };
@@ -2037,15 +2174,15 @@ const BASICAS = [
         const r = Math.hypot(x + 0.5, y + 0.5);
         if (r > 8.6) continue;
         const aro = r > 7.3, cravo = !aro && r > 6 && hash(Math.round(Math.atan2(y + 0.5, x + 0.5) * 2.5), 7) > 0.6 && Math.abs(r - 6.6) < 0.5;
-        const tabua = escurecer(cor1, ((x + 9) >> 2) & 1 ? 0.86 : 1);
-        V.set(x, y, 3, aro ? escurecer(cor2, 0.8) : tabua);
-        V.set(x, y, 4, aro ? cor2 : cravo ? claro(cor2, 0.3) : (Math.abs(x + 0.5) < 1 || Math.abs(y + 0.5) < 1) && r < 6 ? escurecer(cor1, 0.7) : tabua);
+        const tabua = darken(cor1, ((x + 9) >> 2) & 1 ? 0.86 : 1);
+        V.set(x, y, 3, aro ? darken(cor2, 0.8) : tabua);
+        V.set(x, y, 4, aro ? cor2 : cravo ? claro(cor2, 0.3) : (Math.abs(x + 0.5) < 1 || Math.abs(y + 0.5) < 1) && r < 6 ? darken(cor1, 0.7) : tabua);
       }
-      V.elipsoide(0, 0, 5, 2.6, 2.6, 1.6, (x, y, z) => (z >= 6 ? claro(cor2, 0.3) : cor2));   // umbo
-      for (const k of [...V.v.keys()]) { const e = V.v.get(k); if (e.z >= 7 || e.z < 3) V.v.delete(k); }
+      V.ellipsoid(0, 0, 5, 2.6, 2.6, 1.6, (x, y, z) => (z >= 6 ? claro(cor2, 0.3) : cor2));   // umbo
+      for (const k of [...V.cells.keys()]) { const e = V.cells.get(k); if (e.z >= 7 || e.z < 3) V.cells.delete(k); }
       // alça (atravessa o punho) e suportes até a tábua
-      V.caixa(-1, -3, -1, 1, 3, 1, (x, y) => (y & 1 ? escurecer('6B4423', 0.8) : '6B4423'));
-      V.caixa(-1, -3, 1, 1, -2, 3, escurecer(cor2, 0.7)); V.caixa(-1, 2, 1, 1, 3, 3, escurecer(cor2, 0.7));
+      V.box(-1, -3, -1, 1, 3, 1, (x, y) => (y & 1 ? darken('6B4423', 0.8) : '6B4423'));
+      V.box(-1, -3, 1, 1, -2, 3, darken(cor2, 0.7)); V.box(-1, 2, 1, 1, 3, 3, darken(cor2, 0.7));
       return { voxels: V };
     },
   },
@@ -2053,12 +2190,12 @@ const BASICAS = [
     id: 'lanca', arquetipo: 'lanca', nome: 'Lança', cores: ['9AA3AD', '7A5230'],
     construir({ cor1, cor2 }) {
       const V = new Voxels();
-      V.caixa(-1, -14, -1, 1, -12, 1, escurecer(cor1, 0.7));   // ponteira
-      V.caixa(-1, -12, -1, 1, 30, 1, (x, y, z) => (y >= -2 && y < 2 ? ((y & 1) ? escurecer(cor2, 0.6) : escurecer(cor2, 0.75)) : escurecer(cor2, 0.95 + 0.1 * hash(x, y >> 2, z))));
-      V.caixa(-1, 28, -2, 1, 29, 2, OURO);   // anel
-      V.caixa(-1, 30, -1, 1, 32, 1, escurecer(cor1, 0.75));   // alvado
+      V.box(-1, -14, -1, 1, -12, 1, darken(cor1, 0.7));   // ponteira
+      V.box(-1, -12, -1, 1, 30, 1, (x, y, z) => (y >= -2 && y < 2 ? ((y & 1) ? darken(cor2, 0.6) : darken(cor2, 0.75)) : darken(cor2, 0.95 + 0.1 * hash(x, y >> 2, z))));
+      V.box(-1, 28, -2, 1, 29, 2, OURO);   // anel
+      V.box(-1, 30, -1, 1, 32, 1, darken(cor1, 0.75));   // alvado
       const perfil = [2, 3, 3, 2, 2, 1, 1, 1];
-      perfil.forEach((w, i) => V.caixa(-1, 32 + i, -w, 1, 33 + i, w, (x, y, z) => (z === -w || z === w - 1 ? claro(cor1, 0.4) : cor1)));
+      perfil.forEach((w, i) => V.box(-1, 32 + i, -w, 1, 33 + i, w, (x, y, z) => (z === -w || z === w - 1 ? claro(cor1, 0.4) : cor1)));
       return { voxels: V };
     },
   },
@@ -2066,18 +2203,18 @@ const BASICAS = [
     id: 'machado2M', arquetipo: 'machado2M', nome: 'Machado de guerra', cores: ['A9B0B8', '6B4423'],
     construir({ cor1, cor2 }) {
       const V = new Voxels();
-      V.caixa(-1, -6, -1, 1, -5, 1, escurecer(cor1, 0.7));
-      V.caixa(-1, -5, -1, 1, 21, 1, (x, y) => (y >= -5 && y < 2 ? ((y & 1) ? escurecer(cor2, 0.6) : escurecer(cor2, 0.75)) : cor2));
-      V.caixa(-1, 14, -2, 1, 22, 2, escurecer(cor1, 0.8));   // olho
-      V.caixa(-1, 21, -1, 1, 23, 1, escurecer(cor1, 0.7));   // topo
+      V.box(-1, -6, -1, 1, -5, 1, darken(cor1, 0.7));
+      V.box(-1, -5, -1, 1, 21, 1, (x, y) => (y >= -5 && y < 2 ? ((y & 1) ? darken(cor2, 0.6) : darken(cor2, 0.75)) : cor2));
+      V.box(-1, 14, -2, 1, 22, 2, darken(cor1, 0.8));   // olho
+      V.box(-1, 21, -1, 1, 23, 1, darken(cor1, 0.7));   // topo
       // lâmina em cunha (abre para a frente, +Z), com fio claro
       for (let z = 2; z < 9; z++) {
         const h = 2.5 + (z - 2) * 0.6;
-        for (let y = Math.round(18 - h); y < Math.round(18 + h); y++) V.caixa(-1, y, z, 1, y + 1, z + 1, z >= 7 ? claro(cor1, 0.4) : cor1);
+        for (let y = Math.round(18 - h); y < Math.round(18 + h); y++) V.box(-1, y, z, 1, y + 1, z + 1, z >= 7 ? claro(cor1, 0.4) : cor1);
       }
       // esporão atrás
-      V.caixa(-1, 16, -4, 1, 20, -2, escurecer(cor1, 0.85)); V.caixa(-1, 17, -4, 1, 19, -3, null);
-      for (const k of [...V.v.keys()]) { const e = V.v.get(k); if (e.z === -4 && (e.y < 17 || e.y > 18)) V.v.delete(k); }
+      V.box(-1, 16, -4, 1, 20, -2, darken(cor1, 0.85)); V.box(-1, 17, -4, 1, 19, -3, null);
+      for (const k of [...V.cells.keys()]) { const e = V.cells.get(k); if (e.z === -4 && (e.y < 17 || e.y > 18)) V.cells.delete(k); }
       return { voxels: V };
     },
   },
@@ -2086,11 +2223,11 @@ const BASICAS = [
     construir({ cor1, cor2 }) {
       const V = new Voxels();
       const pts = [[0, 2, 0], [0, 7, 1], [0, 12, 0.6], [0, 15.5, -1.8], [0, 17.5, -4.6]];
-      V.curva(pts, 1.05, 0.55, (x, y, z) => escurecer(cor1, 0.9 + 0.12 * hash(y, z, 3)));
-      V.curva(pts.map(([x, y, z]) => [x, -y, z]), 1.05, 0.55, (x, y, z) => escurecer(cor1, 0.9 + 0.12 * hash(y, z, 3)));
+      V.curve(pts, 1.05, 0.55, (x, y, z) => darken(cor1, 0.9 + 0.12 * hash(y, z, 3)));
+      V.curve(pts.map(([x, y, z]) => [x, -y, z]), 1.05, 0.55, (x, y, z) => darken(cor1, 0.9 + 0.12 * hash(y, z, 3)));
       cabo(V, -3, 3, cor2);
-      for (const s of [1, -1]) V.caixa(-1, s > 0 ? 16 : -18, -6, 1, s > 0 ? 18 : -16, -4, escurecer(cor2, 0.9));   // pontas (onde a corda prende)
-      for (const k of [...V.v.keys()]) { const e = V.v.get(k); if (e.x < -2 || e.x > 1 || e.z < -6 || e.z > 2 || e.y < -19 || e.y > 18) V.v.delete(k); }
+      for (const s of [1, -1]) V.box(-1, s > 0 ? 16 : -18, -6, 1, s > 0 ? 18 : -16, -4, darken(cor2, 0.9));   // pontas (onde a corda prende)
+      for (const k of [...V.cells.keys()]) { const e = V.cells.get(k); if (e.x < -2 || e.x > 1 || e.z < -6 || e.z > 2 || e.y < -19 || e.y > 18) V.cells.delete(k); }
       return { voxels: V };
     },
   },
@@ -2098,17 +2235,17 @@ const BASICAS = [
     id: 'besta', arquetipo: 'besta', nome: 'Besta', cores: ['6B4423', '7D8691'],
     construir({ cor1, cor2 }) {
       const V = new Voxels();
-      V.caixa(-1, -1, -2, 1, 1, 1, escurecer(cor1, 0.8));                 // empunhadura (vertical, atravessa o punho)
-      V.caixa(-1, -2, 1, 1, 15, 3, (x, y) => (y < 0 ? escurecer(cor1, 0.85) : cor1));   // coronha e trilho
-      V.caixa(-1, 3, -1, 1, 8, 1, escurecer(cor1, 0.8));                  // pega da frente (pegada secundária)
-      V.caixa(-1, -1, -3, 1, 0, -2, cor2);                                // gatilho
+      V.box(-1, -1, -2, 1, 1, 1, darken(cor1, 0.8));                 // empunhadura (vertical, atravessa o punho)
+      V.box(-1, -2, 1, 1, 15, 3, (x, y) => (y < 0 ? darken(cor1, 0.85) : cor1));   // coronha e trilho
+      V.box(-1, 3, -1, 1, 8, 1, darken(cor1, 0.8));                  // pega da frente (pegada secundária)
+      V.box(-1, -1, -3, 1, 0, -2, cor2);                                // gatilho
       // arco da besta (prod), com as pontas para trás
-      for (let x = -6; x < 6; x++) { const ax = Math.abs(x + 0.5), y = 14 - (ax > 3 ? 1 : 0) - (ax > 5 ? 1 : 0); V.caixa(x, y, 1, x + 1, y + 1, 3, ax > 5 ? escurecer(cor2, 0.7) : cor2); }
+      for (let x = -6; x < 6; x++) { const ax = Math.abs(x + 0.5), y = 14 - (ax > 3 ? 1 : 0) - (ax > 5 ? 1 : 0); V.box(x, y, 1, x + 1, y + 1, 3, ax > 5 ? darken(cor2, 0.7) : cor2); }
       // corda: das pontas até a trava
-      for (const s of [-1, 1]) V.linha(s * 5.5, 12.5, 2.5, s * 1, 5.5, 2.5, 0.2, 0.2, 'E8E2D0');
-      V.caixa(-1, 4, 3, 1, 6, 4, cor2);   // trava
-      V.caixa(0, 6, 3, 1, 16, 4, '8B5A2B'); V.set(0, 16, 3, claro(cor2, 0.3)); V.set(0, 17, 3, claro(cor2, 0.3));   // virote
-      for (const k of [...V.v.keys()]) { const e = V.v.get(k); if (e.z < -3 || e.z > 3) V.v.delete(k); }
+      for (const s of [-1, 1]) V.line(s * 5.5, 12.5, 2.5, s * 1, 5.5, 2.5, 0.2, 0.2, 'E8E2D0');
+      V.box(-1, 4, 3, 1, 6, 4, cor2);   // trava
+      V.box(0, 6, 3, 1, 16, 4, '8B5A2B'); V.set(0, 16, 3, claro(cor2, 0.3)); V.set(0, 17, 3, claro(cor2, 0.3));   // virote
+      for (const k of [...V.cells.keys()]) { const e = V.cells.get(k); if (e.z < -3 || e.z > 3) V.cells.delete(k); }
       return { voxels: V };
     },
   },
@@ -2116,11 +2253,11 @@ const BASICAS = [
     id: 'cajado', arquetipo: 'cajado', nome: 'Cajado', cores: ['7A5230', '5FD4E8'],
     construir({ cor1, cor2 }) {
       const V = new Voxels();
-      V.caixa(-1, -16, -1, 1, -15, 1, escurecer(cor1, 0.6));
-      V.caixa(-1, -15, -1, 1, 24, 1, (x, y, z) => (y >= -2 && y < 2 ? escurecer(cor1, (y & 1) ? 0.6 : 0.72) : escurecer(cor1, 0.9 + 0.15 * hash(x, y >> 1, z, 5))));
-      V.caixa(-2, 23, -2, 2, 25, 2, escurecer(cor1, 0.8));   // copa
-      for (const [x, z] of [[-2, -2], [1, -2], [-2, 1], [1, 1]]) V.caixa(x, 25, z, x + 1, 29, z + 1, (xx, y) => (y === 28 ? escurecer(cor1, 0.7) : escurecer(cor1, 0.85)));   // garras
-      V.caixa(-1, 25, -1, 1, 29, 1, (x, y, z) => (y === 25 || y === 28 ? cor2 : claro(cor2, 0.45)), true);   // gema (brilho)
+      V.box(-1, -16, -1, 1, -15, 1, darken(cor1, 0.6));
+      V.box(-1, -15, -1, 1, 24, 1, (x, y, z) => (y >= -2 && y < 2 ? darken(cor1, (y & 1) ? 0.6 : 0.72) : darken(cor1, 0.9 + 0.15 * hash(x, y >> 1, z, 5))));
+      V.box(-2, 23, -2, 2, 25, 2, darken(cor1, 0.8));   // copa
+      for (const [x, z] of [[-2, -2], [1, -2], [-2, 1], [1, 1]]) V.box(x, 25, z, x + 1, 29, z + 1, (xx, y) => (y === 28 ? darken(cor1, 0.7) : darken(cor1, 0.85)));   // garras
+      V.box(-1, 25, -1, 1, 29, 1, (x, y, z) => (y === 25 || y === 28 ? cor2 : claro(cor2, 0.45)), true);   // gema (brilho)
       return { voxels: V };
     },
   },
@@ -2128,11 +2265,11 @@ const BASICAS = [
     id: 'adaga', arquetipo: 'adaga', nome: 'Adaga', cores: ['D0D6DC', '5A3A22'],
     construir({ cor1, cor2 }) {
       const V = new Voxels();
-      V.caixa(-1, -3, -1, 1, -2, 1, OURO);
+      V.box(-1, -3, -1, 1, -2, 1, OURO);
       cabo(V, -2, 2, cor2);
-      V.caixa(-1, 2, -3, 1, 3, 3, (x, y, z) => (Math.abs(z + 0.5) > 2 ? claro(OURO, 0.2) : OURO));
+      V.box(-1, 2, -3, 1, 3, 3, (x, y, z) => (Math.abs(z + 0.5) > 2 ? claro(OURO, 0.2) : OURO));
       lamina(V, 3, 10, 1, cor1, false);
-      V.caixa(-1, 10, -1, 1, 12, 0, claro(cor1, 0.38)); V.caixa(-1, 10, 0, 1, 11, 1, cor1); V.set(0, 12, -1, claro(cor1, 0.38));
+      V.box(-1, 10, -1, 1, 12, 0, claro(cor1, 0.38)); V.box(-1, 10, 0, 1, 11, 1, cor1); V.set(0, 12, -1, claro(cor1, 0.38));
       return { voxels: V };
     },
   },
@@ -2140,10 +2277,10 @@ const BASICAS = [
     id: 'varinha', arquetipo: 'varinha', nome: 'Varinha', cores: ['5A3A22', 'E8D06A'],
     construir({ cor1, cor2 }) {
       const V = new Voxels();
-      V.caixa(-1, -4, -1, 1, -3, 1, cor2);
-      V.caixa(-1, -3, -1, 1, 3, 1, (x, y) => (y === 2 ? cor2 : (y & 1) ? escurecer(cor1, 0.8) : cor1));
-      V.caixa(-1, 3, -1, 0, 13, 0, (x, y) => escurecer(cor1, 1.1 - y * 0.02));   // haste fina
-      V.caixa(-1, 13, -1, 1, 15, 1, (x, y, z) => (x + y + z) & 1 ? cor2 : claro(cor2, 0.5), true);   // ponta (brilho)
+      V.box(-1, -4, -1, 1, -3, 1, cor2);
+      V.box(-1, -3, -1, 1, 3, 1, (x, y) => (y === 2 ? cor2 : (y & 1) ? darken(cor1, 0.8) : cor1));
+      V.box(-1, 3, -1, 0, 13, 0, (x, y) => darken(cor1, 1.1 - y * 0.02));   // haste fina
+      V.box(-1, 13, -1, 1, 15, 1, (x, y, z) => (x + y + z) & 1 ? cor2 : claro(cor2, 0.5), true);   // ponta (brilho)
       V.set(-1, 15, -1, claro(cor2, 0.6), true);
       return { voxels: V };
     },
@@ -3164,11 +3301,11 @@ function contexto(cfg, { assar = 0 } = {}) {
   const m = medidas(cfg);
   const R = { ...(SUPERIORES[cfg.superior] || SUPERIORES.tunica), ...(INFERIORES[cfg.inferior] || INFERIORES.calca),
               ...(SAPATOS[cfg.sapatos] || SAPATOS.botas), ...(LUVAS[cfg.luvas] || LUVAS.nenhuma) };
-  const pele = cor(cfg.pele), hc = corDeCabelo(cfg.corCabelo, cfg.corCabelo2), acc = new Set(cfg.acessorios || []);
+  const pele = color(cfg.pele), hc = corDeCabelo(cfg.corCabelo, cfg.corCabelo2), acc = new Set(cfg.acessorios || []);
   const rr = (n) => resolver(R[n], cfg);
-  const mats = materiais(S, assar ? 0 : 0.04);
+  const mats = materials(S, assar ? 0 : 0.04);
   const malhaDe = (v) => {
-    const g = v.geometria({ tamanho: S, origem: 'nenhuma', assarRuido: assar });
+    const g = v.geometry({ size: S, origin: 'none', bakeNoise: assar });
     const me = new THREE.Mesh(g, mats); me.castShadow = true; me.receiveShadow = true; return me;
   };
   const [tx0, tx1] = faixa(m.tw), [tz0, tz1] = faixa(m.td), tL = m.tronco;
@@ -3179,23 +3316,23 @@ function contexto(cfg, { assar = 0 } = {}) {
 function malhasTronco(ctx) {
   const { cfg, m, R, pele, acc, rr, mats, malhaDe, tx0, tx1, tz0, tz1, tL, GAP } = ctx;
   const T = new Voxels();
-  T.caixa(tx0, 0, tz0, tx1, tL, tz1, pele);
-  T.caixa(-2, tL, -1, 2, tL + 2, 1, escurecer(pele, 0.94));
+  T.box(tx0, 0, tz0, tx1, tL, tz1, pele);
+  T.box(-2, tL, -1, 2, tL + 2, 1, darken(pele, 0.94));
   const peitoY0 = Math.max(3, tL - 10) + 1, peitoY1 = tL - 3;
   // ombros: presos ao tronco, cobrem o topo dos braços
   const [oz0, oz1] = faixa(m.bd);
   const ombroE = tx1 + GAP + m.bw, ombroD = tx0 - GAP - m.bw;
   const ehOmbro = (x) => x < tx0 || x >= tx1;
-  T.caixa(tx1, tL - 3, oz0, tx1 + GAP, tL - 2, oz1, pele); T.caixa(tx0 - GAP, tL - 3, oz0, tx0, tL - 2, oz1, pele);
-  T.caixa(tx1, tL - 2, oz0, ombroE, tL - 1, oz1, pele); T.caixa(ombroD, tL - 2, oz0, tx0, tL - 1, oz1, pele);
-  T.caixa(tx1, tL - 1, oz0, ombroE - 1, tL, oz1, pele); T.caixa(ombroD + 1, tL - 1, oz0, tx0, tL, oz1, pele);
+  T.box(tx1, tL - 3, oz0, tx1 + GAP, tL - 2, oz1, pele); T.box(tx0 - GAP, tL - 3, oz0, tx0, tL - 2, oz1, pele);
+  T.box(tx1, tL - 2, oz0, ombroE, tL - 1, oz1, pele); T.box(ombroD, tL - 2, oz0, tx0, tL - 1, oz1, pele);
+  T.box(tx1, tL - 1, oz0, ombroE - 1, tL, oz1, pele); T.box(ombroD + 1, tL - 1, oz0, tx0, tL, oz1, pele);
   const frente = (z) => z >= tz1 - 1, costas = (z) => z === tz0;
   const camisa = rr('camisa');
-  T.pintar((x, y, z, c) => {
+  T.paint((x, y, z, c) => {
     if (y >= tL) return R.cachecol && y === tL ? rr('cachecol') : (R.golaAlta ? rr('golaAlta') : null);
     let k = camisa;
-    if (k !== pele || R.camisa !== 'pele') k = misturar(escurecer(camisa, 0.85), camisa, y / tL + 0.2);
-    if (R.peitoral) { k = Math.abs(x + 0.5) < 1.5 && frente(z) ? misturar(camisa, 'FFFFFF', 0.25) : (y % 4 === 0 ? escurecer(camisa, 0.85) : camisa); }
+    if (k !== pele || R.camisa !== 'pele') k = mix(darken(camisa, 0.85), camisa, y / tL + 0.2);
+    if (R.peitoral) { k = Math.abs(x + 0.5) < 1.5 && frente(z) ? mix(camisa, 'FFFFFF', 0.25) : (y % 4 === 0 ? darken(camisa, 0.85) : camisa); }
     if (R.colete && (frente(z) || costas(z)) && y >= 3 && (x < tx0 + 3 || x >= tx1 - 3)) k = rr('colete');
     if (R.colete && frente(z) && y >= 3 && Math.abs(x + 0.5) < 2.5 && y % 2 === 0) k = BASE.branco;
     if (R.corset && frente(z) && y >= 3 && y < tL - 3 && Math.abs(x + 0.5) < 3.5) k = (Math.abs(x + 0.5) < 0.6 && y % 2) ? BASE.branco : rr('corset');
@@ -3207,12 +3344,12 @@ function malhasTronco(ctx) {
     if (R.alcas && (frente(z) || costas(z)) && y >= 3 && (Math.abs((x - tx0) - (y - 3) * (m.tw / tL)) < 1 || Math.abs((tx1 - 1 - x) - (y - 3) * (m.tw / tL)) < 1)) k = rr('alcas');
     if (R.botoes && frente(z) && Math.abs(x + 0.5) < 0.6 && y >= 3 && y % 2 === 1) k = rr('botoes');
     if (R.listras && (x === tx0 + 2 || x === tx1 - 3) && frente(z)) k = rr('listras');
-    if (R.manto && y >= tL - 4) k = misturar(rr('manto'), escurecer(rr('manto'), 0.8), (tL - y) / 5);
+    if (R.manto && y >= tL - 4) k = mix(rr('manto'), darken(rr('manto'), 0.8), (tL - y) / 5);
     if (R.faixaSeios && cfg.seios && y >= peitoY0 - 1 && y < peitoY1) k = rr('faixaSeios');
-    if (R.blusa && frente(z) && y >= 6 && Math.abs(x + 0.5) < 2.5 + (y - 6) * 0.25) k = Math.abs(x + 0.5) > 1.5 + (y - 6) * 0.25 ? escurecer(rr('blusa'), 0.8) : rr('blusa');
-    if (R.blusa && frente(z) && y >= 6 && Math.abs(x + 0.5) < 0.6 && y % 2 === 0) k = escurecer(rr('blusa'), 0.7);
+    if (R.blusa && frente(z) && y >= 6 && Math.abs(x + 0.5) < 2.5 + (y - 6) * 0.25) k = Math.abs(x + 0.5) > 1.5 + (y - 6) * 0.25 ? darken(rr('blusa'), 0.8) : rr('blusa');
+    if (R.blusa && frente(z) && y >= 6 && Math.abs(x + 0.5) < 0.6 && y % 2 === 0) k = darken(rr('blusa'), 0.7);
     if (R.cinta && y >= 1 && y < 6) {
-      k = y === 1 || y === 5 ? escurecer(rr('cinta'), 0.8) : rr('cinta');
+      k = y === 1 || y === 5 ? darken(rr('cinta'), 0.8) : rr('cinta');
       if (R.cruz && frente(z) && ((Math.abs(x + 0.5) < 0.6 && y >= 2 && y <= 5) || (y === 4 && Math.abs(x + 0.5) < 1.6))) k = rr('cruz');
     }
     if (R.costuras && (frente(z) || costas(z)) && y === tL - 2 && (x === tx0 + 1 || x === tx1 - 2)) k = rr('costuras');
@@ -3221,30 +3358,30 @@ function malhasTronco(ctx) {
     if (y < 3 && y >= 1) { k = rr('cinto') || k; if (R.fivela && frente(z) && Math.abs(x + 0.5) < (R.fivelaGrande ? 2 : 1)) k = rr('fivela'); }
     return k;
   });
-  T.pintar((x, y, z) => {
+  T.paint((x, y, z) => {
     if (!ehOmbro(x) || y >= tL) return null;
-    if (R.manto) return misturar(rr('manto'), escurecer(rr('manto'), 0.8), (tL - y) / 5);
-    if (R.peitoral) return y === tL - 1 ? misturar(camisa, 'FFFFFF', 0.25) : camisa;
+    if (R.manto) return mix(rr('manto'), darken(rr('manto'), 0.8), (tL - y) / 5);
+    if (R.peitoral) return y === tL - 1 ? mix(camisa, 'FFFFFF', 0.25) : camisa;
     return R.mangas !== 'nenhuma' ? rr('manga') : pele;
   });
-  if (R.cachecol) { T.caixa(-3, tL - 1, -2, 3, tL + 1, 2, rr('cachecol')); T.caixa(tx0 + 1, tL - 6, tz1, tx0 + 3, tL - 1, tz1 + 1, escurecer(rr('cachecol'), 0.85)); }
-  if (R.golaAlta) T.caixa(-3, tL, -2, 3, tL + 2, 2, (x, y, z) => (Math.abs(x + 0.5) < 2 && Math.abs(z + 0.5) < 1.5 ? null
+  if (R.cachecol) { T.box(-3, tL - 1, -2, 3, tL + 1, 2, rr('cachecol')); T.box(tx0 + 1, tL - 6, tz1, tx0 + 3, tL - 1, tz1 + 1, darken(rr('cachecol'), 0.85)); }
+  if (R.golaAlta) T.box(-3, tL, -2, 3, tL + 2, 2, (x, y, z) => (Math.abs(x + 0.5) < 2 && Math.abs(z + 0.5) < 1.5 ? null
     : R.costuras && y === tL + 1 && (x + z) % 2 === 0 ? rr('costuras') : rr('golaAlta')));
   if (R.laco) {   // laço na gola, com sino; fica à frente do busto
     const lc = rr('laco'), zl = tz1 + 1;
     for (const [x0, x1, y0, y1] of [[-4, -1, tL - 3, tL], [1, 4, tL - 3, tL], [-1, 1, tL - 3, tL - 1], [-2, -1, tL - 6, tL - 3], [1, 2, tL - 6, tL - 3]])
-      T.caixa(x0, y0, zl, x1, y1, zl + 2, (x, y) => (x0 === -1 ? escurecer(lc, 0.7) : y === y0 ? escurecer(lc, 0.8) : lc));
-    T.caixa(-1, tL - 5, zl + 1, 1, tL - 3, zl + 3, (x, y) => (y === tL - 5 ? escurecer(rr('sino'), 0.75) : rr('sino')));
+      T.box(x0, y0, zl, x1, y1, zl + 2, (x, y) => (x0 === -1 ? darken(lc, 0.7) : y === y0 ? darken(lc, 0.8) : lc));
+    T.box(-1, tL - 5, zl + 1, 1, tL - 3, zl + 3, (x, y) => (y === tL - 5 ? darken(rr('sino'), 0.75) : rr('sino')));
   }
-  if (R.manto) T.caixa(ombroD - 1, tL - 4, tz0 - 1, ombroE + 1, tL, tz1 + 1, (x, y, z) => (T.tem(x, y, z) ? null : escurecer(rr('manto'), y === tL - 4 ? 0.8 : 1)));
+  if (R.manto) T.box(ombroD - 1, tL - 4, tz0 - 1, ombroE + 1, tL, tz1 + 1, (x, y, z) => (T.has(x, y, z) ? null : darken(rr('manto'), y === tL - 4 ? 0.8 : 1)));
   if (acc.has('aljava')) {
     const q = rr('C');
-    for (let i = 0; i < tL + 4; i++) { const x = Math.round(-3 + i * 0.35), y = 1 + i; T.caixa(x - 1, y, tz0 - 3, x + 2, y + 1, tz0 - 1, i > tL ? null : (i % 5 === 0 ? escurecer(q, 0.7) : q)); }
-    for (const [dx, cc] of [[-1, 'E8E2D0'], [1, 'C0392B'], [0, 'E8E2D0']]) T.caixa(Math.round(-3 + (tL) * 0.35) + dx, tL + 1, tz0 - 3, Math.round(-3 + tL * 0.35) + dx + 1, tL + 5, tz0 - 2, cc);
+    for (let i = 0; i < tL + 4; i++) { const x = Math.round(-3 + i * 0.35), y = 1 + i; T.box(x - 1, y, tz0 - 3, x + 2, y + 1, tz0 - 1, i > tL ? null : (i % 5 === 0 ? darken(q, 0.7) : q)); }
+    for (const [dx, cc] of [[-1, 'E8E2D0'], [1, 'C0392B'], [0, 'E8E2D0']]) T.box(Math.round(-3 + (tL) * 0.35) + dx, tL + 1, tz0 - 3, Math.round(-3 + tL * 0.35) + dx + 1, tL + 5, tz0 - 2, cc);
   }
   const malhas = [malhaDe(T)];
   if (cfg.seios) {
-    const corFrente = (x, y) => { const e = T.obter(x, y, tz1 - 1); return e ? e.c : camisa; };
+    const corFrente = (x, y) => { const e = T.get(x, y, tz1 - 1); return e ? e.color : camisa; };
     const mb = new THREE.Mesh(geometriaBusto(tx0, tx1, tz1, tL, cfg.busto, corFrente), mats);
     mb.castShadow = true; mb.receiveShadow = true; malhas.push(mb);
   }
@@ -3255,9 +3392,9 @@ function malhasTronco(ctx) {
 function parteCapa(ctx) {
   const { cfg, m, malhaDe, tx0, tx1, tz0, tL } = ctx;
   if (!ctx.acc.has('capa')) return null;
-  const V = new Voxels(), len = Math.round((tL + m.perna) * 0.75), cc = cor(cfg.corSuperior2);
-  V.caixa(tx0 + 1, -len, -1, tx1 - 1, 1, 0, (x, y) => (y === -len ? cor(BASE.O) : escurecer(cc, (x % 3 === 0 ? 0.85 : 1) * (0.8 + 0.2 * (y + len) / len))));
-  V.caixa(tx0 + 2, -1, -2, tx1 - 2, 2, 0, escurecer(cc, 0.8));
+  const V = new Voxels(), len = Math.round((tL + m.perna) * 0.75), cc = color(cfg.corSuperior2);
+  V.box(tx0 + 1, -len, -1, tx1 - 1, 1, 0, (x, y) => (y === -len ? color(BASE.O) : darken(cc, (x % 3 === 0 ? 0.85 : 1) * (0.8 + 0.2 * (y + len) / len))));
+  V.box(tx0 + 2, -1, -2, tx1 - 2, 2, 0, darken(cc, 0.8));
   return { nome: 'Capa', pos: [0, tL - 1, tz0], malhas: [malhaDe(V)] };
 }
 
@@ -3269,31 +3406,31 @@ function partePerna(ctx, s) {
   const [lx0, lx1] = [(s < 0 ? -(m.pw + 1) : 1) - px, (s < 0 ? -1 : m.pw + 1) - px];
   const [lz0, lz1] = faixa(m.pd), H = m.perna;
   const V = new Voxels();
-  V.caixa(lx0, -H, lz0, lx1, 0, lz1, pele);
+  V.box(lx0, -H, lz0, lx1, 0, lz1, pele);
   const calca = rr('calca'), bt = R.botas, cb = bt ? resolver(bt[0], cfg) : null, hb = bt ? bt[1] : 0, estilo = bt ? bt[2] : null;
-  V.pintar((x, y, z) => {
+  V.paint((x, y, z) => {
     const yy = y + H;
     if (yy < hb) {
-      if (estilo === 'pelo') return escurecer(cb, 0.78 + 0.32 * hash(x, y, z, 8));
-      if (estilo === 'metal' && yy % 3 === 2) return misturar(cb, 'FFFFFF', 0.3);
-      return yy === 0 ? escurecer(cb, 0.55) : misturar(escurecer(cb, 0.8), cb, yy / Math.max(1, hb));
+      if (estilo === 'pelo') return darken(cb, 0.78 + 0.32 * hash(x, y, z, 8));
+      if (estilo === 'metal' && yy % 3 === 2) return mix(cb, 'FFFFFF', 0.3);
+      return yy === 0 ? darken(cb, 0.55) : mix(darken(cb, 0.8), cb, yy / Math.max(1, hb));
     }
-    if (R.descalco && yy < 2) return yy === 0 ? escurecer(pele, 0.88) : pele;
+    if (R.descalco && yy < 2) return yy === 0 ? darken(pele, 0.88) : pele;
     if (R.calcaAte && yy < H * (1 - R.calcaAte)) return pele;
     if (R.meiaAte) {
       const topo = Math.round(H * R.meiaAte), canela = Math.round(H * (R.canelaAte || 0));
       if (yy >= topo) return pele;
       if (R.costuraPerna && (yy === topo - 1 || yy === canela) && (x + z) % 2 === 0) return rr('costuraPerna');
-      if (R.canela && yy < canela) return misturar(escurecer(rr('canela'), 0.9), rr('canela'), yy / Math.max(1, canela));
+      if (R.canela && yy < canela) return mix(darken(rr('canela'), 0.9), rr('canela'), yy / Math.max(1, canela));
     }
-    return calca ? misturar(escurecer(calca, 0.85), calca, yy / H) : null;
+    return calca ? mix(darken(calca, 0.85), calca, yy / H) : null;
   });
   if (hb) {
-    V.caixa(lx0, -H, lz1, lx1, -H + 2, lz1 + 1, (x, y) => (y === -H ? escurecer(cb, 0.55) : cb));
-    if (hb > 5) V.caixa(lx0 - (s < 0 ? 1 : 0), -H + hb - 2, lz0 - 1, lx1 + (s > 0 ? 1 : 0), -H + hb, lz1 + 1,
-      (x, y, z) => (estilo === 'pelo' ? misturar(cb, 'FFFFFF', 0.25 * hash(x, y, z, 2) + 0.1) : misturar(cb, 'FFFFFF', estilo === 'metal' ? 0.3 : 0.12)));
-  } else if (R.descalco) V.caixa(lx0, -H, lz1, lx1, -H + 1, lz1 + 1, pele);
-  if (R.salto) { const xc = Math.floor((lx0 + lx1) / 2); V.caixa(xc, -H, lz0 - 1, xc + 1, -H + 2, lz0, escurecer(cb, 0.7)); }
+    V.box(lx0, -H, lz1, lx1, -H + 2, lz1 + 1, (x, y) => (y === -H ? darken(cb, 0.55) : cb));
+    if (hb > 5) V.box(lx0 - (s < 0 ? 1 : 0), -H + hb - 2, lz0 - 1, lx1 + (s > 0 ? 1 : 0), -H + hb, lz1 + 1,
+      (x, y, z) => (estilo === 'pelo' ? mix(cb, 'FFFFFF', 0.25 * hash(x, y, z, 2) + 0.1) : mix(cb, 'FFFFFF', estilo === 'metal' ? 0.3 : 0.12)));
+  } else if (R.descalco) V.box(lx0, -H, lz1, lx1, -H + 1, lz1 + 1, pele);
+  if (R.salto) { const xc = Math.floor((lx0 + lx1) / 2); V.box(xc, -H, lz0 - 1, xc + 1, -H + 2, lz0, darken(cb, 0.7)); }
   if (R.saia) {
     const len = Math.round((H + 3) * R.saia[1]), sc = resolver(R.saia[0], cfg), barra = R.saia[2] ? resolver(R.saia[2], cfg) : null;
     const centro = -px;
@@ -3304,10 +3441,10 @@ function partePerna(ctx, s) {
       const ab = R.saiaRodada ? Math.min(3, Math.round(Math.sqrt((1 - y) / len) * 3.5)) + (y <= 2 - len ? 1 : 0)   // sino de anágua
         : Math.min(2, Math.floor((1 - y) / Math.max(4, len / 2)));
       const zf = tz1 + ab;   // última fileira da frente
-      V.caixa(xa - (s < 0 ? ab : 0), y, tz0 - 1 - ab, xb + (s > 0 ? ab : 0), y + 1, tz1 + 1 + ab, (x, yy, z) => {
-        if (av && z === zf && Math.abs(x + px + 0.5) < 4.5 && yy > 3 - len) return yy === 4 - len ? escurecer(av, 0.75) : av;
+      V.box(xa - (s < 0 ? ab : 0), y, tz0 - 1 - ab, xb + (s > 0 ? ab : 0), y + 1, tz1 + 1 + ab, (x, yy, z) => {
+        if (av && z === zf && Math.abs(x + px + 0.5) < 4.5 && yy > 3 - len) return yy === 4 - len ? darken(av, 0.75) : av;
         if (barra && (yy === 1 - len || (R.saiaRodada && yy === 2 - len && (x + z) % 2 === 0))) return barra;
-        return (x + z) % 3 === 0 ? escurecer(sc, 0.82) : sc;
+        return (x + z) % 3 === 0 ? darken(sc, 0.82) : sc;
       });
     }
   }
@@ -3324,29 +3461,29 @@ function parteBraco(ctx, s) {
   const [ax0, ax1] = [ax0c - px, ax1c - px], [az0, az1] = faixa(m.bd);
   const manga = rr('manga');
   const U = new Voxels();
-  U.caixa(ax0, -us, az0, ax1, 0, az1, R.mangas !== 'nenhuma' ? manga : pele);
-  if (R.bufante) U.caixa(ax0 - 1, -3, az0 - 1, ax1 + 1, 2, az1 + 1, (x, y, z) => (U.tem(x, y, z) ? manga : misturar(manga, 'FFFFFF', 0.1)));
-  if (R.listras) U.pintar((x, y) => (y % 3 === 0 ? rr('listras') : null));
-  if (R.manto) U.caixa(ax0 - 1, -2, az0 - 1, ax1 + 1, 2, az1 + 1, (x, y, z) => escurecer(rr('manto'), y === -2 ? 0.8 : 1));
+  U.box(ax0, -us, az0, ax1, 0, az1, R.mangas !== 'nenhuma' ? manga : pele);
+  if (R.bufante) U.box(ax0 - 1, -3, az0 - 1, ax1 + 1, 2, az1 + 1, (x, y, z) => (U.has(x, y, z) ? manga : mix(manga, 'FFFFFF', 0.1)));
+  if (R.listras) U.paint((x, y) => (y % 3 === 0 ? rr('listras') : null));
+  if (R.manto) U.box(ax0 - 1, -2, az0 - 1, ax1 + 1, 2, az1 + 1, (x, y, z) => darken(rr('manto'), y === -2 ? 0.8 : 1));
   if (R.ombreiras) {
     const [oc, tam, pelo] = R.ombreiras, c = resolver(oc, ctx.cfg);
-    U.caixa(ax0 - 1, -1 - tam, az0 - 1, ax1 + 1, 3, az1 + 1, (x, y, z) => (pelo ? escurecer(c, 0.85 + 0.25 * hash(x, y, z, 4)) : (y === 2 ? misturar(c, 'FFFFFF', 0.35) : y === -1 - tam ? escurecer(c, 0.7) : c)));
-    if (tam > 1 && !pelo) U.caixa(s < 0 ? ax0 - 2 : ax1 + 1, -tam, az0, s < 0 ? ax0 - 1 : ax1 + 2, 3, az1, c);
+    U.box(ax0 - 1, -1 - tam, az0 - 1, ax1 + 1, 3, az1 + 1, (x, y, z) => (pelo ? darken(c, 0.85 + 0.25 * hash(x, y, z, 4)) : (y === 2 ? mix(c, 'FFFFFF', 0.35) : y === -1 - tam ? darken(c, 0.7) : c)));
+    if (tam > 1 && !pelo) U.box(s < 0 ? ax0 - 2 : ax1 + 1, -tam, az0, s < 0 ? ax0 - 1 : ax1 + 2, 3, az1, c);
   }
   const F = new Voxels();
-  F.caixa(ax0, -fl, az0, ax1, 0, az1, (x, y) => {
-    if (y < -fl + 3) return R.luvas ? rr('luvas') : (y === -fl ? escurecer(pele, 0.92) : pele);
-    if (R.luvaLonga) return y < -fl + 7 ? rr('luvas') : (R.mangas === 'longa' ? manga : escurecer(rr('luvas'), 0.9));
+  F.box(ax0, -fl, az0, ax1, 0, az1, (x, y) => {
+    if (y < -fl + 3) return R.luvas ? rr('luvas') : (y === -fl ? darken(pele, 0.92) : pele);
+    if (R.luvaLonga) return y < -fl + 7 ? rr('luvas') : (R.mangas === 'longa' ? manga : darken(rr('luvas'), 0.9));
     return R.mangas === 'longa' ? manga : pele;
   });
-  if (R.punho) F.caixa(ax0 - 1, -fl + 3, az0 - 1, ax1 + 1, -fl + (R.punhoGrande ? 7 : 5), az1 + 1,
-    (x, y, z) => (R.costuras && y === -fl + 5 && (x + z) % 2 === 0 ? rr('costuras') : R.punhoGrande && y === -fl + 3 ? escurecer(rr('punho'), 0.8) : rr('punho')));
-  if (R.costuras && R.bufante) U.pintar((x, y, z) => (y === 1 && (x + z) % 2 === 0 ? rr('costuras') : null));
-  if (R.punhoLuva) F.caixa(ax0 - 1, -fl + 3, az0 - 1, ax1 + 1, -fl + (R.luvaGrande ? 6 : 4), az1 + 1,
-    (x, y) => (R.luvaGrande ? (y === -fl + 5 ? misturar(rr('luvas'), 'FFFFFF', 0.3) : rr('luvas')) : escurecer(rr('luvas'), 0.85)));
-  if (R.mangaLarga) F.caixa(ax0 - 1, -fl + 5, az0 - 1, ax1 + 1, -fl + 8, az1 + 1, manga);
-  if (R.bracadeira) F.caixa(ax0 - (s < 0 ? 1 : 0), -fl + 3, az0 - 1, ax1 + (s > 0 ? 1 : 0), -fl + 8, az1 + 1,
-    (x, y) => (y === -fl + 4 || y === -fl + 6 ? escurecer(rr('bracadeira'), 0.75) : rr('bracadeira')));
+  if (R.punho) F.box(ax0 - 1, -fl + 3, az0 - 1, ax1 + 1, -fl + (R.punhoGrande ? 7 : 5), az1 + 1,
+    (x, y, z) => (R.costuras && y === -fl + 5 && (x + z) % 2 === 0 ? rr('costuras') : R.punhoGrande && y === -fl + 3 ? darken(rr('punho'), 0.8) : rr('punho')));
+  if (R.costuras && R.bufante) U.paint((x, y, z) => (y === 1 && (x + z) % 2 === 0 ? rr('costuras') : null));
+  if (R.punhoLuva) F.box(ax0 - 1, -fl + 3, az0 - 1, ax1 + 1, -fl + (R.luvaGrande ? 6 : 4), az1 + 1,
+    (x, y) => (R.luvaGrande ? (y === -fl + 5 ? mix(rr('luvas'), 'FFFFFF', 0.3) : rr('luvas')) : darken(rr('luvas'), 0.85)));
+  if (R.mangaLarga) F.box(ax0 - 1, -fl + 5, az0 - 1, ax1 + 1, -fl + 8, az1 + 1, manga);
+  if (R.bracadeira) F.box(ax0 - (s < 0 ? 1 : 0), -fl + 3, az0 - 1, ax1 + (s > 0 ? 1 : 0), -fl + 8, az1 + 1,
+    (x, y) => (y === -fl + 4 || y === -fl + 6 ? darken(rr('bracadeira'), 0.75) : rr('bracadeira')));
   return {
     nome: 'Braco' + lado, pos: [px, tL - 2, 0], malhas: [malhaDe(U)],
     // mao: ponto da mão no antebraço (voxels locais), para prender armas
@@ -3367,9 +3504,9 @@ function malhaCabelo(ctx) {
   (CABELOS[cfg.cabelo] || CABELOS.curto)(H, hc, cfg);
   mechaCabelo(H, cfg);
   acessoriosCabeca(H, cfg, hc);
-  (CABECAS[cfg.cabeca] || CABECAS.nenhum)(H, cor(cfg.corCabeca1), cor(cfg.corCabeca2));
-  for (const k of [...H.v.keys()]) { const e = H.v.get(k); if (celulaNaCabeca(e.x, e.y, e.z)) H.v.delete(k); }
-  return H.v.size ? ctx.malhaDe(H) : null;
+  (CABECAS[cfg.cabeca] || CABECAS.nenhum)(H, color(cfg.corCabeca1), color(cfg.corCabeca2));
+  for (const k of [...H.cells.keys()]) { const e = H.cells.get(k); if (celulaNaCabeca(e.x, e.y, e.z)) H.cells.delete(k); }
+  return H.cells.size ? ctx.malhaDe(H) : null;
 }
 function parteCabeca(ctx) {
   const cab = malhaCabelo(ctx);
@@ -3380,16 +3517,16 @@ function parteCabeca(ctx) {
 function partesAsas(ctx) {
   const { cfg, acc, malhaDe, tz0, tL } = ctx;
   const out = [];
-  const ca = cor(cfg.corAcessorio);
+  const ca = color(cfg.corAcessorio);
   for (const tipo of ['asasFada', 'asasMorcego']) if (acc.has(tipo)) for (const s of [-1, 1]) {
     const V = new Voxels();
     if (tipo === 'asasFada') {
-      const cl = misturar(ca, 'FFFFFF', 0.45);
+      const cl = mix(ca, 'FFFFFF', 0.45);
       const sup = [[0, 0], [5, 5], [12, 11], [16, 10], [15, 4], [9, 0]], inf = [[0, -1], [7, -2], [11, -6], [9, -11], [4, -9]];
       for (let x = 0; x < 17; x++) for (let y = -12; y < 12; y++) {
-        const cx = x + 0.5, cy = y + 0.5, a = dentroPoligono(cx, cy, sup), b = dentroPoligono(cx, cy, inf);
+        const cx = x + 0.5, cy = y + 0.5, a = insidePolygon(cx, cy, sup), b = insidePolygon(cx, cy, inf);
         if (!a && !b) continue;
-        const borda = !dentroPoligono(cx + 1, cy, a ? sup : inf) || !dentroPoligono(cx - 1, cy, a ? sup : inf) || !dentroPoligono(cx, cy + 1, a ? sup : inf) || !dentroPoligono(cx, cy - 1, a ? sup : inf);
+        const borda = !insidePolygon(cx + 1, cy, a ? sup : inf) || !insidePolygon(cx - 1, cy, a ? sup : inf) || !insidePolygon(cx, cy + 1, a ? sup : inf) || !insidePolygon(cx, cy - 1, a ? sup : inf);
         const veia = Math.abs(cy - cx * (a ? 0.7 : -0.6)) < 0.6;
         V.set(s * x - (s < 0 ? 1 : 0), y, -1, borda || veia ? ca : cl, true);
       }
@@ -3397,13 +3534,13 @@ function partesAsas(ctx) {
       const mem = [[0, 0], [10, 8], [18, 5], [17, -1], [14, -3], [12, -8], [8, -5], [5, -9], [2, -4]];
       for (let x = 0; x < 19; x++) for (let y = -10; y < 10; y++) {
         const cx = x + 0.5, cy = y + 0.5;
-        if (!dentroPoligono(cx, cy, mem)) continue;
-        V.set(s * x - (s < 0 ? 1 : 0), y, -1, misturar(ca, 'FFFFFF', 0.08 * hash(x, y)));
+        if (!insidePolygon(cx, cy, mem)) continue;
+        V.set(s * x - (s < 0 ? 1 : 0), y, -1, mix(ca, 'FFFFFF', 0.08 * hash(x, y)));
       }
-      const osso = misturar(ca, 'FFFFFF', 0.3);
+      const osso = mix(ca, 'FFFFFF', 0.3);
       for (const [a, b] of [[[0, 0], [10, 8]], [[10, 8], [18, 5]], [[10, 8], [14, -3]], [[10, 8], [8, -5]], [[10, 8], [2, -4]]])
-        V.linha(s * a[0] - (s < 0 ? 1 : 0), a[1], -1, s * b[0] - (s < 0 ? 1 : 0), b[1], -1, 0.6, 0.4, osso);
-      V.caixa(s * 10 - (s < 0 ? 1 : 0), 8, -1, s * 10 - (s < 0 ? 1 : 0) + 1, 10, 0, osso);
+        V.line(s * a[0] - (s < 0 ? 1 : 0), a[1], -1, s * b[0] - (s < 0 ? 1 : 0), b[1], -1, 0.6, 0.4, osso);
+      V.box(s * 10 - (s < 0 ? 1 : 0), 8, -1, s * 10 - (s < 0 ? 1 : 0) + 1, 10, 0, osso);
     }
     out.push({ nome: s < 0 ? 'AsaD' : 'AsaE', pos: [s * 1, tL - 4, tz0], malhas: [malhaDe(V)] });
   }
@@ -3415,22 +3552,22 @@ function parteRabo(ctx) {
   const { cfg, m, pele, hc, acc, malhaDe, tz0 } = ctx;
   const tipoRabo = ['raboFelino', 'raboRaposa', 'raboDragao', 'raboDemonio'].find(t => acc.has(t));
   if (!tipoRabo) return null;
-  const ca = cor(cfg.corAcessorio);
+  const ca = color(cfg.corAcessorio);
   const V = new Voxels();
   if (tipoRabo === 'raboFelino')
-    V.curva([[0, 0, -1], [0, -2, -4], [0, 0, -8], [0, 5, -10], [1, 9, -10], [2, 12, -8]], 1.3, 1.1, (x, y, z, t) => hc(x, y, z, 2, t > 0.85));
+    V.curve([[0, 0, -1], [0, -2, -4], [0, 0, -8], [0, 5, -10], [1, 9, -10], [2, 12, -8]], 1.3, 1.1, (x, y, z, t) => hc(x, y, z, 2, t > 0.85));
   else if (tipoRabo === 'raboRaposa') {
     const pts = [[0, -1, -3, 2.2], [0, 0, -6, 3.2], [0, 3, -9, 4], [0, 7, -11, 4], [0, 11, -11, 3.2], [0, 14, -10, 2]];
-    for (const [x, y, z, r] of pts) V.elipsoide(x, y, z, r, r, r, (xx, yy, zz) => (yy > 11 ? cor('F4F0E8') : hc(xx, yy, zz, 5)), false, (a, b, c) => (ruido(a, b, c, 2, 3) - 0.5) * 0.3);
+    for (const [x, y, z, r] of pts) V.ellipsoid(x, y, z, r, r, r, (xx, yy, zz) => (yy > 11 ? color('F4F0E8') : hc(xx, yy, zz, 5)), false, (a, b, c) => (noise(a, b, c, 2, 3) - 0.5) * 0.3);
   } else if (tipoRabo === 'raboDemonio') {
     // longo e grosso, desce até o chão e se enrola atrás dos pés; manchas claras irregulares
-    const g = -m.perna - 3 + 2.2, mancha = misturar(ca, 'FFFFFF', 0.24);
-    V.curva([[0, 0, -1], [0, -3, -3.5], [0, -8, -6], [0, -14, -8], [0, g + 3, -10], [4, g + 0.5, -14], [9, g, -19], [8, g, -25], [2, g, -28], [-4, g + 0.5, -26], [-6, g + 1.5, -21]],
-      2.9, 0.7, (x, y, z) => (ruido(x, y, z, 3.2, 6) > 0.6 ? mancha : escurecer(ca, 0.92 + 0.12 * hash(x, y, z, 6))));
+    const g = -m.perna - 3 + 2.2, mancha = mix(ca, 'FFFFFF', 0.24);
+    V.curve([[0, 0, -1], [0, -3, -3.5], [0, -8, -6], [0, -14, -8], [0, g + 3, -10], [4, g + 0.5, -14], [9, g, -19], [8, g, -25], [2, g, -28], [-4, g + 0.5, -26], [-6, g + 1.5, -21]],
+      2.9, 0.7, (x, y, z) => (noise(x, y, z, 3.2, 6) > 0.6 ? mancha : darken(ca, 0.92 + 0.12 * hash(x, y, z, 6))));
   } else {
     const base = acc.has('asasMorcego') || acc.has('chifres') ? ca : pele;
-    V.curva([[0, 0, -1], [0, -4, -5], [0, -10, -10], [0, -m.perna + 3, -15], [0, -m.perna + 1, -22]], 3, 0.8, (x, y, z, t) => (y > -m.perna && (z + y) % 4 === 0 ? escurecer(base, 0.75) : base));
-    for (let i = 0; i < 6; i++) { const t = i / 6, z = -3 - t * 17, y = -2 - t * (m.perna - 2); V.caixa(0, Math.round(y + 2.5 - t * 1.5), Math.round(z), 1, Math.round(y + 4 - t * 2), Math.round(z) + 1, escurecer(base, 0.6)); }
+    V.curve([[0, 0, -1], [0, -4, -5], [0, -10, -10], [0, -m.perna + 3, -15], [0, -m.perna + 1, -22]], 3, 0.8, (x, y, z, t) => (y > -m.perna && (z + y) % 4 === 0 ? darken(base, 0.75) : base));
+    for (let i = 0; i < 6; i++) { const t = i / 6, z = -3 - t * 17, y = -2 - t * (m.perna - 2); V.box(0, Math.round(y + 2.5 - t * 1.5), Math.round(z), 1, Math.round(y + 4 - t * 2), Math.round(z) + 1, darken(base, 0.6)); }
   }
   return { nome: 'Rabo', pos: [0, 3, tz0], malhas: [malhaDe(V)] };
 }
@@ -4074,7 +4211,7 @@ function fotografar(entrada, opc, sessao) {
     const cfg = personagem.config || {};
     if (opc.expressao && opc.expressao !== cfg.expressao) {
       const mr = clone.getObjectByName('Cabeca')?.getObjectByName('Rosto');
-      if (mr) { geoRosto = geometriaCabeca(montarRosto({ ...cfg, expressao: opc.expressao }), cor(cfg.pele), 0); mr.geometry = geoRosto; }
+      if (mr) { geoRosto = geometriaCabeca(montarRosto({ ...cfg, expressao: opc.expressao }), color(cfg.pele), 0); mr.geometry = geoRosto; }
     }
     const cabeca = clone.getObjectByName('Cabeca');
     if (!cabeca) throw new Error('retrato: personagem sem o osso "Cabeca"');
@@ -4234,21 +4371,21 @@ const ESPADA_FLAMEJANTE = registrarArma({
   construir({ cor1, cor2, semente }) {
     const V = new Voxels();
     // pomo, cabo (até a pegada secundária, y = -4) e guarda em forma de chifres
-    V.caixa(-1, -7, -2, 1, -5, 2, (x, y, z) => (y === -7 && Math.abs(z + 0.5) > 1 ? null : 'E8381A'), true);
-    V.caixa(-1, -5, -1, 1, 2, 1, (x, y) => ((y & 1) ? escurecer(cor2, 0.7) : cor2));
-    for (const s of [-1, 1]) V.linha(0, 2.5, 0, 0, 4.5, s * 3.3, 0.6, 0.5, escurecer(cor1, 0.8));
-    V.caixa(-1, 2, -2, 1, 4, 2, escurecer(cor1, 0.7));
+    V.box(-1, -7, -2, 1, -5, 2, (x, y, z) => (y === -7 && Math.abs(z + 0.5) > 1 ? null : 'E8381A'), true);
+    V.box(-1, -5, -1, 1, 2, 1, (x, y) => ((y & 1) ? darken(cor2, 0.7) : cor2));
+    for (const s of [-1, 1]) V.line(0, 2.5, 0, 0, 4.5, s * 3.3, 0.6, 0.5, darken(cor1, 0.8));
+    V.box(-1, 2, -2, 1, 4, 2, darken(cor1, 0.7));
     // lâmina: aço escuro com veios incandescentes (voxels de brilho) e fio em brasa
     for (let y = 4; y < 38; y++) {
       const w = y < 34 ? 2 : y < 36 ? 1 : 1;
       for (let z = -w; z < w; z++) {
         const fio = z === -w || z === w - 1;
         const veio = !fio && hash(y >> 1, z, semente) > 0.55;
-        const c = fio ? BRASA[Math.min(3, Math.floor(hash(y, z, 3) * 2))] : veio ? BRASA[2 + (y & 1)] : misturar(cor1, '000000', 0.1 * hash(y, z));
-        V.caixa(-1, y, z, 1, y + 1, z + 1, c, fio || veio);
+        const c = fio ? BRASA[Math.min(3, Math.floor(hash(y, z, 3) * 2))] : veio ? BRASA[2 + (y & 1)] : mix(cor1, '000000', 0.1 * hash(y, z));
+        V.box(-1, y, z, 1, y + 1, z + 1, c, fio || veio);
       }
     }
-    V.caixa(-1, 38, -1, 1, 39, 0, BRASA[0], true);
+    V.box(-1, 38, -1, 1, 39, 0, BRASA[0], true);
     return { voxels: V };
   },
   // pontos extras para o jogo (em voxels, no sistema de encaixe)

@@ -1,6 +1,6 @@
 // busto.js — busto em telhado de duas águas que copia a estampa da frente do tronco.
 import * as THREE from 'three';
-import { escurecer } from 'guigo-voxel-engine';
+import { darken } from 'guigo-voxel-engine';
 import { S } from './comum.js';
 
 // ======================================================================================
@@ -36,7 +36,7 @@ export function geometriaBusto(tx0, tx1, z0, tL, tamanho, corFrente) {
     for (let y = yb; y < tL - 1e-6; y += st) {
       const h0 = altura(xs, y), h1 = altura(xs, y + st);
       if (h0 <= 1e-4 && h1 <= 1e-4) continue;
-      const col = escurecer(corFrente(colx, Math.floor(y + 1e-6)), 0.9), n = [nx, 0, 0];
+      const col = darken(corFrente(colx, Math.floor(y + 1e-6)), 0.9), n = [nx, 0, 0];
       const quad = [[xs, y, zf], [xs, y + st, zf], [xs, y + st, zf + h1], [xs, y, zf + h0]];
       const ord = nx > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
       for (const i of ord) { const p = quad[i]; P.push(p[0] * S, p[1] * S, p[2] * S); N.push(...n); C.push(...col); }
@@ -47,6 +47,6 @@ export function geometriaBusto(tx0, tx1, z0, tL, tamanho, corFrente) {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
   g.setIndex([...Array(P.length / 3).keys()]); g.addGroup(0, P.length / 3, 0);
-  g.computeBoundingBox(); g.computeBoundingSphere(); g.userData.tamanho = S;
+  g.computeBoundingBox(); g.computeBoundingSphere(); g.userData.size = S;
   return g;
 }

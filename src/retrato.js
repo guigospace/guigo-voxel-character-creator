@@ -20,7 +20,7 @@
 // O render é feito em um alvo (WebGLRenderTarget) sem MSAA; mapeamento de tons do renderer não se aplica a ele.
 
 import * as THREE from 'three';
-import { cor } from 'guigo-voxel-engine';
+import { color } from 'guigo-voxel-engine';
 import { S } from './comum.js';
 import { criarPersonagem } from './personagem.js';
 import { geometriaCabeca, montarRosto } from './rosto.js';
@@ -172,7 +172,7 @@ function fotografar(entrada, opc, sessao) {
     const cfg = personagem.config || {};
     if (opc.expressao && opc.expressao !== cfg.expressao) {
       const mr = clone.getObjectByName('Cabeca')?.getObjectByName('Rosto');
-      if (mr) { geoRosto = geometriaCabeca(montarRosto({ ...cfg, expressao: opc.expressao }), cor(cfg.pele), 0); mr.geometry = geoRosto; }
+      if (mr) { geoRosto = geometriaCabeca(montarRosto({ ...cfg, expressao: opc.expressao }), color(cfg.pele), 0); mr.geometry = geoRosto; }
     }
     const cabeca = clone.getObjectByName('Cabeca');
     if (!cabeca) throw new Error('retrato: personagem sem o osso "Cabeca"');

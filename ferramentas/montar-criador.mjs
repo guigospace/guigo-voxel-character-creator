@@ -3,7 +3,7 @@
 import { spawnSync } from 'node:child_process';
 const MOTOR = 'node_modules/guigo-voxel-engine/src/';
 const libs = [
-  MOTOR + 'cores.js', MOTOR + 'voxel.js',
+  MOTOR + 'colors.js', MOTOR + 'voxel.js',
   // ordem importa: opcoes.js usa PADRAO_ARMAS (armas/registro.js) ao ser avaliado
   'src/comum.js', 'src/animacoes/base.js', 'src/armas/arquetipos.js', 'src/armas/registro.js',
   'src/opcoes.js', 'src/rosto.js', 'src/busto.js', 'src/cabeca.js', 'src/roupas.js',

@@ -3,7 +3,7 @@
 ## montar-criador.mjs / montar.mjs
 
 `npm run montar` gera `app/criador.html` (abre direto do disco) colando no lugar de `__LIB__` do modelo `app/criador.src.html`
-o motor (`node_modules/guigo-voxel-engine/src/cores.js` e `voxel.js`) e os módulos de `src/`, sem as linhas `import`/`export`.
+o motor (`node_modules/guigo-voxel-engine/src/colors.js` e `voxel.js`) e os módulos de `src/`, sem as linhas `import`/`export`.
 `npm run montar -- --conferir` só compara (sai com código 1 se o HTML estiver desatualizado).
 
 `montar.mjs` é o script genérico:

@@ -13,7 +13,7 @@
 // O arco tem ainda a corda ('CordaSup', 'CordaInf') e a flecha ('Flecha'), animadas pelos clipes.
 
 import * as THREE from 'three';
-import { Voxels, materiais } from 'guigo-voxel-engine';
+import { Voxels, materials } from 'guigo-voxel-engine';
 import { S } from '../comum.js';
 import { ARQUETIPOS, encaixeDoLado } from './arquetipos.js';
 import { criarClipes } from '../animacoes/base.js';
@@ -76,11 +76,11 @@ export function validarArma(def) {
   let voxels;
   try { voxels = def.construir({ cor1: (def.cores || CORES_PADRAO)[0], cor2: (def.cores || CORES_PADRAO)[1], semente: 1 })?.voxels; }
   catch (e) { erros.push('construir falhou: ' + e.message); return erros; }
-  if (!voxels || !voxels.v || !voxels.v.size) { erros.push('construir não devolveu voxels'); return erros; }
+  if (!voxels || !voxels.cells || !voxels.cells.size) { erros.push('construir não devolveu voxels'); return erros; }
   const { min, max } = a.envelope;
   let fora = 0, exemplo = null, naPegada = false, naSecundaria = false;
   const sec = a.maos === 'duas' && a.pegadaSecundaria;
-  for (const { x, y, z } of voxels.v.values()) {
+  for (const { x, y, z } of voxels.cells.values()) {
     if (x < min[0] || y < min[1] || z < min[2] || x + 1 > max[0] || y + 1 > max[1] || z + 1 > max[2]) { fora++; exemplo = exemplo || [x, y, z]; }
     if (x >= a.pegada.min[0] && x < a.pegada.max[0] && y >= a.pegada.min[1] && y < a.pegada.max[1] && z >= a.pegada.min[2] && z < a.pegada.max[2]) naPegada = true;
     if (sec && Math.abs(x + 0.5 - sec[0]) <= 1 && Math.abs(y + 0.5 - sec[1]) <= 2 && Math.abs(z + 0.5 - sec[2]) <= 1) naSecundaria = true;
@@ -129,8 +129,8 @@ export function definicaoArma(id) { return ARMAS.get(id); }
 // malha da arma
 // ---------------------------------------------------------------------------------------
 function malhaVoxels(v, assar) {
-  const g = v.geometria({ tamanho: S, origem: 'nenhuma', assarRuido: assar || 0 });
-  const me = new THREE.Mesh(g, materiais(S, assar ? 0 : 0.04));
+  const g = v.geometry({ size: S, origin: 'none', bakeNoise: assar || 0 });
+  const me = new THREE.Mesh(g, materials(S, assar ? 0 : 0.04));
   me.castShadow = true; me.receiveShadow = true;
   return me;
 }
@@ -155,7 +155,7 @@ function montarCordaEFlecha(malha, def, opcoes) {
   const F = new Voxels(), haste = '8B5A2B', pena = 'C0392B', ponta = '9AA3AD';
   for (let z = 0; z < 22; z++) F.set(0, 0, z, z < 4 ? escurecerHex(haste) : haste);
   for (const [x, y] of [[-1, 0], [1, 0], [0, 1], [0, -1]]) for (let z = 1; z < 4; z++) F.set(x, y, z, pena);
-  F.caixa(-1, -1, 22, 2, 2, 23, ponta); F.set(0, 0, 23, ponta);
+  F.box(-1, -1, 22, 2, 2, 23, ponta); F.set(0, 0, 23, ponta);
   const fl = new THREE.Group(); fl.name = 'Flecha'; fl.visible = false;
   fl.position.set(0, p.disparo[1] * S, sup[2] * S);
   const mf = malhaVoxels(F, opcoes.assar); mf.position.set(-0.5 * S, -0.5 * S, 0);

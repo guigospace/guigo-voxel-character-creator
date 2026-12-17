@@ -12,7 +12,7 @@
 // malha.localToWorld(ponto.clone()); a cor e a intensidade sugeridas também ficam em userData.chamas.
 
 import * as THREE from 'three';
-import { Voxels, misturar, escurecer, hash, PIXEL } from 'guigo-voxel-engine';
+import { Voxels, mix, darken, hash, PIXEL } from 'guigo-voxel-engine';
 import { registrarArma } from '../src/armas/index.js';
 
 const BRASA = ['FFE07A', 'FFB13B', 'FF6A1F', 'E8381A'];
@@ -25,21 +25,21 @@ export const ESPADA_FLAMEJANTE = registrarArma({
   construir({ cor1, cor2, semente }) {
     const V = new Voxels();
     // pomo, cabo (até a pegada secundária, y = -4) e guarda em forma de chifres
-    V.caixa(-1, -7, -2, 1, -5, 2, (x, y, z) => (y === -7 && Math.abs(z + 0.5) > 1 ? null : 'E8381A'), true);
-    V.caixa(-1, -5, -1, 1, 2, 1, (x, y) => ((y & 1) ? escurecer(cor2, 0.7) : cor2));
-    for (const s of [-1, 1]) V.linha(0, 2.5, 0, 0, 4.5, s * 3.3, 0.6, 0.5, escurecer(cor1, 0.8));
-    V.caixa(-1, 2, -2, 1, 4, 2, escurecer(cor1, 0.7));
+    V.box(-1, -7, -2, 1, -5, 2, (x, y, z) => (y === -7 && Math.abs(z + 0.5) > 1 ? null : 'E8381A'), true);
+    V.box(-1, -5, -1, 1, 2, 1, (x, y) => ((y & 1) ? darken(cor2, 0.7) : cor2));
+    for (const s of [-1, 1]) V.line(0, 2.5, 0, 0, 4.5, s * 3.3, 0.6, 0.5, darken(cor1, 0.8));
+    V.box(-1, 2, -2, 1, 4, 2, darken(cor1, 0.7));
     // lâmina: aço escuro com veios incandescentes (voxels de brilho) e fio em brasa
     for (let y = 4; y < 38; y++) {
       const w = y < 34 ? 2 : y < 36 ? 1 : 1;
       for (let z = -w; z < w; z++) {
         const fio = z === -w || z === w - 1;
         const veio = !fio && hash(y >> 1, z, semente) > 0.55;
-        const c = fio ? BRASA[Math.min(3, Math.floor(hash(y, z, 3) * 2))] : veio ? BRASA[2 + (y & 1)] : misturar(cor1, '000000', 0.1 * hash(y, z));
-        V.caixa(-1, y, z, 1, y + 1, z + 1, c, fio || veio);
+        const c = fio ? BRASA[Math.min(3, Math.floor(hash(y, z, 3) * 2))] : veio ? BRASA[2 + (y & 1)] : mix(cor1, '000000', 0.1 * hash(y, z));
+        V.box(-1, y, z, 1, y + 1, z + 1, c, fio || veio);
       }
     }
-    V.caixa(-1, 38, -1, 1, 39, 0, BRASA[0], true);
+    V.box(-1, 38, -1, 1, 39, 0, BRASA[0], true);
     return { voxels: V };
   },
   // pontos extras para o jogo (em voxels, no sistema de encaixe)

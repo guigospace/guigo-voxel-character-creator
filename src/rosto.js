@@ -1,6 +1,6 @@
 // rosto.js — cabeça (prisma octogonal liso, frente plana) e rosto em pixel art pintado na frente.
 import * as THREE from 'three';
-import { cor, misturar, escurecer, hash } from 'guigo-voxel-engine';
+import { color, mix, darken, hash } from 'guigo-voxel-engine';
 import { S } from './comum.js';
 
 // ======================================================================================
@@ -21,7 +21,7 @@ export function geometriaCabeca(rosto, pele, assar) {
     for (const p of pts) { P.push(p[0] * S, p[1] * S, p[2] * S); N.push(...n); C.push(c[0] * f, c[1] * f, c[2] * f); }
     if (pts.length === 4) I.push(base, base + 1, base + 2, base, base + 2, base + 3); else I.push(base, base + 1, base + 2);
   };
-  const tom = (y) => y < 2 ? escurecer(pele, 0.93) : pele;
+  const tom = (y) => y < 2 ? darken(pele, 0.93) : pele;
   const nz = (x, y, z) => assar ? 1 + (hash(x, y, z, 11) * 2 - 1) * assar : 1;
   // frente e trás
   for (const lado of [1, -1]) {
@@ -81,7 +81,7 @@ export function geometriaCabeca(rosto, pele, assar) {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
   g.setIndex(I); g.addGroup(0, I.length, 0);
-  g.computeBoundingBox(); g.computeBoundingSphere(); g.userData.tamanho = S;
+  g.computeBoundingBox(); g.computeBoundingSphere(); g.userData.size = S;
   return g;
 }
 
@@ -190,14 +190,14 @@ function palpebra(linhas, piscar) {
  */
 export function montarRosto(cfg, estado = {}) {
   const { piscar, boca: formaBoca } = normalizarEstado(cfg, estado);
-  const r = new Map(), pele = cor(cfg.pele), iris = cor(cfg.corOlhos), cab = cor(cfg.corCabelo);
+  const r = new Map(), pele = color(cfg.pele), iris = color(cfg.corOlhos), cab = color(cfg.corCabelo);
   const ex = EXPRESSOES[cfg.expressao] || EXPRESSOES.neutro;
   const paleta = (c) => ({
     L: [0.025, 0.012, 0.008], H: [1, 1, 1], S: [0.88, 0.89, 0.92], P: [0.01, 0.01, 0.01],
-    D: escurecer(c, 0.45), M: c, G: misturar(c, 'FFFFFF', 0.45), b: escurecer(pele, 0.62),
+    D: darken(c, 0.45), M: c, G: mix(c, 'FFFFFF', 0.45), b: darken(pele, 0.62),
   });
   // corOlhos2 (opcional): heterocromia, pinta o olho esquerdo (x >= 0)
-  const pal = paleta(iris), palE = cfg.corOlhos2 ? paleta(cor(cfg.corOlhos2)) : pal;
+  const pal = paleta(iris), palE = cfg.corOlhos2 ? paleta(color(cfg.corOlhos2)) : pal;
   const o = OLHOS[ex.trocaOlhos || cfg.olhos] || OLHOS.anime;
   let linhas = o.l.map(l => [...l]);
   if (linhas.length >= 3) {
@@ -217,7 +217,7 @@ export function montarRosto(cfg, estado = {}) {
     const yc = o.y - pisc.topo;
     for (const x of [-7, 6]) { r.set(x + ',' + yc, pal.L); r.set(x + ',' + (yc + 1), pal.L); olhos.add(x + ',' + yc); olhos.add(x + ',' + (yc + 1)); }
   }
-  const sob = escurecer(misturar(cab, [0.05, 0.03, 0.02], 0.4), 0.9);
+  const sob = darken(mix(cab, [0.05, 0.03, 0.02], 0.4), 0.9);
   const baseSob = o.y >= 8 ? 10 : 9;
   for (const [c, dy] of SOBRANCELHAS[cfg.sobrancelha] || SOBRANCELHAS.fina) {
     const y = baseSob + dy + (ex.sob ? ex.sob(c) : 0);
@@ -226,11 +226,11 @@ export function montarRosto(cfg, estado = {}) {
   // sardas (sob o rubor): pontinhos nas bochechas, levemente assimétricos
   const livre = (x, y) => !olhos.has(x + ',' + y);
   const pinta = (lista, c) => { for (const [x, y] of lista) if (livre(x, y)) r.set(x + ',' + y, c); };
-  if (cfg.sardas) pinta([[-7, 3], [-6, 4], [-4, 3], [-5, 2], [-3, 4], [6, 3], [4, 4], [3, 3], [5, 2], [2, 2]], misturar(pele, '8A4B2A', 0.5));
-  if (cfg.rubor || cfg.expressao === 'rindo') for (const x of [-6, -5, 4, 5]) r.set(x + ',3', misturar(pele, 'E8737A', 0.45));
-  if (ex.corar) pinta([[-7, 3], [-6, 3], [-5, 3], [-4, 3], [3, 3], [4, 3], [5, 3], [6, 3], [-6, 2], [-5, 2], [4, 2], [5, 2]], misturar(pele, 'E8606A', 0.62));
+  if (cfg.sardas) pinta([[-7, 3], [-6, 4], [-4, 3], [-5, 2], [-3, 4], [6, 3], [4, 4], [3, 3], [5, 2], [2, 2]], mix(pele, '8A4B2A', 0.5));
+  if (cfg.rubor || cfg.expressao === 'rindo') for (const x of [-6, -5, 4, 5]) r.set(x + ',3', mix(pele, 'E8737A', 0.45));
+  if (ex.corar) pinta([[-7, 3], [-6, 3], [-5, 3], [-4, 3], [3, 3], [4, 3], [5, 3], [6, 3], [-6, 2], [-5, 2], [4, 2], [5, 2]], mix(pele, 'E8606A', 0.62));
   // pintura facial (sobre as bochechas, nunca sobre os olhos)
-  const pint = cor(cfg.corPintura || 'B53A2E');
+  const pint = color(cfg.corPintura || 'B53A2E');
   const n = linhas.length, baixo = o.y - n + 1;
   const espelho = (l) => l.flatMap(([x, y]) => [[x, y], [-1 - x, y]]);
   switch (cfg.pinturaFacial) {
@@ -245,12 +245,12 @@ export function montarRosto(cfg, estado = {}) {
   }
   // cicatriz
   const cic = cfg.cicatriz === true ? 'olho' : cfg.cicatriz;
-  const corCic = escurecer(misturar(pele, 'B03A3A', 0.55), 0.9);
+  const corCic = darken(mix(pele, 'B03A3A', 0.55), 0.9);
   if (cic === 'olho') for (const [x, y] of [[4, o.y + 1], [4, o.y], [3, o.y - 1], [3, o.y - 2], [2, o.y - 3]]) r.set(x + ',' + y, corCic);
   else if (cic === 'bochecha') pinta([[-7, 4], [-6, 3], [-5, 2], [-4, 1]], corCic);
   else if (cic === 'queixo') pinta([[3, 2], [3, 1], [3, 0]], corCic);
   // boca (por último: nunca é coberta por detalhes)
-  const bc = { m: escurecer(misturar(pele, 'A0403C', 0.6), 0.9), e: [0.12, 0.02, 0.02], l: cor('D9666E'), d: [0.95, 0.95, 0.92], g: [0.05, 0.035, 0.05] };
+  const bc = { m: darken(mix(pele, 'A0403C', 0.6), 0.9), e: [0.12, 0.02, 0.02], l: color('D9666E'), d: [0.95, 0.95, 0.92], g: [0.05, 0.035, 0.05] };
   const nomeBoca = ex.boca ? ex.boca(cfg.boca) : cfg.boca;
   const base = BOCAS[nomeBoca] || BOCAS.pequena;
   if (formaBoca === 'fechada') { for (const [x, y, t] of base) r.set(x + ',' + y, bc[t]); }
