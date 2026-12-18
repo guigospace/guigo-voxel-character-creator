@@ -18,6 +18,7 @@
 import * as THREE from 'three';
 import { S } from '../common.js';
 import { registerClips } from './base.js';
+import { skirtRotations, panelQuaternion } from '../skirt.js';
 
 const ACTION_BONES = ['Quadril', 'Tronco', 'Cabeca', 'BracoD', 'BracoE', 'AntebracoD', 'AntebracoE', 'PernaD', 'PernaE', 'Capa', 'AsaD', 'AsaE', 'Rabo'];
 const LOOSE_PARTS = ['Capa', 'AsaD', 'AsaE', 'Rabo'];   // partes soltas: giram para não atravessar o chão
@@ -33,14 +34,23 @@ function createMeter(root, m, baseY) {
   for (const n of ACTION_BONES) { const o = root.getObjectByName(n); if (o) bones[n] = o; }
   const groups = { body: [] };
   for (const n of LOOSE_PARTS) groups[n] = [];
+  // saia em painéis: a frente (SaiaF) conta como corpo, no ângulo que as pernas pedem (o corpo deita sobre ela);
+  // as costas (SaiaT) giram em X como a capa para não atravessar o chão (e, se nada cabe, o corpo sobe);
+  // os lados se ajeitam no chão depois (addSkirtTracks) e não seguram o corpo
+  const skirtF = root.getObjectByName('SaiaF'), skirtT = root.getObjectByName('SaiaT');
+  if (skirtT) { bones.SaiaT = skirtT; groups.SaiaT = []; }
   root.traverse((o) => {
     if (!o.isMesh) return;
     let g = 'body';
-    for (let p = o.parent; p && p !== root; p = p.parent) if (LOOSE_PARTS.includes(p.name)) { g = p.name; break; }
-    groups[g].push({ mesh: o, pos: o.geometry.getAttribute('position').array });
+    for (let p = o.parent; p && p !== root; p = p.parent) {
+      if (LOOSE_PARTS.includes(p.name) || p.name === 'SaiaT') { g = p.name; break; }
+      if (p.name === 'SaiaD' || p.name === 'SaiaE') { g = null; break; }
+    }
+    if (g) groups[g].push({ mesh: o, pos: o.geometry.getAttribute('position').array });
   });
   const eu = new THREE.Euler();
-  const saved = ACTION_BONES.filter((n) => bones[n]).map((n) => [bones[n], bones[n].quaternion.clone(), bones[n].position.clone()]);
+  const saved = Object.values(bones).map((o) => [o, o.quaternion.clone(), o.position.clone()]);
+  if (skirtF) saved.push([skirtF, skirtF.quaternion.clone(), skirtF.position.clone()]);
   const pe = new THREE.Vector3();
 
   function apply(p) {
@@ -49,6 +59,7 @@ function createMeter(root, m, baseY) {
       eu.set(r[0] * RAD, r[1] * RAD, r[2] * RAD);
       bones[n].quaternion.setFromEuler(eu);
     }
+    if (skirtF) panelQuaternion('F', skirtRotations(bones.PernaD.quaternion, bones.PernaE.quaternion).F, 0, skirtF.quaternion);
     bones.Quadril.position.set(0, baseY, 0);
     root.updateMatrixWorld(true);
   }
@@ -86,6 +97,30 @@ function createMeter(root, m, baseY) {
     const c = box(groups.body);
     let rise = 0;
     const ground = c.ymin;
+    if (skirtT) {
+      // costas da saia: entre os ângulos que cabem (abrir para trás até 180°, nunca fechar sobre as pernas), o mais
+      // perto do que as pernas pedem, com meio peso para a chave anterior; o caminho desde a chave anterior não pode
+      // atravessar o chão. Se nada cabe, o menos ruim ao alcance e o corpo sobe o que faltar (como a capa).
+      const base = skirtRotations(bones.PernaD.quaternion, bones.PernaE.quaternion).T;
+      const clearance = (x) => { p.SaiaT = [x, base[1], base[2]]; apply(p); return box(groups.SaiaT).ymin - (ground - 0.35 * S); };
+      const ref = previous.SaiaT ?? base[0];
+      const pathOk = (x) => { for (let i = 1; i < 4; i++) if (clearance(ref + (x - ref) * i / 4) < -S) return false; return true; };
+      let x = null, cost = Infinity;
+      if (clearance(base[0]) >= 0 && pathOk(base[0])) x = base[0];
+      else for (let a = base[0]; a <= base[0] + 180; a += 4) {
+        const k = Math.abs(a - base[0]) + 0.5 * Math.abs(a - ref);
+        if (k < cost && clearance(a) >= 0 && pathOk(a)) { cost = k; x = a; }
+      }
+      if (x === null) {
+        let f = -Infinity;
+        for (let a = Math.max(base[0], ref - MAX_STEP); a <= ref + MAX_STEP; a += 4) { const g = clearance(a); if (g > f) { f = g; x = a; } }
+        if (f < 0) rise = Math.max(rise, -f);
+      }
+      x = Math.max(ref - MAX_STEP, Math.min(ref + MAX_STEP, x));
+      previous.SaiaT = x;
+      p.SaiaT = [x, base[1], base[2]];
+      apply(p);
+    }
     for (const n of LOOSE_PARTS) {
       if (!bones[n] || !groups[n].length) continue;
       const base = p[n] || [0, 0, 0];

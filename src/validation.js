@@ -165,6 +165,60 @@ export function createMeasurer(character) {
   };
 }
 
+// ---------- perna × saia ----------
+const SKIRT_PANEL_BONES = { F: 'SaiaF', T: 'SaiaT', D: 'SaiaD', E: 'SaiaE' };
+/**
+ * Medidor de quanto a coxa sai do contorno da saia acima da barra (perna × saia). Devolve null se o personagem
+ * não tem saia. `pose()` mede a pose atual: a maior distância (m) de um ponto da superfície das pernas para fora
+ * da face de fora de um painel, contando só os pontos acima da fileira da barra e dentro da largura do painel
+ * (a perna aparecendo por baixo da barra não conta). Negativo = a perna fica toda por dentro.
+ * Saia sem painéis (`panels: false`) é medida como uma peça só, presa ao Quadril.
+ * @param {{ group: THREE.Object3D }} character
+ */
+export function createSkirtMeter(character) {
+  const root = character.group, info = root.userData && root.userData.skirt;
+  if (!info) return null;
+  root.updateMatrixWorld(true);
+  const legs = [];
+  for (const m of meshesOf(root)) {
+    const segs = pathOf(m, root).split('/');
+    if (has(segs, 'PernaD', 'PernaE')) { if (!m._amostras) m._amostras = sampleGeometry(m.geometry); legs.push(m); }
+  }
+  const len = info.len, rows = info.rows, first = rows[0][0];
+  const rowAt = (y) => rows[Math.floor(y) - first];
+  const frames = [];
+  for (const k of ['F', 'T', 'D', 'E']) {
+    const bone = root.getObjectByName(info.panels ? SKIRT_PANEL_BONES[k] : 'Quadril');
+    if (bone) frames.push({ k, bone, pivot: info.panels ? info.pivots[k] : [0, 0, 0] });
+  }
+  const inv = new THREE.Matrix4();
+  return {
+    pose() {
+      root.updateMatrixWorld(true);
+      const P = worldPoints(legs);
+      let best = -Infinity, at = null;
+      for (const { k, bone, pivot } of frames) {
+        const e = inv.copy(bone.matrixWorld).invert().elements;
+        for (let i = 0; i < P.length; i += 3) {
+          const wx = P[i], wy = P[i + 1], wz = P[i + 2];
+          const y = (e[1] * wx + e[5] * wy + e[9] * wz + e[13]) / VOXEL + pivot[1];
+          if (y < 2 - len || y >= 1) continue;                      // abaixo da barra ou acima da cintura
+          const r = rowAt(y);
+          if (!r) continue;
+          const x = (e[0] * wx + e[4] * wy + e[8] * wz + e[12]) / VOXEL + pivot[0];
+          const z = (e[2] * wx + e[6] * wy + e[10] * wz + e[14]) / VOXEL + pivot[2];
+          const [, x0, x1, z0, z1] = r;
+          let d;
+          if (k === 'F' || k === 'T') { if (x < x0 || x > x1) continue; d = k === 'F' ? z - z1 : z0 - z; }
+          else { if (z < z0 || z > z1) continue; d = k === 'D' ? x0 - x : x - x1; }
+          if (d > best) { best = d; at = { panel: SKIRT_PANEL_BONES[k], point: [wx, wy, wz].map(round4) }; }
+        }
+      }
+      return { protrusion: best * VOXEL, at };
+    },
+  };
+}
+
 /**
  * Ponto mais baixo (y de mundo, em metros) de todas as malhas do personagem, na pose atual.
  * @param {{ group: THREE.Object3D }} character
@@ -213,10 +267,10 @@ export function sweepClip(character, clip, times, onFrame) {
 
 /**
  * @typedef {object} ValidationProblem
- * @property {'ground' | 'parts' | 'nan'} kind `ground`: corpo abaixo do chão; `parts`: duas partes do corpo (ou a arma) que estavam afastadas no repouso agora se tocam; `nan`: transformação inválida.
+ * @property {'ground' | 'parts' | 'skirt' | 'nan'} kind `ground`: corpo abaixo do chão; `parts`: duas partes do corpo (ou a arma) que estavam afastadas no repouso agora se tocam; `skirt`: a coxa sai do contorno da saia acima da barra mais que `skirtTolerance`; `nan`: transformação inválida.
  * @property {number} frame Índice do quadro (tempo = frame × step, exceto o último, que é a duração do clipe).
  * @property {number} time Segundos.
- * @property {number} value Metros (altura do ponto mais baixo, ou distância entre as partes); 0 para `nan`.
+ * @property {number} value Metros (altura do ponto mais baixo, distância entre as partes, ou quanto a perna sai da saia); 0 para `nan`.
  * @property {string} [pair] Rótulo do par de partes (ex.: `bracoD×cabeca`, `arma×tronco`).
  */
 
@@ -231,6 +285,8 @@ export function sweepClip(character, clip, times, onFrame) {
  * @property {number} finalGroundDistance Altura (m) do ponto mais baixo no último quadro (0 = apoiado no chão).
  * @property {{ distance: number, pair: string, frame: number, time: number } | null} minPartDistance A menor distância (m) entre duas partes do corpo (e a arma, se houver) em todo o clipe, com o par e o quadro; `null` se nenhum par pôde ser medido.
  * @property {Record<string, { distance: number, frame: number, time: number }>} pairs Menor distância (m) de cada par de partes, limitada a `reach`.
+ * @property {{ protrusion: number, frame: number, time: number, panel: string | null } | null} skirt Perna × saia: o quanto (m) a perna
+ *   mais sai do contorno da saia acima da barra em todo o clipe (negativo = sempre por dentro), com o quadro e o painel; `null` sem saia.
  * @property {ValidationProblem[]} problems Quadros problemáticos (chão, partes, NaN), em ordem de quadro.
  * @property {boolean} ok `problems` está vazio.
  */
@@ -248,18 +304,19 @@ export function sweepClip(character, clip, times, onFrame) {
  * @param {number} [options.partLimit=0.0025] distância (m) até a qual duas partes contam como "se tocando" (padrão: 1/10 de voxel). Só acusa
  *   pares que estavam afastados (mais de meio voxel) no repouso: partes ligadas (perna×tronco, ombro×tronco) encostam sempre e não são problema
  * @param {number} [options.reach=0.4] distâncias acima disso são registradas como o próprio alcance (m)
+ * @param {number} [options.skirtTolerance=0.025] quanto (m) a perna pode sair da saia acima da barra antes de acusar (padrão: 1 voxel)
  * @returns {ValidationResult}
  */
-export function validateAnimation(character, clip, { step = 1 / 60, groundTolerance = VOXEL, partLimit = VOXEL / 10, reach = 0.4 } = {}) {
+export function validateAnimation(character, clip, { step = 1 / 60, groundTolerance = VOXEL, partLimit = VOXEL / 10, reach = 0.4, skirtTolerance = VOXEL } = {}) {
   if (!(step > 0)) throw new RangeError('validateAnimation: step deve ser maior que 0');
   const duration = clip.duration;
   const times = [];
   for (let i = 0; i * step < duration - 1e-9; i++) times.push(i * step);
   times.push(duration);
-  const measurer = createMeasurer(character);
+  const measurer = createMeasurer(character), skirtMeter = createSkirtMeter(character);
   const pairs = {}, problems = [];
   const rest = measurer.pose({}, reach);          // pares já encostados no repouso (juntas) não são problema
-  let minGround = Infinity, minGroundFrame = 0, finalGround = 0;
+  let minGround = Infinity, minGroundFrame = 0, finalGround = 0, skirt = null;
   sweepClip(character, clip, times, (f, t) => {
     if (hasNaN(character.group)) { problems.push({ kind: 'nan', frame: f, time: t, value: 0 }); return; }
     const y = lowestPoint(character);
@@ -273,6 +330,11 @@ export function validateAnimation(character, clip, { step = 1 / 60, groundTolera
       if (!pairs[rot] || (v.ponto && v.distancia < pairs[rot].distance)) pairs[rot] = { distance: round4(v.distancia), frame: f, time: round4(t) };
       if (v.ponto && v.distancia <= partLimit && rest[rot].distancia > VOXEL / 2) problems.push({ kind: 'parts', frame: f, time: t, value: round4(v.distancia), pair: rot });
     }
+    if (skirtMeter) {
+      const s = skirtMeter.pose();
+      if (!skirt || s.protrusion > skirt.protrusion) skirt = { protrusion: round4(s.protrusion), frame: f, time: round4(t), panel: s.at ? s.at.panel : null };
+      if (s.protrusion > skirtTolerance) problems.push({ kind: 'skirt', frame: f, time: t, value: round4(s.protrusion), pair: 'perna×saia' });
+    }
   });
   let minPart = null;
   for (const [pair, v] of Object.entries(pairs)) if (!minPart || v.distance < minPart.distance) minPart = { distance: v.distance, pair, frame: v.frame, time: v.time };
@@ -280,7 +342,7 @@ export function validateAnimation(character, clip, { step = 1 / 60, groundTolera
   return {
     clip: clip.name, duration, step, frames: times.length,
     minGroundDistance: round4(minGround), minGroundFrame, finalGroundDistance: round4(finalGround),
-    minPartDistance: minPart, pairs, problems, ok: problems.length === 0,
+    minPartDistance: minPart, pairs, skirt, problems, ok: problems.length === 0,
   };
 }
 

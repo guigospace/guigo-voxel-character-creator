@@ -21,6 +21,7 @@ import { hairColorFn, hairStreak, HEAD_SPACE, trim } from './head.js';
 import { BASE, resolve } from './clothing.js';
 import { partOrFallback } from './parts/store.js';
 import { chosenAccessories } from './parts/registry.js';
+import { skirtParts } from './skirt.js';
 
 /** Fábricas de geometria padrão (sem cache). Veja `geometries` em context(). */
 export const DIRECT_GEOMETRIES = {
@@ -63,23 +64,26 @@ function lazyColors(o, cfg, key1, key2) {
  * Contexto de desenho das peças do corpo (BodyDrawContext, ver parts/registry.js).
  * @param {ReturnType<typeof context>} ctx
  * @param {Voxels} voxels
- * @param {{ side?: -1 | 1, region?: 'torso' | 'arm' | 'forearm' | 'leg', colorKeys?: [string, string] }} [extra]
- *   colorKeys: campos da configuração de color1 / color2 (padrão accessoryColor / accessoryColor2)
+ * @param {{ side?: -1 | 1, region?: 'torso' | 'arm' | 'forearm' | 'leg' | 'skirt', colorKeys?: [string, string],
+ *   skirt?: { panel: 'F' | 'T' | 'D' | 'E', panelIndex: number, origin: number[], skirtOwner: (x: number, y: number, z: number) => string | null } }} [extra]
+ *   colorKeys: campos da configuração de color1 / color2 (padrão accessoryColor / accessoryColor2);
+ *   skirt: só na região 'skirt' (painel da saia, pivô no espaço do Quadril e dono de cada célula da casca)
  * @returns {import('./parts/registry.js').BodyDrawContext}
  */
-export function bodyDrawContext(ctx, voxels, { side, region, colorKeys = ['accessoryColor', 'accessoryColor2'] } = {}) {
+export function bodyDrawContext(ctx, voxels, { side, region, colorKeys = ['accessoryColor', 'accessoryColor2'], skirt } = {}) {
   const { cfg, m, skin, hc, acc, rr, tx0, tx1, tz0, tz1, tL } = ctx;
   const o = { voxels, cfg, m, skin, hairColor: hc, accessories: acc, torso: { tx0, tx1, tz0, tz1, tL }, recipeColor: rr };
   if (side) o.side = side;
   if (region) o.region = region;
+  if (skirt) Object.assign(o, skirt);
   return /** @type {any} */ (lazyColors(o, cfg, colorKeys[0], colorKeys[1]));
 }
 const CLOTHING_COLORS = { top: ['topColor1', 'topColor2'], bottom: ['bottomColor1', 'bottomColor2'], shoes: ['shoeColor', 'shoeColor'], gloves: ['gloveColor', 'gloveColor'] };
 /** Desenha os `draw` das roupas (top, bottom, shoes, gloves) numa região, depois das receitas. */
-function clothingDraws(ctx, voxels, region, side) {
+function clothingDraws(ctx, voxels, region, side, skirt) {
   for (const slot of ['top', 'bottom', 'shoes', 'gloves']) {
     const d = ctx.clothing[slot];
-    if (d.draw) d.draw(bodyDrawContext(ctx, voxels, { region, side, colorKeys: CLOTHING_COLORS[slot] }));
+    if (d.draw) d.draw(bodyDrawContext(ctx, voxels, { region, side, colorKeys: CLOTHING_COLORS[slot], skirt }));
   }
 }
 
@@ -167,9 +171,9 @@ export function capePart(ctx) {
   return { name: 'Capa', pos: [0, tL - 1, tz0], meshes: [meshOf(V)] };
 }
 
-// ---------------- perna (s = -1 direita, +1 esquerda), com sapato e metade da saia ----------------
+// ---------------- perna (s = -1 direita, +1 esquerda), com sapato ----------------
 export function legPart(ctx, s) {
-  const { cfg, m, R, skin, rr, meshOf, tx0, tx1, tz0, tz1 } = ctx;
+  const { cfg, m, R, skin, rr, meshOf } = ctx;
   const name = s < 0 ? 'PernaD' : 'PernaE';
   const px = s < 0 ? -1 - Math.floor(m.pw / 2) : 1 + Math.floor(m.pw / 2);
   const [lx0, lx1] = [(s < 0 ? -(m.pw + 1) : 1) - px, (s < 0 ? -1 : m.pw + 1) - px];
@@ -200,26 +204,19 @@ export function legPart(ctx, s) {
       (x, y, z) => (style === 'fur' ? mix(cb, 'FFFFFF', 0.25 * hash(x, y, z, 2) + 0.1) : mix(cb, 'FFFFFF', style === 'metal' ? 0.3 : 0.12)));
   } else if (R.barefoot) V.box(lx0, -H, lz1, lx1, -H + 1, lz1 + 1, skin);
   if (R.heels) { const xc = Math.floor((lx0 + lx1) / 2); V.box(xc, -H, lz0 - 1, xc + 1, -H + 2, lz0, darken(cb, 0.7)); }
-  // (o desenho extra das roupas vem depois da saia, no fim)
-  if (R.skirt) {
-    const len = Math.round((H + 3) * R.skirt[1]), sc = resolve(R.skirt[0], cfg), hem = R.skirt[2] ? resolve(R.skirt[2], cfg) : null;
-    const center = -px;
-    const xa = s < 0 ? Math.min(lx0 - 1, tx0 - px - 1) : center, xb = s < 0 ? center : Math.max(lx1 + 1, tx1 - px + 1);
-    const av = R.apron ? resolve(R.apron, cfg) : null;
-    for (let y = 1 - len; y < 1; y++) {
-      // abre conforme desce (a rodada abre mais e mais cedo, e a barra vira babado)
-      const ab = R.fullSkirt ? Math.min(3, Math.round(Math.sqrt((1 - y) / len) * 3.5)) + (y <= 2 - len ? 1 : 0)   // sino de anágua
-        : Math.min(2, Math.floor((1 - y) / Math.max(4, len / 2)));
-      const zf = tz1 + ab;   // última fileira da frente
-      V.box(xa - (s < 0 ? ab : 0), y, tz0 - 1 - ab, xb + (s > 0 ? ab : 0), y + 1, tz1 + 1 + ab, (x, yy, z) => {
-        if (av && z === zf && Math.abs(x + px + 0.5) < 4.5 && yy > 3 - len) return yy === 4 - len ? darken(av, 0.75) : av;
-        if (hem && (yy === 1 - len || (R.fullSkirt && yy === 2 - len && (x + z) % 2 === 0))) return hem;
-        return (x + z) % 3 === 0 ? darken(sc, 0.82) : sc;
-      });
-    }
-  }
+  // (a saia não fica mais nas pernas: painéis próprios presos ao Quadril, veja skirtPart / skirt.js)
   clothingDraws(ctx, V, 'leg', s);
   return { name, pos: [px, 0, 0], meshes: [meshOf(V)] };
+}
+
+// ---------------- saia: painéis SaiaF / SaiaT / SaiaD / SaiaE presos ao Quadril (skirt.js) ----------------
+/**
+ * Partes da saia (uma por painel, pivô na cintura) e as informações dela; null sem saia.
+ * @param {ReturnType<typeof context>} ctx
+ * @returns {{ parts: { name: string, pos: number[], meshes: THREE.Mesh[] }[], info: import('./skirt.js').SkirtInfo } | null}
+ */
+export function skirtPart(ctx) {
+  return skirtParts(ctx, (c, V, region, side, extra) => clothingDraws(c, V, region, side, extra));
 }
 
 // ---------------- braço (s = -1 direito, +1 esquerdo) com antebraço, luvas e punhos ----------------
@@ -336,7 +333,7 @@ export const SLOT_BUILDERS = {
   hair: (ctx) => headPart(ctx), headAccessory: (ctx) => headPart(ctx), headwear: (ctx) => headPart(ctx),
   eyes: (ctx) => headPart(ctx), eyebrows: (ctx) => headPart(ctx), mouth: (ctx) => headPart(ctx), expression: (ctx) => headPart(ctx),
   top: (ctx) => ({ torso: torsoMeshes(ctx), arms: [armPart(ctx, -1), armPart(ctx, 1)], legs: [legPart(ctx, -1), legPart(ctx, 1)] }),
-  bottom: (ctx) => ({ torso: torsoMeshes(ctx), legs: [legPart(ctx, -1), legPart(ctx, 1)] }),
+  bottom: (ctx) => ({ torso: torsoMeshes(ctx), legs: [legPart(ctx, -1), legPart(ctx, 1)], skirt: skirtPart(ctx) }),
   shoes: (ctx) => ({ legs: [legPart(ctx, -1), legPart(ctx, 1)] }),
   gloves: (ctx) => ({ arms: [armPart(ctx, -1), armPart(ctx, 1)] }),
   bodyAccessory: (ctx) => ({ torso: torsoMeshes(ctx) }),

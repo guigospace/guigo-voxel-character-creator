@@ -4,13 +4,16 @@
 // (GLTFExporter), anime os ossos mantendo os nomes (Quadril, Tronco, BracoD…) e leia os clipes de volta.
 
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { addSkirtTracks } from './skirt.js';
 
 /** Ossos que o pacote cria (iguais em todos os personagens; alguns são opcionais). */
-const KNOWN_BONES = ['Quadril', 'Tronco', 'Cabeca', 'BracoD', 'BracoE', 'AntebracoD', 'AntebracoE', 'PernaD', 'PernaE', 'Capa', 'AsaD', 'AsaE', 'Rabo', 'ArmaD', 'ArmaE'];
+const KNOWN_BONES = ['Quadril', 'Tronco', 'Cabeca', 'BracoD', 'BracoE', 'AntebracoD', 'AntebracoE', 'PernaD', 'PernaE', 'Capa', 'AsaD', 'AsaE', 'Rabo', 'ArmaD', 'ArmaE',
+  'SaiaF', 'SaiaT', 'SaiaD', 'SaiaE'];
 
 /**
  * @typedef {object} LoadClipsOptions
  * @property {{ group: import('three').Object3D }} [character] Personagem de destino: as trilhas de ossos que ele não tem são descartadas (com aviso). Sem ele, vale a lista de ossos do pacote.
+ *   Com saia em painéis, os clipes que não animam os painéis (SaiaF/T/D/E) ganham as trilhas derivadas das pernas (addSkirtTracks).
  * @property {(message: string) => void} [onWarning] Recebe cada aviso (padrão: `console.warn`).
  * @property {boolean} [loop=true] Valor de `clip.userData.loop` dos clipes lidos que não o definem (`false` = toca uma vez).
  */
@@ -49,6 +52,7 @@ export async function loadClipsFromGLB(source, { character, onWarning = (m) => c
     clip.tracks = kept;
     clip.userData = { ...clip.userData, loop: clip.userData?.loop ?? loop };
     clip.resetDuration();
+    if (character) addSkirtTracks(clip, character);   // painéis da saia que o GLB não anima: derivados das pernas
     if (out[clip.name]) onWarning(`[clips] "${clip.name}" aparece mais de uma vez no GLB; vale o último`);
     out[clip.name] = clip;
   }

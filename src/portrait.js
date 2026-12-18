@@ -112,7 +112,8 @@ function openSession(renderer, size) {
 // ======================================================================================
 // Pose de repouso, caixas e câmera
 // ======================================================================================
-const REST_BONES = ['Quadril', 'Tronco', 'Cabeca', 'BracoD', 'BracoE', 'AntebracoD', 'AntebracoE', 'PernaD', 'PernaE', 'Capa', 'AsaD', 'AsaE', 'Rabo'];
+const REST_BONES = ['Quadril', 'Tronco', 'Cabeca', 'BracoD', 'BracoE', 'AntebracoD', 'AntebracoE', 'PernaD', 'PernaE', 'Capa', 'AsaD', 'AsaE', 'Rabo',
+  'SaiaF', 'SaiaT', 'SaiaD', 'SaiaE'];
 
 /** Clona o personagem, leva o clone à pose de repouso e o coloca na origem. O original não é tocado. */
 function cloneAtRest(character) {

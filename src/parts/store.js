@@ -30,7 +30,7 @@ export const SLOTS = {
   mouth:         { key: 'mouth', multi: false, fallback: 'small', options: 'mouths', rebuilds: ['Cabeca/Rosto', 'Cabeca (cabelo)'], label: 'Boca' },
   expression:    { key: 'expression', multi: false, fallback: 'neutral', options: 'expressions', rebuilds: ['Cabeca/Rosto'], label: 'Expressão' },
   top:           { key: 'top', multi: false, fallback: 'tunic', options: 'tops', rebuilds: ['Tronco', 'BracoD', 'BracoE', 'PernaD', 'PernaE'], label: 'Parte de cima' },
-  bottom:        { key: 'bottom', multi: false, fallback: 'pants', options: 'bottoms', rebuilds: ['Tronco', 'PernaD', 'PernaE'], label: 'Parte de baixo' },
+  bottom:        { key: 'bottom', multi: false, fallback: 'pants', options: 'bottoms', rebuilds: ['Tronco', 'PernaD', 'PernaE', 'SaiaF', 'SaiaT', 'SaiaD', 'SaiaE'], label: 'Parte de baixo' },
   shoes:         { key: 'shoes', multi: false, fallback: 'boots', options: 'shoes', rebuilds: ['PernaD', 'PernaE'], label: 'Sapatos' },
   gloves:        { key: 'gloves', multi: false, fallback: 'none', options: 'gloves', rebuilds: ['AntebracoD', 'AntebracoE'], label: 'Luvas' },
   wings:         { key: 'accessories', multi: true, options: 'accessories', rebuilds: ['AsaD', 'AsaE'], label: 'Asas' },

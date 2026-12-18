@@ -16,7 +16,8 @@
 //  1. conjunto: a chave é tudo o que as fábricas de clipes leem do personagem — medidas, ossos (nome e posição de
 //     repouso), a FORMA de cada malha (ocupação dos voxels: as cores não mudam a animação, mas as ações medem o
 //     chão pelos vértices) e as armas nas mãos. Mesma chave → createClips() nem roda. Uma fábrica nova que leia
-//     outro campo da configuração deve acrescentá-lo a CLIP_CONFIG_FIELDS.
+//     outro campo da configuração deve acrescentá-lo a CLIP_CONFIG_FIELDS. A saia em painéis entra pela forma
+//     (root.userData.skirt: comprimento, fileiras e pivôs), que decide o passo dos vestidos longos e as trilhas dos painéis.
 //  2. clipe a clipe: cada AnimationClip criado é trocado por um idêntico já existente (mesmo nome, duração,
 //     faixas e valores). Idle/Walk/Run/Attack dependem só de poucas medidas e se repetem muito numa multidão;
 //     Roll/Death/Sit dependem do contorno exato do corpo (roupa, cabelo) e quase sempre são únicos.
@@ -260,6 +261,8 @@ export function clipKey(root, m, cfg) {
   const hands = weaponsInHands(cfg, []);
   for (const L of ['D', 'E']) h.str(hands[L] ? hands[L].def.id + '/' + hands[L].archetype.id : '-');
   for (const f of CLIP_CONFIG_FIELDS) h.str(f).str(JSON.stringify(cfg[f] ?? null));
+  const skirt = root.userData.skirt;   // comprimento da saia (passo dos vestidos longos) e forma dos painéis
+  if (skirt) h.str('saia').str(JSON.stringify([skirt.length, skirt.len, skirt.full, skirt.panels, skirt.pivots, skirt.rows]));
   root.traverse((o) => {
     h.str(o.name).int(o.isMesh ? 1 : 0).int(o.children.length);
     for (const v of [o.position, o.scale]) h.num(v.x).num(v.y).num(v.z);

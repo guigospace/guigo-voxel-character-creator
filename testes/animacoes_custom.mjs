@@ -178,6 +178,25 @@ ok('fábricas do pacote têm nome e prioridade (base 0, actions 10, weapons 100)
   assert.ok(Math.abs(comAsas.Walk.duration - 1) < 1e-6);
   assert.equal(comAsas.Walk.userData.loop, true);
   ok('GLB exportado pelo pacote: lê Walk e Jump com todas as trilhas');
+  // saia em painéis: SaiaF/T/D/E saem no GLB e voltam iguais; um GLB só com as pernas ganha os painéis ao ler
+  {
+    const saia = P.createCharacter({ ...P.DEFAULT_CONFIG, bottom: 'longSkirt' });
+    const paineis = (c) => c.tracks.filter((t) => /^Saia[FTDE]\.quaternion$/.test(t.name)).map((t) => t.name).sort();
+    assert.deepEqual(paineis(saia.clips.Walk), ['SaiaD.quaternion', 'SaiaE.quaternion', 'SaiaF.quaternion', 'SaiaT.quaternion']);
+    const lidos = await P.loadClipsFromGLB(await exportar(saia, ['Walk', 'Sit']), { character: saia });
+    for (const nm of ['Walk', 'Sit']) {
+      assert.deepEqual(paineis(lidos[nm]), paineis(saia.clips[nm]), nm);
+      const a = lidos[nm].tracks.find((t) => t.name === 'SaiaF.quaternion'), b = saia.clips[nm].tracks.find((t) => t.name === 'SaiaF.quaternion');
+      assert.equal(a.times.length, b.times.length);
+      assert.ok(a.values.every((v, i) => Math.abs(v - b.values[i]) < 1e-5), nm + ': SaiaF difere');
+    }
+    const soPernas = saia.clips.Walk.clone(); soPernas.tracks = soPernas.tracks.filter((t) => !t.name.startsWith('Saia'));
+    const semSaia = { group: saia.group, clips: { Walk: soPernas } };
+    const relidos = await P.loadClipsFromGLB(await exportar(semSaia, ['Walk']), { character: saia });
+    assert.equal(paineis(relidos.Walk).length, 4);
+    assert.equal(avisos.length, 0);
+    ok('saia em painéis: as trilhas SaiaF/T/D/E vão e voltam no GLB; um GLB sem elas as ganha das pernas');
+  }
   // para um personagem sem asas: trilhas AsaD/AsaE descartadas com aviso
   const semAsas = P.createCharacter(P.DEFAULT_CONFIG);
   capturar();

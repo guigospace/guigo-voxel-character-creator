@@ -10,6 +10,7 @@
 
 import * as THREE from 'three';
 import { S } from '../common.js';
+import { addSkirtTracks, skirtInfo, SKIRT_SETTINGS } from '../skirt.js';
 
 const CLIP_BONES = ['Quadril', 'Tronco', 'Cabeca', 'BracoD', 'BracoE', 'AntebracoD', 'AntebracoE', 'PernaD', 'PernaE', 'Capa', 'AsaD', 'AsaE', 'Rabo'];
 /** Ossos que a fábrica pode animar (existem conforme o personagem: Capa, Asa*, Rabo e Arma* são opcionais). */
@@ -32,6 +33,9 @@ const ALL_BONES = [...CLIP_BONES, 'ArmaD', 'ArmaE'];
  * @property {(t: number, fast?: boolean) => Record<string, number[]>} wings Pose de bater de asas (`AsaD`/`AsaE`) na fase `t` (0..1); `fast` bate rápido (fadas). Inclua com `...wings(f)` em `p`.
  * @property {(t: number, f?: number) => Record<string, number[]>} tail Pose de balanço do rabo na fase `t` (0..1) com frequência `f`. Inclua com `...tail(f)` em `p`.
  * @property {boolean} isFairy Verdadeiro se as asas são de fada (batem rápido).
+ * @property {import('../skirt.js').SkirtInfo | null} skirt Saia em painéis (comprimento, forma), ou null. As trilhas
+ *   dos painéis (SaiaF/T/D/E) são acrescentadas depois, a partir das pernas: a fábrica não precisa animá-los.
+ * @property {number} stride Fator do passo (ângulo das pernas) em Walk e Run: 1, ou `SKIRT_SETTINGS.longStep` nos vestidos longos.
  */
 
 /**
@@ -149,7 +153,9 @@ export function createClips(root, m, cfg = {}) {
   const tail = (t, f = 1) => ({ Rabo: [8 * Math.sin(t * Math.PI * 2 * f) + 5, 15 * Math.sin(t * Math.PI * 2 * f + 1), 0] });
   const isFairy = has('AsaD') && root.getObjectByName('AsaD').children[0]?.geometry.groups.length > 1;
   const bones = ALL_BONES.filter(has);
-  const ctx = { root, m, cfg, has, bones, baseY, clip, wings, tail, isFairy };
+  const skirt = skirtInfo(root);
+  const stride = skirt && skirt.length >= SKIRT_SETTINGS.longLength ? SKIRT_SETTINGS.longStep : 1;
+  const ctx = { root, m, cfg, has, bones, baseY, clip, wings, tail, isFairy, skirt, stride };
   const out = {}, owner = {};
   for (const f of FACTORIES) {
     if (f.when && !f.when(ctx)) continue;
@@ -163,11 +169,12 @@ export function createClips(root, m, cfg = {}) {
       out[n] = c; owner[n] = f;
     }
   }
+  if (skirt) for (const c of Object.values(out)) addSkirtTracks(c, root);   // painéis da saia, derivados das pernas
   return out;
 }
 
 // ---------------- clipes básicos ----------------
-registerClips(({ clip, wings, tail, isFairy }) => {
+registerClips(({ clip, wings, tail, isFairy, stride }) => {
   // Parado
   const idle = [];
   for (let i = 0; i <= 8; i++) {
@@ -199,8 +206,9 @@ registerClips(({ clip, wings, tail, isFairy }) => {
   ];
   return {
     Idle: clip('Idle', 2, idle),
-    Walk: clip('Walk', 1, step(1, 28, 17, 12, 0.02, 0, 14)),
-    Run: clip('Run', 0.66, step(0.66, 45, 40, 70, 0.035, 10, 34)),
+    // vestidos longos (stride < 1): passo mais curto, para a frente da saia não precisar abrir demais
+    Walk: clip('Walk', 1, step(1, 28 * stride, 17, 12, 0.02, 0, 14)),
+    Run: clip('Run', 0.66, step(0.66, 45 * stride, 40, 70, 0.035, 10, 34)),
     Attack: clip('Attack', 0.92, atk, false),
   };
 }, { name: 'base', priority: 0 });

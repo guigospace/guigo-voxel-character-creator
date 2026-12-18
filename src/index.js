@@ -16,6 +16,8 @@ export { OPTIONS, PALETTES, OUTFITS, outfit, DEFAULT_CONFIG, RACES, CHARACTERS, 
 export { createCharacter } from './character.js';
 export { registerClips, unregisterClips, listClipFactories, createClips } from './animations/base.js';
 export { validateAnimation } from './validation.js';
+export { addSkirtTracks, skirtInfo, skirtRotations, SKIRT_SETTINGS, SKIRT_BONES } from './skirt.js';
+/** @typedef {import('./skirt.js').SkirtInfo} SkirtInfo */
 export { loadClipsFromGLB } from './clipsGLB.js';
 export { createFaceLife, mouthShapesFromText } from './faceLife.js';
 export * from './weapons/index.js';
@@ -23,7 +25,7 @@ export { randomNpc, crowd, NPC_RACES, NPC_ROLES } from './npc.js';
 export { LEGACY_KEYS, LEGACY_VALUES, fromLegacy, legacyValue } from './legacyConfig.js';
 export { portrait, portraitPNG, portraitBatch, disposePortraits } from './portrait.js';
 export { MOUTH_SHAPES, SCARS, FACE_PAINTS, buildFace, faceGeometries } from './face.js';
-export { context, torsoMeshes, capePart, legPart, armPart, headPart, faceMesh, hairMesh, wingParts, tailPart, SLOT_BUILDERS, headDrawContext, bodyDrawContext, DIRECT_GEOMETRIES } from './parts.js';
+export { context, torsoMeshes, capePart, legPart, skirtPart, armPart, headPart, faceMesh, hairMesh, wingParts, tailPart, SLOT_BUILDERS, headDrawContext, bodyDrawContext, DIRECT_GEOMETRIES } from './parts.js';
 export {
   registerPart, unregisterPart, listParts, getPart, validatePart, normalizeParts, SLOTS, SLOT_IDS, SLOT_BOUNDS, FACE_AREAS, RECIPE_KEYS,
 } from './parts/registry.js';

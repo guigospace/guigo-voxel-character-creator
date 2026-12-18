@@ -8,11 +8,17 @@
 //    (y < -1 voxel falha);
 //  - Death e Sit terminam com o corpo apoiado no chão (ponto mais baixo entre -0,5 e +1 voxel);
 //  - Jump, Roll, Hit e Interact terminam de pé (ponto mais baixo no chão e Quadril na altura do repouso).
+// Saias (painéis SaiaF/T/D/E, src/skirt.js): para as 5 saias × humano, anão, fada e orc × 3 alturas, em todos os
+// clipes (os de base e os de ação), a 60 quadros/s:
+//  - perna × saia: a coxa não sai da saia acima da barra mais que 1 voxel (createSkirtMeter);
+//  - os painéis não atravessam o chão mais que 1,1 voxel (o encosto é amostrado a 60 quadros/s e, num quadro
+//    isolado entre duas amostras, o painel que gira para longe do chão ainda raspa um pouco: babados no Sit e no Roll).
+//   node testes/acoes.mjs [--saia shortSkirt,longSkirt] [--sem-saias]
 // O módulo é carregado por este teste; quem integra o liga em src/index.js.
 
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { lowestPoint, hasNaN } from '../src/validation.js';
+import { lowestPoint, hasNaN, createSkirtMeter } from '../src/validation.js';
 import { lerArgs, carregar, RAIZ, formatarTempo, ant, novo } from './comum.mjs';
 
 const VOXEL = 0.025, FPS = 60;
@@ -73,7 +79,51 @@ for (const raca of racas) for (const altura of alturas) {
   }
   linhas.push(linha.join('  '));
 }
+// ---------------- saias: perna × saia e chão dos painéis ----------------
+export const SAIAS = ['shortSkirt', 'loincloth', 'armor', 'ruffledSkirt', 'longSkirt'];
+const linhasSaia = [];
+if (!args['sem-saias']) {
+  const saias = args.saia ? String(args.saia).split(',') : SAIAS;
+  const racasSaia = args.raca ? racas : ['human', 'dwarf', 'fairy', 'orc'];
+  const v = new THREE.Vector3();
+  for (const saia of saias) for (const raca of racasSaia) for (const altura of alturas) {
+    const id = `${saia} ${ant('race', raca)}/${ant('height', altura)}`;
+    const p = P.createCharacter({ ...P.DEFAULT_CONFIG, ...P.RACES[raca].config, height: altura, bottom: saia });
+    const medidor = createSkirtMeter(p);
+    if (!medidor) { falhas.push(`${id}: sem saia`); continue; }
+    const paineis = [];
+    p.group.traverse((o) => { if (o.isMesh && /^Saia[FTDE]$/.test(o.parent?.name)) paineis.push(o); });
+    if (paineis.length !== 4) falhas.push(`${id}: ${paineis.length} painéis (esperado 4)`);
+    const pior = { saia: -Infinity, chao: Infinity };
+    for (const [nome, c] of Object.entries(p.clips)) {
+      if (args.clipe && !clipes.includes(nome)) continue;
+      const mixer = new THREE.AnimationMixer(p.group);
+      mixer.clipAction(c).play();
+      let saiaMax = -Infinity, fSaia = 0, chao = Infinity, fChao = 0;
+      const n = Math.round(c.duration * FPS);
+      for (let f = 0; f <= n; f++) {
+        mixer.setTime(Math.min(f / FPS, c.duration));
+        p.group.updateMatrixWorld(true);
+        const s = medidor.pose();
+        if (s.protrusion > saiaMax) { saiaMax = s.protrusion; fSaia = f; }
+        for (const m of paineis) {
+          const pos = m.geometry.attributes.position;
+          for (let i = 0; i < pos.count; i++) { const y = v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld).y; if (y < chao) { chao = y; fChao = f; } }
+        }
+      }
+      mixer.stopAllAction(); mixer.uncacheRoot(p.group);
+      p.group.traverse((o) => { if (o.name && o.name !== p.group.name) o.quaternion.identity(); });
+      p.group.getObjectByName('Quadril').position.set(0, p.measurements.leg * VOXEL, 0);
+      if (saiaMax > VOXEL + 1e-6) falhas.push(`${id} ${nome}: a perna sai da saia ${(saiaMax / VOXEL).toFixed(2)} voxel (quadro ${fSaia})`);
+      if (chao < -1.1 * VOXEL) falhas.push(`${id} ${nome}: painel da saia atravessa o chão ${(chao / VOXEL).toFixed(2)} voxel (quadro ${fChao})`);
+      pior.saia = Math.max(pior.saia, saiaMax); pior.chao = Math.min(pior.chao, chao);
+    }
+    linhasSaia.push(`${id.padEnd(28)} perna×saia ${(pior.saia / VOXEL).toFixed(2)}  chão ${(pior.chao / VOXEL).toFixed(2)}`);
+  }
+}
+
 console.log('Ponto mais baixo (voxels) durante / no último quadro, por clipe:');
 if (args.verboso || falhas.length) console.log(linhas.join('\n'));
+if (linhasSaia.length) console.log('\nSaias — maior saída da perna (voxels, > 0 = fora) e painel mais baixo (voxels), em todos os clipes:\n' + linhasSaia.join('\n'));
 console.log(`\n${racas.length * alturas.length} personagens × ${clipes.length} clipes; ${falhas.length} falha(s); ${formatarTempo(performance.now() - t0)}`);
 if (falhas.length) { falhas.slice(0, 40).forEach((f) => console.error(' -', f)); process.exit(1); }

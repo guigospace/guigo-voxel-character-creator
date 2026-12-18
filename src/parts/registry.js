@@ -90,7 +90,13 @@ import { HEAD_SPACE, hairColorFn, trim } from '../head.js';
  * @property {{ tx0: number, tx1: number, tz0: number, tz1: number, tL: number }} torso caixa do tronco
  *   (x tx0..tx1, z tz0..tz1, altura tL; origem no quadril)
  * @property {(token: string) => RGB | null} recipeColor cor de um campo da receita da roupa (ver ClothingStyle)
- * @property {'torso' | 'arm' | 'forearm' | 'leg'} [region] só nas roupas: qual parte está sendo desenhada
+ * @property {'torso' | 'arm' | 'forearm' | 'leg' | 'skirt'} [region] só nas roupas: qual parte está sendo desenhada
+ * @property {'F' | 'T' | 'D' | 'E'} [panel] só na região 'skirt': painel da saia (frente, trás, direita, esquerda)
+ * @property {number} [panelIndex] só na região 'skirt': 0..3 (F, T, D, E)
+ * @property {number[]} [origin] só na região 'skirt': pivô do painel no espaço do Quadril (voxels); o modelo usa
+ *   coordenadas locais do painel: desenhe em (x - origin[0], y - origin[1], z - origin[2]) para usar as do Quadril
+ * @property {(x: number, y: number, z: number) => string | null} [skirtOwner] só na região 'skirt': painel dono de
+ *   uma célula da casca (coordenadas do Quadril), ou null fora da saia
  */
 
 /**
@@ -162,7 +168,9 @@ import { HEAD_SPACE, hairColorFn, trim } from '../head.js';
 /**
  * Roupa (top, bottom, shoes, gloves): a receita `style` vai para os pintores do pacote; `draw` (opcional)
  * desenha voxels a mais em cada parte, depois da receita: ctx.region diz qual ('torso': origem no quadril;
- * 'arm' / 'forearm': origem no ombro / cotovelo; 'leg': origem no quadril da perna).
+ * 'arm' / 'forearm': origem no ombro / cotovelo; 'leg': origem no quadril da perna; 'skirt': um painel da saia,
+ * com ctx.panel, ctx.origin e ctx.skirtOwner — só nas roupas com `skirt` na receita).
+ * A saia (`skirt` na receita) não fica nas pernas: vira 4 painéis presos ao Quadril (SaiaF/T/D/E, ver skirt.js).
  * @typedef {PartBase & { style: ClothingStyle, draw?: (ctx: BodyDrawContext) => void }} ClothingPart
  */
 /**
@@ -256,7 +264,8 @@ function sampleBody(draw, m, side, region) {
   const V = new Voxels(), cfg = SAMPLE_CONFIG, half = (w) => [-Math.floor(w / 2), -Math.floor(w / 2) + w];
   const [tx0, tx1] = half(m.tw), [tz0, tz1] = half(m.td);
   draw({ voxels: V, cfg, m, side, region, skin: color(cfg.skin), hairColor: hairColorFn(cfg.hairColor), color1: color(cfg.accessoryColor),
-    color2: color(cfg.accessoryColor), accessories: new Set(), torso: { tx0, tx1, tz0, tz1, tL: m.torso }, recipeColor: () => color(cfg.topColor1) });
+    color2: color(cfg.accessoryColor), accessories: new Set(), torso: { tx0, tx1, tz0, tz1, tL: m.torso }, recipeColor: () => color(cfg.topColor1),
+    ...(region === 'skirt' ? { panel: 'F', panelIndex: 0, origin: [0, 2, tz1 + 1], skirtOwner: () => null } : {}) });
   return { V, tx0, tx1, tz0, tz1 };
 }
 
@@ -314,10 +323,11 @@ export function validatePart(slot, def) {
       if (!d.style || typeof d.style !== 'object') errors.push('style ausente (receita da roupa; {} se só usar draw)');
       else for (const k of Object.keys(d.style)) if (!RECIPE_KEYS.has(k)) errors.push(`campo de receita desconhecido: "${k}"`);
       if (d.style && d.style.sleeves !== undefined && !['long', 'short', 'none'].includes(d.style.sleeves)) errors.push(`sleeves: use 'long', 'short' ou 'none'`);
-      if (isFn(d.draw)) for (const m of SAMPLE_BODIES) for (const [region, side] of [['torso'], ['arm', -1], ['forearm', -1], ['leg', -1]]) {
+      if (isFn(d.draw)) for (const m of SAMPLE_BODIES) for (const [region, side] of [['torso'], ['arm', -1], ['forearm', -1], ['leg', -1], ['skirt']]) {
         const { V, tx0, tx1, tz0, tz1 } = sampleBody(d.draw, m, side, region);
         const box = region === 'torso' ? { min: [tx0 - 6, -4, tz0 - 6], max: [tx1 + 6, m.torso + 6, tz1 + 6] }
           : region === 'leg' ? { min: [tx0 - 6, -m.leg - 2, tz0 - 8], max: [tx1 + 6, 4, tz1 + 8] }
+          : region === 'skirt' ? { min: [tx0 - 2 * m.leg, -2 * m.leg - 8, tz0 - 2 * m.leg], max: [tx1 + 2 * m.leg, 8, tz1 + 2 * m.leg] }
           : { min: [-m.bw - 4, -m.arm - 2, -m.bd - 4], max: [m.bw + 4, 4, m.bd + 4] };
         const e = outside(V, box, `da roupa (${region}, perna ${m.leg})`);
         if (e) { errors.push(e); break; }

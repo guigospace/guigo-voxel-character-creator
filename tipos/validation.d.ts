@@ -16,6 +16,25 @@ export function createMeasurer(character: {
     pose(cotas?: {}, reach?: number): {};
 };
 /**
+ * Medidor de quanto a coxa sai do contorno da saia acima da barra (perna × saia). Devolve null se o personagem
+ * não tem saia. `pose()` mede a pose atual: a maior distância (m) de um ponto da superfície das pernas para fora
+ * da face de fora de um painel, contando só os pontos acima da fileira da barra e dentro da largura do painel
+ * (a perna aparecendo por baixo da barra não conta). Negativo = a perna fica toda por dentro.
+ * Saia sem painéis (`panels: false`) é medida como uma peça só, presa ao Quadril.
+ * @param {{ group: THREE.Object3D }} character
+ */
+export function createSkirtMeter(character: {
+    group: THREE.Object3D;
+}): {
+    pose(): {
+        protrusion: number;
+        at: {
+            panel: any;
+            point: number[];
+        };
+    };
+};
+/**
  * Ponto mais baixo (y de mundo, em metros) de todas as malhas do personagem, na pose atual.
  * @param {{ group: THREE.Object3D }} character
  */
@@ -37,10 +56,10 @@ export function sweepClip(character: {
 }, clip: THREE.AnimationClip, times: number[], onFrame: (frame: number, time: number) => void): void;
 /**
  * @typedef {object} ValidationProblem
- * @property {'ground' | 'parts' | 'nan'} kind `ground`: corpo abaixo do chão; `parts`: duas partes do corpo (ou a arma) que estavam afastadas no repouso agora se tocam; `nan`: transformação inválida.
+ * @property {'ground' | 'parts' | 'skirt' | 'nan'} kind `ground`: corpo abaixo do chão; `parts`: duas partes do corpo (ou a arma) que estavam afastadas no repouso agora se tocam; `skirt`: a coxa sai do contorno da saia acima da barra mais que `skirtTolerance`; `nan`: transformação inválida.
  * @property {number} frame Índice do quadro (tempo = frame × step, exceto o último, que é a duração do clipe).
  * @property {number} time Segundos.
- * @property {number} value Metros (altura do ponto mais baixo, ou distância entre as partes); 0 para `nan`.
+ * @property {number} value Metros (altura do ponto mais baixo, distância entre as partes, ou quanto a perna sai da saia); 0 para `nan`.
  * @property {string} [pair] Rótulo do par de partes (ex.: `bracoD×cabeca`, `arma×tronco`).
  */
 /**
@@ -54,6 +73,8 @@ export function sweepClip(character: {
  * @property {number} finalGroundDistance Altura (m) do ponto mais baixo no último quadro (0 = apoiado no chão).
  * @property {{ distance: number, pair: string, frame: number, time: number } | null} minPartDistance A menor distância (m) entre duas partes do corpo (e a arma, se houver) em todo o clipe, com o par e o quadro; `null` se nenhum par pôde ser medido.
  * @property {Record<string, { distance: number, frame: number, time: number }>} pairs Menor distância (m) de cada par de partes, limitada a `reach`.
+ * @property {{ protrusion: number, frame: number, time: number, panel: string | null } | null} skirt Perna × saia: o quanto (m) a perna
+ *   mais sai do contorno da saia acima da barra em todo o clipe (negativo = sempre por dentro), com o quadro e o painel; `null` sem saia.
  * @property {ValidationProblem[]} problems Quadros problemáticos (chão, partes, NaN), em ordem de quadro.
  * @property {boolean} ok `problems` está vazio.
  */
@@ -70,15 +91,17 @@ export function sweepClip(character: {
  * @param {number} [options.partLimit=0.0025] distância (m) até a qual duas partes contam como "se tocando" (padrão: 1/10 de voxel). Só acusa
  *   pares que estavam afastados (mais de meio voxel) no repouso: partes ligadas (perna×tronco, ombro×tronco) encostam sempre e não são problema
  * @param {number} [options.reach=0.4] distâncias acima disso são registradas como o próprio alcance (m)
+ * @param {number} [options.skirtTolerance=0.025] quanto (m) a perna pode sair da saia acima da barra antes de acusar (padrão: 1 voxel)
  * @returns {ValidationResult}
  */
 export function validateAnimation(character: {
     group: THREE.Object3D;
-}, clip: THREE.AnimationClip, { step, groundTolerance, partLimit, reach }?: {
+}, clip: THREE.AnimationClip, { step, groundTolerance, partLimit, reach, skirtTolerance }?: {
     step?: number;
     groundTolerance?: number;
     partLimit?: number;
     reach?: number;
+    skirtTolerance?: number;
 }): ValidationResult;
 /**
  * Mede todos os pares a 60 quadros/s em cada clipe do personagem (ou só em `clips`).
@@ -107,9 +130,9 @@ export const PAIRS: {
 }[];
 export type ValidationProblem = {
     /**
-     * `ground`: corpo abaixo do chão; `parts`: duas partes do corpo (ou a arma) que estavam afastadas no repouso agora se tocam; `nan`: transformação inválida.
+     * `ground`: corpo abaixo do chão; `parts`: duas partes do corpo (ou a arma) que estavam afastadas no repouso agora se tocam; `skirt`: a coxa sai do contorno da saia acima da barra mais que `skirtTolerance`; `nan`: transformação inválida.
      */
-    kind: "ground" | "parts" | "nan";
+    kind: "ground" | "parts" | "skirt" | "nan";
     /**
      * Índice do quadro (tempo = frame × step, exceto o último, que é a duração do clipe).
      */
@@ -119,7 +142,7 @@ export type ValidationProblem = {
      */
     time: number;
     /**
-     * Metros (altura do ponto mais baixo, ou distância entre as partes); 0 para `nan`.
+     * Metros (altura do ponto mais baixo, distância entre as partes, ou quanto a perna sai da saia); 0 para `nan`.
      */
     value: number;
     /**
@@ -173,6 +196,16 @@ export type ValidationResult = {
         frame: number;
         time: number;
     }>;
+    /**
+     * Perna × saia: o quanto (m) a perna
+     * mais sai do contorno da saia acima da barra em todo o clipe (negativo = sempre por dentro), com o quadro e o painel; `null` sem saia.
+     */
+    skirt: {
+        protrusion: number;
+        frame: number;
+        time: number;
+        panel: string | null;
+    } | null;
     /**
      * Quadros problemáticos (chão, partes, NaN), em ordem de quadro.
      */

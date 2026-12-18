@@ -71,6 +71,15 @@ export type ClipContext = {
      * Verdadeiro se as asas são de fada (batem rápido).
      */
     isFairy: boolean;
+    /**
+     * Saia em painéis (comprimento, forma), ou null. As trilhas
+     * dos painéis (SaiaF/T/D/E) são acrescentadas depois, a partir das pernas: a fábrica não precisa animá-los.
+     */
+    skirt: import("../skirt.js").SkirtInfo | null;
+    /**
+     * Fator do passo (ângulo das pernas) em Walk e Run: 1, ou `SKIRT_SETTINGS.longStep` nos vestidos longos.
+     */
+    stride: number;
 };
 /**
  * Chave de animação passada a `ctx.clip`.
