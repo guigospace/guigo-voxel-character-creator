@@ -22,3 +22,9 @@ node ferramentas/montar.mjs --modelo <modelo.src.html> --saida <arquivo.html> --
 `node ferramentas/previa_pecas.mjs` registra as peças de `exemplos/pecas_personalizadas.js` e grava em `previas/pecas/`
 `personagem.png` (corpo inteiro de frente e de costas; cabeça aberta, meio fechada e fechada) e `olho_gema.png` (rosto plano:
 parado / meio fechado / fechado × neutro, feliz, com raiva, triste e maliciosa). Render por software (sem WebGL nem Blender).
+
+## previa_acessorios.mjs
+
+`node ferramentas/previa_acessorios.mjs` grava em `previas/acessorios/` um arquivo por peça (`oculos_<id>.png`, `brincos_<id>.png`): humano,
+elfo, anão e orc, de frente e de 3/4, sem chapéu (linha 1), com chapéu (linha 2) e, nos óculos, com elmo e capuz, que os escondem (linha 3);
+`visao_geral.png` junta todos sem chapéu e `retrato.png` mostra o enquadramento de retrato com óculos e brincos. Render por software.

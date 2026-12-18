@@ -69,6 +69,12 @@
       <label class="chk"><input type="checkbox" id="piscar" checked> Piscar sozinho</label>
       <button class="bt" id="falar" style="margin-top:6px;width:100%">💬 Falar</button>
     </div></details>
+    <details><summary>Óculos e brincos</summary><div class="sec">
+      <div class="rot"><b>Óculos</b> (elmo e capuz escondem)</div><div class="grade" id="glasses"></div>
+      <div class="rot">Cor da armação</div><div class="cores" id="glassesColor"></div>
+      <div class="rot"><b>Brincos</b></div><div class="grade" id="earrings"></div>
+      <div class="rot">Cor dos brincos</div><div class="cores" id="earringsColor"></div>
+    </div></details>
     <details><summary>Roupas</summary><div class="sec">
       <div class="rot">Conjuntos prontos (preenchem todas as partes)</div><div class="grade" id="outfit"></div>
       <hr style="border:0;border-top:1px solid var(--borda);margin:12px 0 4px">
@@ -228,6 +234,8 @@ grupoOpcoes('brows', OPTIONS.brows, 'brows');
 grupoOpcoes('mouth', OPTIONS.mouths, 'mouth');
 grupoOpcoes('scar', [['none', 'Nenhuma'], ['eye', 'No olho'], ['cheek', 'Bochecha'], ['chin', 'Queixo']], 'scar');
 grupoOpcoes('facePaint', [['none', 'Nenhuma'], ['tribal', 'Tribal'], ['band', 'Faixa'], ['dots', 'Pontos'], ['stripes', 'Riscas']], 'facePaint');
+grupoOpcoes('glasses', OPTIONS.glasses, 'glasses');
+grupoOpcoes('earrings', OPTIONS.earrings, 'earrings');
 grupoOpcoes('top', OPTIONS.tops, 'top');
 grupoOpcoes('bottom', OPTIONS.bottoms, 'bottom');
 grupoOpcoes('shoes', OPTIONS.shoes, 'shoes');
@@ -266,6 +274,8 @@ grupoCores('streakColor', ['E8E8EE', 'C9C9D2', '2B1E1A', 'D84A8A', '4A7BD8', 'C9
 grupoCores('paintColor', ['B53A2E', '1E1E24', 'E8E2D0', '2F4F8F', '3F7D3A', 'C9A227', '6E2C8A', 'D86A2A'], 'paintColor');
 for (const k of ['topColor1', 'topColor2', 'bottomColor1', 'bottomColor2', 'shoeColor', 'gloveColor', 'headwearColor1', 'headwearColor2']) grupoCores(k, PALETTES.clothes, k);
 grupoCores('accessoryColor', ['3A2A3A', '2B1E2A', 'E8D8C0', 'A8E6FF', 'F2B8E6', 'C8F0A0', '7A1A1F', '4A4A5A'], 'accessoryColor');
+grupoCores('glassesColor', ['2B2B33', '1E1E24', 'C9A227', 'B9C1CA', '7A1A1F', '2F4F8F', '6B4423', 'EFE9DC'], 'glassesColor');
+grupoCores('earringsColor', ['C9A227', 'B9C1CA', 'B87333', 'EFE9DC', '7A1A1F', '2F4F8F', '3F7D3A', '2B2B33'], 'earringsColor');
 grupoCores('accessoryColor2', ['A9A9B1', '3A2A3A', 'E8D8C0', '7A1A1F', '4A4A5A'], 'accessoryColor2', true);
 $('breasts').onchange = (e) => { cfg.breasts = e.target.checked; sincronizar(); reconstruir(); };
 $('blush').onchange = (e) => { cfg.blush = e.target.checked; reconstruir(); };
@@ -285,7 +295,7 @@ function sincronizar() {
   const marcar = (id, v) => document.querySelectorAll('#' + id + ' .op').forEach(b => b.classList.toggle('on', Array.isArray(v) ? v.includes(b.dataset.v) : b.dataset.v === v));
   marcar('racas', racaAtual); marcar('height', cfg.height); marcar('width', cfg.width); marcar('bust', cfg.bust || 'medium');
   $('bustoBox').style.display = cfg.breasts ? '' : 'none'; marcar('hair', cfg.hair);
-  marcar('eyes', cfg.eyes); marcar('mouth', cfg.mouth); marcar('accessories', cfg.accessories);
+  marcar('eyes', cfg.eyes); marcar('mouth', cfg.mouth); marcar('glasses', cfg.glasses || 'none'); marcar('earrings', cfg.earrings || 'none'); marcar('accessories', cfg.accessories);
   marcar('scar', cfg.scar || 'none'); marcar('facePaint', cfg.facePaint || 'none');
   marcar('expression', cfg.expression || 'neutral'); marcar('brows', cfg.brows || 'thin');
   for (const k of ['top', 'bottom', 'shoes', 'gloves', 'headwear', 'outfit', 'rightWeapon', 'leftWeapon']) marcar(k, cfg[k] || '');
@@ -293,7 +303,7 @@ function sincronizar() {
   // Defender só com escudo; Mirar só com arco ou besta
   const tem = (id) => [cfg.rightWeapon, cfg.leftWeapon].some(x => x && weaponDefinition(x)?.archetype === id);
   for (const [v, ok] of [['Block', tem('shield')], ['Aim', tem('bow') || tem('crossbow')]]) { const b = document.querySelector(`#barra .op[data-v="${v}"]`); if (b) b.style.display = ok ? '' : 'none'; }
-  for (const k of ['skin', 'hairColor', 'hairColor2', 'streakColor', 'eyeColor', 'eyeColor2', 'paintColor', 'accessoryColor', 'accessoryColor2', 'topColor1', 'topColor2', 'bottomColor1', 'bottomColor2', 'shoeColor', 'gloveColor', 'headwearColor1', 'headwearColor2', 'rightWeaponColor1', 'rightWeaponColor2', 'leftWeaponColor1', 'leftWeaponColor2']) {
+  for (const k of ['skin', 'hairColor', 'hairColor2', 'streakColor', 'eyeColor', 'eyeColor2', 'paintColor', 'accessoryColor', 'accessoryColor2', 'glassesColor', 'earringsColor', 'topColor1', 'topColor2', 'bottomColor1', 'bottomColor2', 'shoeColor', 'gloveColor', 'headwearColor1', 'headwearColor2', 'rightWeaponColor1', 'rightWeaponColor2', 'leftWeaponColor1', 'leftWeaponColor2']) {
     const v = String(cfg[k] || '').toUpperCase();
     document.querySelectorAll('#' + k + ' .amostra').forEach(a => a.classList.toggle('on', a.dataset.v.toUpperCase() === v));
     const inp = document.querySelector('#' + k + ' input'); if (inp) inp.value = '#' + (v || '000000');

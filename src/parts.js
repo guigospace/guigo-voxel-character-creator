@@ -18,6 +18,7 @@ import { measurements } from './options.js';
 import { headGeometry, buildFace, cellInHead } from './face.js';
 import { bustGeometry } from './bust.js';
 import { hairColorFn, hairStreak, HEAD_SPACE, trim } from './head.js';
+import { GLASSES_DEFAULT_COLOR, EARRINGS_DEFAULT_COLOR } from './facewear.js';
 import { BASE, resolve } from './clothing.js';
 import { partOrFallback } from './parts/store.js';
 import { chosenAccessories } from './parts/registry.js';
@@ -289,7 +290,18 @@ export function hairMesh(ctx) {
   }
   const mouth = partOrFallback('mouth', cfg.mouth);
   if (mouth.drawHead && mouth.id === cfg.mouth) mouth.drawHead(headDrawContext(ctx, H));
+  const glasses = partOrFallback('glasses', cfg.glasses), earrings = partOrFallback('earrings', cfg.earrings);
+  const wear = (glasses && glasses.id !== 'none') || (earrings && earrings.id !== 'none');
+  const beforeHat = wear ? new Map(H.cells) : null;
   partOrFallback('headwear', cfg.headwear).draw(headDrawContext(ctx, H, { colorKeys: ['headwearColor1', 'headwearColor2'] }));
+  if (wear) {
+    // óculos e brincos (depois do chapéu): os voxels do chapéu têm prioridade e voltam ao lugar no fim
+    const hat = [...H.cells].filter(([k, e]) => beforeHat.get(k) !== e);
+    const w = { ...ctx, cfg: { ...cfg, glassesColor: cfg.glassesColor || GLASSES_DEFAULT_COLOR, earringsColor: cfg.earringsColor || EARRINGS_DEFAULT_COLOR } };
+    glasses.draw(headDrawContext(w, H, { colorKeys: ['glassesColor', 'glassesColor'] }));
+    for (const side of earrings.paired ? [-1, 1] : [undefined]) earrings.draw(headDrawContext(w, H, { side, colorKeys: ['earringsColor', 'earringsColor'] }));
+    for (const [k, e] of hat) H.cells.set(k, e);
+  }
   for (const k of [...H.cells.keys()]) { const e = H.cells.get(k); if (cellInHead(e.x, e.y, e.z)) H.cells.delete(k); }
   return H.cells.size ? ctx.meshOf(H) : null;
 }
@@ -328,6 +340,7 @@ export function tailPart(ctx) {
  */
 export const SLOT_BUILDERS = {
   hair: (ctx) => headPart(ctx), headAccessory: (ctx) => headPart(ctx), headwear: (ctx) => headPart(ctx),
+  glasses: (ctx) => headPart(ctx), earrings: (ctx) => headPart(ctx),
   eyes: (ctx) => headPart(ctx), eyebrows: (ctx) => headPart(ctx), mouth: (ctx) => headPart(ctx), expression: (ctx) => headPart(ctx),
   top: (ctx) => ({ torso: torsoMeshes(ctx), arms: [armPart(ctx, -1), armPart(ctx, 1)], legs: [legPart(ctx, -1), legPart(ctx, 1)] }),
   bottom: (ctx) => ({ torso: torsoMeshes(ctx), legs: [legPart(ctx, -1), legPart(ctx, 1)], skirt: skirtPart(ctx) }),

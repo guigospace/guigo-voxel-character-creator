@@ -23,6 +23,8 @@ export const OPTIONS = {
   /** @returns {Array<[string, string]>} */ get shoes() { return partOptions('shoes'); },
   /** @returns {Array<[string, string]>} */ get gloves() { return partOptions('gloves'); },
   /** @returns {Array<[string, string]>} */ get headwear() { return partOptions('headwear'); },
+  /** @returns {Array<[string, string]>} */ get glasses() { return partOptions('glasses'); },
+  /** @returns {Array<[string, string]>} */ get earrings() { return partOptions('earrings'); },
   /** @returns {Array<[string, string]>} acessórios de todos os encaixes (cabeça, asas, rabo, capa, corpo) */
   get accessories() { return partOptions('accessories'); },
   outfits: [['adventurer', 'Aventureira'], ['peasant', 'Camponês'], ['knight', 'Cavaleiro'], ['mage', 'Mago'],
@@ -74,6 +76,8 @@ const withOutfit = (name, P, Q, extra = {}) => {
   return { ...r, ...extra, accessories: [...acc] };
 };
 
+// Óculos e brincos (campos glasses, glassesColor, earrings, earringsColor; ver facewear.js) NÃO ficam no padrão:
+// ausentes = 'none' (e as cores padrão de facewear.js), então configs antigas e JSONs salvos continuam idênticos.
 export const DEFAULT_CONFIG = {
   name: 'Personagem', height: 'medium', width: 'medium', breasts: true, bust: 'medium', skin: 'F6D2BC',
   hair: 'ponytail', hairColor: 'B5482A', expression: 'neutral', eyes: 'anime', eyeColor: '4E8F4F', brows: 'thin',

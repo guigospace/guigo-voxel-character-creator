@@ -204,6 +204,8 @@ registrado sai da lista, com aviso (`normalize(cfg, avisos)`).
 | `hair` | `hair` | `draw(ctx: HeadDrawContext)`: voxels no modelo do cabelo (cobrir trás/laterais com `head.touchesHead`, franja em z = 7 e 8) |
 | `headAccessory` | `accessories` | `draw(ctx)`, `paired?` (um lado por chamada, `ctx.side`), `layer?` (ordem de pintura) |
 | `headwear` | `headwear` | `draw(ctx)`: pinta depois do cabelo e corta o que fica por cima com `ctx.trim(yMin, guardar?)` |
+| `glasses` | `glasses` | `draw(ctx)`: depois do chapéu, na camada z = 8 (uma à frente do rosto); cor `glassesColor` em `ctx.color1` |
+| `earrings` | `earrings` | `draw(ctx)` com `paired` (um lado por chamada, `ctx.side`); cor `earringsColor` em `ctx.color1` |
 | `eyes` | `eyes` | `y`, `rows` (linhas de 4 pixels: `. L H S P D M G b` ou códigos de `palette`), `lash?`, `blinks?`, `half?`, `closed?`, `variants?` (`noBottom`, `angry`, `sad`), `palette?`, `browY?` |
 | `eyebrows` | `brows` | `pixels: [coluna 0..3, linha 0..2][]` |
 | `mouth` | `mouth` | `pixels: [x -4..3, y 0..3, 'm'/'e'/'l'/'d'/'g'][]`, `keep?` (expressões que não trocam a boca), `upperLip?`, `drawHead?(ctx)` (voxels fora do rosto, como as presas) |
@@ -221,12 +223,34 @@ O contexto de desenho traz o modelo do motor (`voxels`: `set`, `box`, `line`, `c
 z = 7) ou ao osso. `SLOTS[slot].rebuilds` e `SLOT_BUILDERS` (em `parts.js`) dizem o que remontar quando a peça de um encaixe muda.
 Exemplo completo em `exemplos/pecas_personalizadas.js`; prévias em `previas/pecas/` (`node ferramentas/previa_pecas.mjs`).
 
+### Óculos e brincos
+
+Campos `glasses` (`none`, `round`, `square`, `halfMoon`, `monocle`, `sun`, `eyepatch`) e `glassesColor`; `earrings` (`none`, `hoop`, `stud`,
+`drop`, `many`) e `earringsColor`. Ficam **fora de `DEFAULT_CONFIG`**: ausentes = `none` (cores padrão `2B2B33` e `C9A227`), então `normalize()`
+não acrescenta campos e configs antigas e JSON salvos continuam idênticos; um valor não registrado vira `none`, com aviso. As peças vão para o
+mesmo modelo de voxels do cabelo (`src/facewear.js`, registradas em `parts/builtin.js`), desenhadas depois do chapéu:
+
+- **Óculos**: a armação fica na camada z = 8, uma à frente do rosto (o rosto em pixel art é o plano z = 7), então nenhuma face fica
+  coplanar com o rosto e piscar, fala e expressões seguem intactos. A lente é vazada (moldura de 1 voxel em volta do olho); só os óculos
+  `sun` e o `eyepatch` (olho esquerdo) cobrem o olho, de propósito; `monocle` é no olho direito, com correntinha. As hastes seguem pela
+  lateral até a frente da orelha, por fora do cabelo quando há cabelo na lateral.
+- **Chapéus**: os voxels do chapéu têm prioridade e nunca são sobrescritos (no elmo viking a proteção de nariz fica no lugar da ponte;
+  no chapéu de mago, no de caçador, na coroa e na bandana os óculos aparecem normalmente). **Elmo e capuz escondem os óculos** (cobrem as
+  laterais do rosto; regra `GLASSES_HIDDEN_BY` em `facewear.js`) e também cobrem os brincos, que ficam sob eles.
+- **Brincos** (um por orelha): na orelha élfica ficam pendurados na borda de baixo; nas raças sem orelha desenhada (humano, anão, orc,
+  felino) o brinco desenha um lóbulo de pele na lateral da cabeça, e, se o cabelo cobre a lateral, fica por fora do cabelo (até 3
+  camadas), visível mesmo com cabelo longo. `many` (argolas em fileira) segue a borda da orelha pontuda.
+- **NPCs**: `randomNpc(raça, semente, { faceWear: true })` e `crowd(n, semente, { faceWear: true })` sorteiam óculos e brincos de vez em
+  quando, por raça, papel e idade (magos e idosos mais óculos; elfos, fadas, ladinos e bárbaros mais brincos; tapa-olho e óculos de sol
+  em ladinos, guardas, bárbaros e orcs; sem óculos sob elmo/capuz), com um sorteador próprio: o resto do NPC não muda. Desligado por padrão,
+  para as sementes já usadas continuarem dando o mesmo NPC. `randomConfig` não usa.
+
 `three` (^0.170.0) e `guigo-voxel-engine` são **peerDependencies**: o projeto que usa instala os dois, e assim existe uma só cópia de cada.
 
 ## Estrutura
 
 - `src/`: `options.js` (opções, paletas, raças, conjuntos, `normalize`, `randomConfig`), `legacyConfig.js` (leitura do formato
-  antigo da configuração), `face.js` e `faceLife.js` (rosto e vida no rosto), `bust.js`, `head.js` (cabelos, acessórios, chapéus),
+  antigo da configuração), `face.js` e `faceLife.js` (rosto e vida no rosto), `bust.js`, `head.js` (cabelos, acessórios, chapéus), `facewear.js` (óculos e brincos),
   `clothing.js`, `parts.js` (construtores de cada parte), `character.js` (montagem, `createCharacter`), `npc.js` (`randomNpc`, `crowd`),
   `portrait.js` (retratos), `characterCache.js` (cache por parte e clipes compartilhados), `lod.js` (`createCharacterLOD`), `animations/` (`base.js` com `clip()`, `registerClips` e os clipes básicos; `actions.js`; `weapons.js`)
   e `weapons/` (arquétipos, registro e as 10 armas básicas).

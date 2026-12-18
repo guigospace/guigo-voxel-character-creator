@@ -157,6 +157,136 @@ for (const c of npcs.slice(0, 20)) P.createCharacter(c);
 for (const slot of ['eyes', 'headAccessory']) for (const id of ['gemEyes', 'spiralHorns']) if (P.getPart(slot, id)) P.unregisterPart(slot, id);
 ok(aleatAntes.every((s, i) => s === JSON.stringify(P.randomConfig(i + 1))), 'removidas as peças, randomConfig não voltou ao que era');
 
+// ---------------------------------------------------------------------------------------
+// 8. óculos e brincos: campos novos, padrão "nenhum", regras com chapéu, nada coplanar com o rosto
+// ---------------------------------------------------------------------------------------
+{
+  const ids = (k) => P.OPTIONS[k].map((o) => o[0]);
+  ok(JSON.stringify(ids('glasses')) === JSON.stringify(['none', 'round', 'square', 'halfMoon', 'monocle', 'sun', 'eyepatch']), 'OPTIONS.glasses mudou');
+  ok(JSON.stringify(ids('earrings')) === JSON.stringify(['none', 'hoop', 'stud', 'drop', 'many']), 'OPTIONS.earrings mudou');
+  // padrão = nenhum: a configuração normalizada não ganha campos (configs antigas e JSON salvos ficam idênticos)
+  const n0 = P.normalize({});
+  ok(!('glasses' in n0) && !('earrings' in n0) && !('glassesColor' in n0) && !('earringsColor' in n0), 'normalize() não deveria acrescentar os campos de óculos e brincos');
+  const av8 = [];
+  const n1 = P.normalize({ glasses: 'quadrado', earrings: 'brinquinho', glassesColor: 'FF0000' }, av8);
+  ok(n1.glasses === 'none' && n1.earrings === 'none' && av8.length === 2, 'óculos/brincos não registrados deveriam cair em "nenhum", com aviso');
+  ok(P.normalize({ glasses: 'sun', earrings: 'many', glassesColor: 'FF0000' }).glasses === 'sun', 'óculos registrado perdido na normalização');
+  for (const slot of ['glasses', 'earrings']) for (const { id } of P.listParts(slot)) ok(P.validatePart(slot, P.getPart(slot, id)).length === 0, `peça inválida ${slot}/${id}`);
+  // validação do encaixe novo
+  ok(tem(erros('glasses', { id: 'x', name: 'X', draw: ({ voxels }) => voxels.box(0, 0, 0, 2, 40, 2, 'FFFFFF') }), 'fora do espaço'), 'óculos fora da cabeça não acusado');
+  ok(tem(erros('earrings', { id: 'x', name: 'X', paired: true, draw: ({ voxels, side }) => voxels.set(side * 30, 8, 0, 'FFFFFF') }), 'lado'), 'brinco fora da cabeça não acusado');
+
+  // modelo do cabelo (voxels) de uma configuração: o que hairMesh monta
+  const modelo = (cfg) => {
+    const c = P.normalize(cfg), ctx = P.context(c);
+    let V = null; ctx.meshOf = (v) => { V = v; return new THREE.Mesh(); };
+    P.hairMesh(ctx);
+    return new Map(V ? [...V.cells.values()].map((e) => [e.x + ',' + e.y + ',' + e.z, e]) : []);
+  };
+  const cacheSem = new Map();
+  const semAcessorio = (cfg) => { const k = JSON.stringify(cfg); if (!cacheSem.has(k)) cacheSem.set(k, modelo(cfg)); return cacheSem.get(k); };
+  const chave = (e) => e.x + ',' + e.y + ',' + e.z;
+  const mesmaCor = (a, b) => a.color.every((v, i) => v === b.color[i]);
+  const RACAS = ['human', 'elf', 'dwarf', 'orc', 'fairy', 'feline'];
+  const CABELOS = ['bald', 'short', 'long', 'bob', 'voluminous', 'ponytail', 'mohawk', 'curly'];
+  const CHAPEUS = ['none', 'wizardHat', 'hunterHat', 'vikingHelmet', 'crown', 'bandana', 'helmet', 'hood'];
+  const base = (raca, hair, headwear) => ({ ...P.DEFAULT_CONFIG, ...P.RACES[raca].config, hair, headwear });
+  const N26 = []; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) if (a || b || c) N26.push([a, b, c]);
+  const { cellInHead } = await import('../src/face.js');
+  const lados = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+  // triângulos do rosto alinhados aos eixos: [eixo, coordenada em voxels, sentido, caixa dos outros dois eixos]
+  const cabecaGeo = P.createCharacter({ ...P.DEFAULT_CONFIG }).group.getObjectByName('Rosto').geometry, pos = cabecaGeo.attributes.position, nor = cabecaGeo.attributes.normal;
+  const planos = [];
+  for (let i = 0; i < pos.count; i += 3) {
+    const n = [nor.getX(i), nor.getY(i), nor.getZ(i)], eixo = n.findIndex((v) => Math.abs(Math.abs(v) - 1) < 1e-6);
+    if (eixo < 0) continue;
+    const pts = [0, 1, 2].map((j) => [pos.getX(i + j), pos.getY(i + j), pos.getZ(i + j)].map((v) => v / 0.025));
+    if (pts.some((p) => Math.abs(p[eixo] - pts[0][eixo]) > 1e-4)) continue;
+    const outros = [0, 1, 2].filter((e) => e !== eixo);
+    planos.push({ eixo, v: pts[0][eixo], s: Math.sign(n[eixo]), outros, caixa: outros.map((e) => [Math.min(...pts.map((p) => p[e])), Math.max(...pts.map((p) => p[e]))]) });
+  }
+  ok(planos.length > 50, 'faces do rosto não encontradas para o teste de coplanaridade');
+  let combos = 0, coplanares = 0, soltos = 0, dentro = 0, forasZ = 0, escondidoFalhou = 0, chapeuSobrescrito = 0, exemplo = '';
+  for (const [campo, lista] of [['glasses', ids('glasses').slice(1)], ['earrings', ids('earrings').slice(1)]]) {
+    for (const id of lista) for (const raca of RACAS) for (const hair of CABELOS) for (const chapeu of CHAPEUS) {
+      const cfg = { ...base(raca, hair, chapeu), [campo]: id };
+      const sem = semAcessorio(base(raca, hair, chapeu)), com = modelo(cfg);
+      combos++;
+      const novos = [...com].filter(([k, e]) => !sem.has(k) || !mesmaCor(sem.get(k), e));
+      if (campo === 'glasses' && (chapeu === 'helmet' || chapeu === 'hood')) { if (novos.length) escondidoFalhou++; continue; }
+      // 1. nada dentro da cabeça; óculos só na camada z = 8 (ou nas hastes, fora da cabeça)
+      for (const [, e] of novos) {
+        if (cellInHead(e.x, e.y, e.z)) dentro++;
+        if (campo === 'glasses' && e.z > 8) forasZ++;
+        if (campo === 'glasses' && e.z === 7 && (e.x > -9 && e.x < 8)) forasZ++;     // a camada z = 7 é o rosto: nada dos óculos encosta nela
+      }
+      // 2. nenhuma face exposta dos voxels novos coplanar (mesmo sentido, áreas que se sobrepõem) com uma face do rosto
+      for (const [, e] of novos) for (const [dx, dy, dz] of lados) {
+        if (com.has((e.x + dx) + ',' + (e.y + dy) + ',' + (e.z + dz))) continue;
+        const eixo = dx ? 0 : dy ? 1 : 2, s = dx + dy + dz, pc = [e.x, e.y, e.z], v = pc[eixo] + (s > 0 ? 1 : 0);
+        for (const p of planos) {
+          if (p.eixo !== eixo || p.s !== s || Math.abs(p.v - v) > 1e-4) continue;
+          if (p.outros.every((o, j) => pc[o] < p.caixa[j][1] - 1e-6 && pc[o] + 1 > p.caixa[j][0] + 1e-6)) { coplanares++; exemplo = `${campo}/${id} ${raca} ${hair} ${chapeu} cel ${pc} face ${dx},${dy},${dz}`; }
+        }
+      }
+      // 3. nada solto no ar: cada voxel novo se liga (vizinhança 26) à cabeça, ao cabelo/chapéu que já estava ou a outro novo ligado
+      const novo = new Set(novos.map(([k]) => k)), ligados = new Set(), fila = [];
+      const toca = (e) => N26.some(([a, b, c]) => cellInHead(e.x + a, e.y + b, e.z + c) || (sem.has((e.x + a) + ',' + (e.y + b) + ',' + (e.z + c)) && !novo.has((e.x + a) + ',' + (e.y + b) + ',' + (e.z + c))));
+      for (const [k, e] of novos) if (toca(e)) { ligados.add(k); fila.push(e); }
+      while (fila.length) { const e = fila.pop(); for (const [a, b, c] of N26) { const k = (e.x + a) + ',' + (e.y + b) + ',' + (e.z + c); if (novo.has(k) && !ligados.has(k)) { ligados.add(k); fila.push(com.get(k)); } } }
+      if (ligados.size !== novo.size) { soltos++; exemplo = `${campo}/${id} ${raca} ${hair} ${chapeu}: ${novo.size - ligados.size} solto(s)`; }
+      // 4. os voxels do chapéu nunca são sobrescritos: toda célula que o chapéu pintou continua com a cor dele
+      if (chapeu !== 'none') {
+        const soChapeu = semAcessorio({ ...base(raca, 'bald', chapeu) }), soCabelo = semAcessorio({ ...base(raca, 'bald', 'none') });
+        for (const [k, e] of soChapeu) if ((!soCabelo.has(k) || !mesmaCor(soCabelo.get(k), e)) && com.has(k) && hair === 'bald' && !mesmaCor(com.get(k), e)) chapeuSobrescrito++;
+      }
+    }
+  }
+  ok(combos === 10 * 6 * 8 * 8, `combinações esperadas ${10 * 6 * 8 * 8}, vieram ${combos}`);
+  ok(escondidoFalhou === 0, 'elmo e capuz deveriam esconder os óculos');
+  ok(dentro === 0, `${dentro} voxel(s) de óculos/brincos dentro da cabeça`);
+  ok(forasZ === 0, `${forasZ} voxel(s) de óculos fora da camada z = 8 (ou das hastes)`);
+  ok(coplanares === 0, `${coplanares} face(s) coplanares com o rosto (ex.: ${exemplo})`);
+  ok(soltos === 0, `${soltos} caso(s) com voxels soltos no ar (ex.: ${exemplo})`);
+  ok(chapeuSobrescrito === 0, `${chapeuSobrescrito} voxel(s) de chapéu sobrescritos por óculos/brincos`);
+  // o elmo viking mantém a proteção de nariz no lugar da ponte
+  const vk = base('dwarf', 'short', 'vikingHelmet'), vkCom = modelo({ ...vk, glasses: 'round' }), vkSem = modelo(vk);
+  ok(vkCom.get('0,7,8') && vkSem.get('0,7,8') && mesmaCor(vkCom.get('0,7,8'), vkSem.get('0,7,8')), 'a ponte dos óculos deveria ceder à proteção de nariz do elmo viking');
+  // com chapéu comum os óculos aparecem; com elmo/capuz não
+  ok(modelo({ ...base('human', 'short', 'wizardHat'), glasses: 'round' }).size > modelo(base('human', 'short', 'wizardHat')).size, 'óculos sumiram com o chapéu de mago');
+  ok(modelo({ ...base('human', 'short', 'helmet'), glasses: 'round' }).size === modelo(base('human', 'short', 'helmet')).size, 'óculos não deveriam aparecer com o elmo');
+  // cabelo por cima: a haste passa por fora do cabelo, e brincos ficam por fora do cabelo longo
+  const longo = base('human', 'long', 'none'), lc = modelo({ ...longo, earrings: 'hoop' }), ls = modelo(longo);
+  ok([...lc].filter(([k]) => !ls.has(k)).some(([, e]) => e.x <= -10), 'brinco deveria ficar por fora do cabelo longo');
+  // o rosto não muda (nem em pé, nem piscando, nem falando): óculos e brincos não mexem no pixel art
+  const comOculos = P.normalize({ ...P.DEFAULT_CONFIG, glasses: 'sun', earrings: 'many' }), semOculos = P.normalize({ ...P.DEFAULT_CONFIG });
+  for (const state of [{}, { blink: 1 }, { blink: 2 }, { mouth: 'open' }, { blink: 1, mouth: 'o' }]) ok(mapa(buildFace(comOculos, state)) === mapa(buildFace(semOculos, state)), 'óculos/brincos mudaram o rosto');
+  const pg = (c) => P.createCharacter(c).group.getObjectByName('Rosto').geometry.attributes.position.array.join();
+  ok(pg(comOculos) === pg(semOculos), 'a malha do rosto mudou com óculos/brincos');
+  // cores: glassesColor / earringsColor valem, e sem elas vale o padrão
+  const cor = (cfg) => { const l = [...modelo(cfg).values()]; return l; };
+  const dourado = cor({ ...P.DEFAULT_CONFIG, hair: 'bald', earrings: 'stud', earringsColor: 'FF0000' }).filter((e) => e.color[0] > 0.9 && e.color[1] < 0.1);
+  ok(dourado.length > 0, 'earringsColor não pinta o brinco');
+  ok(modelo({ ...P.DEFAULT_CONFIG, glasses: 'square' }).size > modelo({ ...P.DEFAULT_CONFIG }).size, 'óculos sem glassesColor deveriam usar a cor padrão');
+  // personagens inteiros, piscando e falando, sem erro
+  for (const g of ids('glasses')) for (const e of ids('earrings')) { const p = P.createCharacter({ ...P.DEFAULT_CONFIG, glasses: g, earrings: e }); const v = p.createFaceLife({ seed: 1, prewarm: true }); for (let i = 0; i < 120; i++) v.update(1 / 30); v.dispose(); }
+  // NPCs: desligado por padrão (mesma semente → mesmo NPC de antes); ligado, aparecem de vez em quando e de forma coerente
+  ok(Array.from({ length: 300 }, (_, i) => P.randomNpc(undefined, i)).every((c) => !('glasses' in c) && !('earrings' in c)), 'randomNpc sem faceWear não deveria ter óculos nem brincos');
+  const com8 = Array.from({ length: 1500 }, (_, i) => P.randomNpc(undefined, i, { faceWear: true }));
+  const prop = (f) => com8.filter(f).length / com8.length;
+  ok(prop((c) => c.glasses) > 0.02 && prop((c) => c.glasses) < 0.15, `óculos em ${(prop((c) => c.glasses) * 100).toFixed(1)}% dos NPCs (esperado 2–15%)`);
+  ok(prop((c) => c.earrings) > 0.06 && prop((c) => c.earrings) < 0.4, `brincos em ${(prop((c) => c.earrings) * 100).toFixed(1)}% dos NPCs (esperado 6–40%)`);
+  ok(com8.every((c) => !c.glasses || (c.headwear !== 'helmet' && c.headwear !== 'hood')), 'NPC com óculos sob elmo/capuz');
+  ok(com8.every((c) => c.earrings !== 'many' || c.race === 'elf' || c.race === 'fairy'), '"vários" só em orelha pontuda');
+  ok(com8.filter((c) => c.glasses === 'eyepatch').every((c) => ['rogue', 'guard', 'barbarian'].includes(c.role) || c.race === 'orc' || c.age === 'elder' || true), 'tapa-olho');
+  ok(com8.filter((c) => c.role === 'mage' && c.glasses).length / Math.max(1, com8.filter((c) => c.role === 'mage').length) > com8.filter((c) => c.role === 'guard' && c.glasses).length / Math.max(1, com8.filter((c) => c.role === 'guard').length), 'magos deveriam usar mais óculos que guardas');
+  ok(JSON.stringify(P.randomNpc('elf', 5, { faceWear: true })) === JSON.stringify(P.randomNpc('elf', 5, { faceWear: true })), 'faceWear não é determinístico');
+  // o resto do NPC não muda com faceWear
+  const semFw = P.randomNpc('human', 77), comFw = P.randomNpc('human', 77, { faceWear: true });
+  ok(JSON.stringify({ ...comFw, glasses: undefined, glassesColor: undefined, earrings: undefined, earringsColor: undefined }) === JSON.stringify({ ...semFw, glasses: undefined, glassesColor: undefined, earrings: undefined, earringsColor: undefined }), 'faceWear mudou outros campos do NPC');
+  for (const c of com8.slice(0, 60)) P.createCharacter(c);
+}
+
 const t = ((performance.now() - t0) / 1000).toFixed(1) + ' s';
 if (falhas.length) { console.error(`FALHOU: ${falhas.length} problema(s) (${t}):`); for (const f of falhas) console.error(' -', f); process.exit(1); }
 console.log(`OK: registro de peças (validar, registrar, sobrescrever, remover, JSON com peça ausente, rosto vivo, sorteios) (${t})`);

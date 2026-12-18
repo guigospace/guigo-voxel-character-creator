@@ -7,7 +7,7 @@ const libs = [
   // ordem importa: options.js usa WEAPON_DEFAULTS (weapons/registry.js) ao ser avaliado
   'src/common.js', 'src/animations/base.js', 'src/weapons/archetypes.js', 'src/weapons/registry.js',
   // parts/builtin.js registra as peças do pacote ao ser avaliado: precisa de face, head e clothing antes
-  'src/legacyConfig.js', 'src/parts/store.js', 'src/options.js', 'src/face.js', 'src/bust.js', 'src/head.js', 'src/clothing.js', 'src/skirt.js',
+  'src/legacyConfig.js', 'src/parts/store.js', 'src/options.js', 'src/face.js', 'src/bust.js', 'src/head.js', 'src/facewear.js', 'src/clothing.js', 'src/skirt.js',
   'src/parts/registry.js', 'src/parts/builtin.js',
   'src/weapons/basic.js', 'src/animations/actions.js', 'src/animations/weapons.js', 'src/faceLife.js', 'src/parts.js', 'src/characterCache.js', 'src/character.js', 'src/npc.js', 'src/portrait.js',
   'exemplos/espada_flamejante.js',   // exemplo de arma personalizada, para testar no criador

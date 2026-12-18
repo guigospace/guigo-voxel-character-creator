@@ -49,6 +49,8 @@ export namespace OPTIONS {
     const shoes: Array<[string, string]>;
     const gloves: Array<[string, string]>;
     const headwear: Array<[string, string]>;
+    const glasses: Array<[string, string]>;
+    const earrings: Array<[string, string]>;
     const accessories: Array<[string, string]>;
     let outfits: string[][];
     let heights: string[][];

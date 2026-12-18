@@ -6,6 +6,7 @@ import { registerPart } from './registry.js';
 import { markPackageParts } from './store.js';
 import { EYES, BROWS, MOUTHS, EXPRESSIONS } from '../face.js';
 import { HAIRSTYLES, HEADWEAR, HEAD_ACCESSORIES, tusksVoxels } from '../head.js';
+import { GLASSES, EARRINGS, GLASSES_HIDDEN_BY } from '../facewear.js';
 import { BASE, TOPS, BOTTOMS, SHOES, GLOVES } from '../clothing.js';
 
 // opções do pacote que ficam fora dos sorteios: sementes já usadas continuam dando o mesmo personagem
@@ -57,6 +58,15 @@ builtin('gloves', [['none', 'Nenhuma'], ['leather', 'Luvas'], ['metal', 'Manopla
 builtin('headwear', [['none', 'Nenhum'], ['wizardHat', 'Chapéu de mago'], ['hunterHat', 'Chapéu de caçador'], ['hood', 'Capuz'],
   ['helmet', 'Elmo'], ['vikingHelmet', 'Elmo viking'], ['crown', 'Coroa'], ['bandana', 'Bandana']],
 (id) => ({ draw: (c) => HEADWEAR[id](c.voxels, c.color1, c.color2) }));
+
+// ---------------- óculos e brincos (facewear.js) ----------------
+// padrão 'none': configs antigas e JSONs salvos continuam idênticos. Elmo e capuz escondem os óculos.
+registerPart('glasses', { id: 'none', name: 'Nenhum', draw() {} });
+for (const [id, name] of [['round', 'Redondo'], ['square', 'Quadrado'], ['halfMoon', 'Meia-lua'], ['monocle', 'Monóculo'], ['sun', 'De sol'], ['eyepatch', 'Tapa-olho']])
+  registerPart('glasses', { id, name, random: true, draw: (c) => { if (!GLASSES_HIDDEN_BY.has(c.cfg.headwear)) GLASSES[id](c); } });
+registerPart('earrings', { id: 'none', name: 'Nenhum', paired: true, draw() {} });
+for (const [id, name] of [['hoop', 'Argola'], ['stud', 'Ponto'], ['drop', 'Pingente'], ['many', 'Vários (argolas em fileira)']])
+  registerPart('earrings', { id, name, random: true, paired: true, draw: EARRINGS[id] });
 
 // ---------------- acessórios ----------------
 // asas: um modelo por lado (side), osso AsaD / AsaE
