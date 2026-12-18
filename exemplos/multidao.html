@@ -3687,16 +3687,19 @@ const FREE_ARM = { BracoE: [0, 0, 4], AntebracoE: [-12, 0, 0] };
 // armas de duas mãos (espada e machado): as duas mãos só se encontram perto do meio do corpo e pouco à
 // frente da barriga (braços curtos, ombros largos), então o cabo fica atravessado à frente do corpo, com a
 // cabeça da arma para a direita. mid = x a partir do meio do peito.
-const GUARD_2H = { hand: [-0.22, -0.48, 0.7], mid: true, chin: 7, tip: [-0.92, -0.3, 0.1], edge: [-0.3, 0.92, 0],
-  short: { hand: [-0.2, -0.3, 0.78], chin: 3, tip: [-0.98, 0, -0.05], edge: [0, -1, 0] } };
-const GUARD_2H_RUN = { hand: [-0.22, -0.48, 0.7], mid: true, chin: 7, tip: [-0.95, 0.15, 0], edge: [0.15, 0.95, 0],
-  short: { hand: [-0.2, -0.3, 0.78], chin: 3, tip: [-0.97, 0.15, -0.05], edge: [-0.15, -0.97, 0] } };
+// o fio (+Z da arma) fica para a frente, para o inimigo
+const GUARD_2H = { hand: [-0.22, -0.48, 0.7], mid: true, chin: 7, tip: [-0.92, -0.3, 0.1], edge: [0.1, 0, 1],
+  short: { hand: [-0.2, -0.3, 0.78], chin: 3, tip: [-0.98, 0, -0.05], edge: [-0.05, 0, 1] } };
+const GUARD_2H_RUN = { hand: [-0.22, -0.48, 0.7], mid: true, chin: 7, tip: [-0.95, 0.15, 0], edge: [0, 0, 1],
+  short: { hand: [-0.2, -0.3, 0.78], chin: 3, tip: [-0.97, 0.15, -0.05], edge: [-0.05, 0, 1] } };
 // golpes de duas mãos com impacto (espada e machado). Fases: antecipação (recua, peso na perna de trás, tronco e
 // quadril girados para a direita, a arma vai para trás e para cima, desacelerando: ease 'out'), golpe (muito rápido,
 // acelerando: 'in'; o quadril gira, a perna direita vai à frente, o tronco desce), contato (`impact`, em segundos) e
-// segue até embaixo ('out'), pausa curta e recuperação até a guarda ('in' e 'out' = ease-in-out em duas metades).
+// segue até a ponta ficar na horizontal, à frente ('out'), pausa curta e recuperação até a guarda ('in' e 'out' =
+// ease-in-out em duas metades). O contato é com a ponta ~30° acima da horizontal; o arco para na horizontal porque,
+// num golpe de cima para baixo, abaixo dela o fio já estaria virado para trás. Na guarda o fio também fica à frente.
 //
-// A arma percorre um ARCO: a ponta gira de `from` a `to` (direções no sistema do tronco) em torno do eixo
+// A arma percorre um ARCO: a ponta gira de `from` a `to` (direções no sistema do personagem em pé) em torno do eixo
 // N = from × to, e a chave diz em que fração do arco está (`a`: 0 = from, 1 = to). Nas chaves do arco o fio (+Z da
 // arma) é N × ponta, isto é, aponta para onde a ponta se move no golpe: a lâmina corta de fio em todo o arco (na
 // antecipação o arco é percorrido ao contrário e quem vai à frente é o dorso). Entre as chaves, a orientação da arma
@@ -3716,36 +3719,36 @@ const STRIKE_BODY = {
 const heavier = (b, k) => ({ ...b, dy: (b.dy || 0) * k, p: Object.fromEntries(Object.entries(b.p).map(([n, r]) => [n, n.startsWith('Perna') || n === 'Tronco' ? [r[0] * k, r[1], r[2]] : r])) });
 const STRIKE_HANDS = {
   windup: { hand: [-0.3, -0.05, 0.5], mid: true, chin: 6, short: { hand: [-0.02, -0.28, 0.7], chin: 3 } },
-  contact: { hand: [0, -0.3, 0.9], mid: true, chin: 7, short: { hand: [-0.06, -0.3, 0.8], chin: 3 } },
-  follow: { hand: [0.1, -0.5, 0.72], mid: true, short: { hand: [0.02, -0.3, 0.7], chin: 3 } },
+  contact: { hand: [0, -0.2, 0.9], mid: true, chin: 7, short: { hand: [-0.06, -0.3, 0.8], chin: 3 } },
+  follow: { hand: [0.05, -0.3, 0.85], mid: true, chin: 7, short: { hand: [0, -0.25, 0.78], chin: 3 } },
   back: { hand: [-0.05, -0.35, 0.75], mid: true, chin: 7, short: { hand: [-0.2, -0.3, 0.78], chin: 3 } },
 };
 const strikeKey = (t, ease, a, phase, body = STRIKE_BODY[phase]) => ({ t, ease, a, ...STRIKE_HANDS[phase], y: 'auto', ...body });
 const STRIKE_SWORD = {
   dur: 0.95, impact: 0.46,
-  // por cima da direita, para a frente e para baixo à esquerda (diagonal)
-  arc: { from: [-0.55, 0.75, -0.35], to: [0.55, -0.5, 0.65], short: { from: [-0.7, 0.68, 0.05], to: [-0.3, -0.2, 0.93] } },
+  // por cima da direita, para a frente e um pouco para a esquerda (diagonal), até a ponta ficar na horizontal
+  arc: { from: [-0.5, 0.78, -0.38], to: [0.3, 0.25, 0.92], short: { from: [-0.7, 0.68, 0.05], to: [-0.3, 0.2, 0.93] } },
   keys: [
     { t: 0, hold: true },
     strikeKey(0.36, 'out', -0.04, 'windup'),          // antecipação: 0,36 s
-    strikeKey(0.46, 'in', 0.62, 'contact'),           // golpe: 0,10 s → contato
+    strikeKey(0.46, 'in', 0.75, 'contact'),           // golpe: 0,10 s → contato
     strikeKey(0.58, 'out', 1, 'follow'),              // segue: 0,12 s
     strikeKey(0.63, 'linear', 1, 'follow'),           // pausa: 3 quadros
-    strikeKey(0.79, 'in', 0.45, 'back'),              // recuperação: 0,32 s
+    strikeKey(0.79, 'in', 0.85, 'back'),              // recuperação: 0,32 s
     { t: 0.95, ease: 'out', hold: true },
   ],
 };
 const STRIKE_AXE = {
   dur: 1.18, impact: 0.58,
-  // mais vertical que a espada: de cima, por trás do ombro direito, até embaixo à frente
-  arc: { from: [-0.3, 0.85, -0.45], to: [0.3, -0.55, 0.8], short: { from: [-0.65, 0.75, 0.0], to: [-0.2, -0.15, 0.97] } },
+  // mais vertical que a espada: de cima, por trás do ombro direito, até a frente
+  arc: { from: [-0.3, 0.85, -0.45], to: [0.22, 0.25, 0.94], short: { from: [-0.65, 0.75, 0.0], to: [-0.2, 0.2, 0.96] } },
   keys: [
     { t: 0, hold: true },
     strikeKey(0.46, 'out', -0.06, 'windup', heavier(STRIKE_BODY.windup, 1.2)),   // antecipação: 0,46 s
-    strikeKey(0.58, 'in', 0.6, 'contact', heavier(STRIKE_BODY.contact, 1.2)),    // golpe: 0,12 s → contato
+    strikeKey(0.58, 'in', 0.75, 'contact', heavier(STRIKE_BODY.contact, 1.2)),    // golpe: 0,12 s → contato
     strikeKey(0.74, 'out', 1, 'follow', heavier(STRIKE_BODY.follow, 1.3)),       // segue: 0,16 s
     strikeKey(0.81, 'linear', 1, 'follow', heavier(STRIKE_BODY.follow, 1.3)),    // pausa: 4 quadros
-    strikeKey(0.99, 'in', 0.45, 'back'),                                         // recuperação: 0,37 s
+    strikeKey(0.99, 'in', 0.85, 'back'),                                         // recuperação: 0,37 s
     { t: 1.18, ease: 'out', hold: true },
   ],
 };
@@ -3762,7 +3765,7 @@ const ACTIONS_2H = {
   Roll: { ground: true }, Death: { ground: true },   // a arma desce até o chão: o quadril sobe o que faltar
   Sit: { D: { hand: [-0.22, -0.5, 0.58], mid: true, tip: [-0.6, 0.78, 0.15], edge: [0.05, -0.15, 1], short: { hand: [-0.05, -0.3, 0.78], tip: [-0.75, 0.6, 0.25] } }, until: 0.75 },
 };
-const EDGE_AXE = { hold: -1 };   // lado do fio do machado na guarda (a lâmina sai 9 voxels para o lado do fio)
+const EDGE_AXE = { hold: 1 };   // lado do fio do machado na guarda: para a frente, como a espada
 const HEAD_UP = { Cabeca: [-10, 0, 0] };   // corpos de braço curto: a barba e o cabelo da frente longe do cabo
 const POSES = {
   sword1H: {
@@ -4292,8 +4295,11 @@ registerClips((ctx) => {
       if (tg.mid) pos.x -= cD.pB.x;
       if (tg.chin !== undefined) pos.y = Math.min(pos.y, chinY - tg.chin);
       const tip = F.clone().applyAxisAngle(N, k.a * total), edge = new THREE.Vector3().crossVectors(N, tip).normalize();
-      const q = new THREE.Quaternion().setFromRotationMatrix(basis.makeBasis(new THREE.Vector3().crossVectors(tip, edge), tip, edge));
       const body = { ...k.p, ...(short && k.shortP ? k.shortP : {}) };
+      // o arco é dado no sistema do personagem em pé (não do tronco): leva para o tronco desta chave, que pode estar
+      // girado e inclinado (assim o fio fica para a frente no mundo, mesmo com o tronco curvado no fim do golpe)
+      const qBody = quatFrom(body.Quadril || [0, 0, 0], new THREE.Quaternion()).multiply(quatFrom(body.Tronco || [0, 0, 0], qW)).invert();
+      const q = qBody.multiply(new THREE.Quaternion().setFromRotationMatrix(basis.makeBasis(new THREE.Vector3().crossVectors(tip, edge), tip, edge)));
       return { k, pos, q, body, y: (k.y === 'auto' ? legY(body) : k.y || 0) + (k.dy || 0), z: k.z || 0 };
     });
     // subpassos de cada trecho (≤ 6° de giro da arma e ≤ 0,6 voxel de mão), cada um resolvido a partir do anterior
