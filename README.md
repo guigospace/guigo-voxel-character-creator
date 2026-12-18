@@ -39,6 +39,20 @@ vida.say('Bem-vinda, viajante!');   // e, a cada quadro, vida.update(dt)
 Armas personalizadas: `registerWeapon({ id, archetype: 'sword2H', name, colors, build({ color1, color2, seed }) })`
 (veja `exemplos/espada_flamejante.js`); a arma herda o encaixe e as animações do arquétipo.
 
+**Golpes de duas mãos** (`sword2H` — e armas do mesmo arquétipo, como a espada flamejante — e `axe2H`): o `Attack` tem
+antecipação, golpe rápido, contato, segue com uma pausa curta e recuperação, sempre cortando de fio. O instante do contato fica
+em `clip.userData.impact` (segundos), para o jogo sincronizar dano, som e *hit-stop*:
+
+```js
+const atk = p.clips.Attack;               // userData.loop === false: LoopOnce + clampWhenFinished
+atk.userData.impact;                      // espada 0,46 s de 0,95 s; machado 0,58 s de 1,18 s (undefined nas outras armas)
+mixer.addEventListener('finished', …);    // e, no seu laço, dispare o dano quando action.time cruzar atk.userData.impact
+```
+
+Fases (s): espada — antecipação 0–0,36, golpe 0,36–0,46, segue 0,46–0,58, pausa 0,58–0,63, recuperação 0,63–0,95; machado
+(mais pesado) — 0–0,46, 0,46–0,58, 0,58–0,74, 0,74–0,81, 0,81–1,18. Com essas armas, Jump, Roll, Hit, Death, Interact e Sit
+também ficam com as duas mãos na arma (sentado, a arma fica de pé ao lado direito).
+
 `three` (`>=0.170.0 <0.188.0`; testado na r170 e na r187) e `guigo-voxel-engine` são **peerDependencies**: o projeto que usa instala os dois, e assim existe uma só cópia de cada.
 
 ## Multidões (cache por parte, clipes compartilhados e LOD)
@@ -113,8 +127,9 @@ listClipFactories();                                   // [{ name, priority, con
   `cfg` (configuração), `has(osso)` e `bones` (ossos que existem: Quadril, Tronco, Cabeca, BracoD/E, AntebracoD/E, PernaD/E e,
   se houver, Capa, AsaD/E, Rabo, ArmaD/E), `baseY` (altura do Quadril em repouso, m), `clip(nome, duração, chaves, repete)`,
   `wings(fase, rápido)` e `tail(fase, frequência)` (movimento padrão de asas e rabo, para incluir em `p` com `...`) e `isFairy`.
-  Chave: `{ t, x?, y?, z?, p: { Osso: [rx, ry, rz] } }`: `t` em segundos, `x/y/z` deslocam o Quadril (m, `y` é somado a `baseY`),
-  `p` em graus; ossos omitidos na chave voltam a 0. Convenções: X negativo leva braços e pernas para a frente, o tronco inclina para
+  Chave: `{ t, x?, y?, z?, ease?, p: { Osso: [rx, ry, rz] } }`: `t` em segundos, `x/y/z` deslocam o Quadril (m, `y` é somado a `baseY`),
+  `p` em graus; ossos omitidos na chave voltam a 0. `ease` (opcional: `'in'`, `'out'`, `'inOut'`) suaviza o trecho que chega à
+  chave (acelera, desacelera ou os dois; o clipe ganha chaves intermediárias); sem `ease`, a interpolação entre chaves é linear. Convenções: X negativo leva braços e pernas para a frente, o tronco inclina para
   a frente com X positivo, braço direito para fora = Z negativo.
 
 ```js

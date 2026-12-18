@@ -107,6 +107,10 @@ export type ClipKey = {
      * Pose: `{ Osso: [rx, ry, rz] }` em graus (Euler XYZ local). Ossos omitidos voltam a [0, 0, 0] nesta chave.
      */
     p: Record<string, number[]>;
+    /**
+     * Curva do trecho que chega a esta chave (opcional; padrão: linear, como antes). 'in' acelera, 'out' desacelera, 'inOut' as duas; o trecho ganha chaves intermediárias (30 por segundo).
+     */
+    ease?: "linear" | "in" | "out" | "inOut";
 };
 /**
  * `ctx.clip(nome, duração, chaves, repete = true)`: `repete = false` marca um clipe de uma vez só

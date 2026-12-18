@@ -13,7 +13,7 @@
 // As chaves são calculadas uma vez, na criação do personagem (alguns milissegundos).
 //
 // Ligação: em src/index.js, `import './animations/actions.js';` (depois de base.js), ou
-// importe-o em qualquer lugar antes de createCharacter(). Não exporta nada.
+// importe-o em qualquer lugar antes de createCharacter(). Exporta a fábrica (actionClips) para as armas de duas mãos.
 
 import * as THREE from 'three';
 import { S } from '../common.js';
@@ -117,7 +117,19 @@ function createMeter(root, m, baseY) {
   return { resolve };
 }
 
-registerClips(({ root, m, baseY, clip, wings, tail, isFairy }) => {
+/** @type {WeakMap<object, Record<string, THREE.AnimationClip>>} */
+const madeFor = new WeakMap();
+/**
+ * Fábrica das animações de ação (Jump, Roll, Hit, Death, Interact, Sit). Exportada para as armas de duas mãos
+ * (animations/weapons.js), que refazem esses clipes com as duas mãos na arma. O resultado fica guardado por contexto
+ * (createClips passa o mesmo ctx a todas as fábricas), então a medição do chão roda uma vez só.
+ * @type {import('./base.js').ClipFactory}
+ */
+export const actionClips = (ctx) => {
+  if (!madeFor.has(ctx)) madeFor.set(ctx, buildActionClips(ctx));
+  return madeFor.get(ctx);
+};
+function buildActionClips({ root, m, baseY, clip, wings, tail, isFairy }) {
   const meter = createMeter(root, m, baseY);
   const fore = (a = 8) => ({ AntebracoD: [-a, 0, 0], AntebracoE: [-a, 0, 0] });
   // chave: pose (graus por osso), opções do Quadril: alto (m acima do chão), zMode, dz (m), t (s)
@@ -266,4 +278,5 @@ registerClips(({ root, m, baseY, clip, wings, tail, isFairy }) => {
     Interact: mk('Interact', DUR_INTERACT, interact),
     Sit: mk('Sit', DUR_SIT, sit),
   };
-}, { name: 'actions', priority: 10 });
+}
+registerClips(actionClips, { name: 'actions', priority: 10 });

@@ -48,6 +48,7 @@ const ALL_BONES = [...CLIP_BONES, 'ArmaD', 'ArmaE'];
  * @property {number} [y] Deslocamento vertical do Quadril em metros (somado a `baseY`; negativo agacha).
  * @property {number} [z] Deslocamento do Quadril para a frente em metros.
  * @property {Record<string, number[]>} p Pose: `{ Osso: [rx, ry, rz] }` em graus (Euler XYZ local). Ossos omitidos voltam a [0, 0, 0] nesta chave.
+ * @property {'linear' | 'in' | 'out' | 'inOut'} [ease] Curva do trecho que chega a esta chave (opcional; padrão: linear, como antes). 'in' acelera, 'out' desacelera, 'inOut' as duas; o trecho ganha chaves intermediárias (30 por segundo).
  */
 
 /**
@@ -62,6 +63,35 @@ const ALL_BONES = [...CLIP_BONES, 'ArmaD', 'ArmaE'];
  */
 
 /** @typedef {(ctx: ClipContext) => Record<string, THREE.AnimationClip>} ClipFactory */
+
+/** Curvas de `ClipKey.ease` (u ∈ [0, 1] → [0, 1]). */
+const EASINGS = { linear: (u) => u, in: (u) => u * u, out: (u) => 1 - (1 - u) * (1 - u), inOut: (u) => u * u * (3 - 2 * u) };
+const EASE_RATE = 30;   // quadros intermediários por segundo num trecho suavizado
+/**
+ * Suavização opcional por chave: o trecho que CHEGA a uma chave com `ease` ('in' | 'out' | 'inOut') ganha chaves
+ * intermediárias (EASE_RATE por segundo) com os ângulos (graus, Euler) e o quadril seguindo a curva. Chaves sem
+ * `ease` (ou 'linear') ficam como estão: o three.js interpola linearmente entre elas, como antes.
+ * @param {ClipKey[]} keys
+ * @returns {ClipKey[]}
+ */
+function easeKeys(keys) {
+  const out = [keys[0]];
+  for (let i = 1; i < keys.length; i++) {
+    const a = keys[i - 1], b = keys[i], f = EASINGS[b.ease || 'linear'] || EASINGS.linear;
+    const n = b.ease && b.ease !== 'linear' ? Math.max(1, Math.ceil((b.t - a.t) * EASE_RATE)) : 1;
+    for (let j = 1; j < n; j++) {
+      const u = f(j / n), p = {};
+      for (const name of new Set([...Object.keys(a.p), ...Object.keys(b.p)])) {
+        const ra = a.p[name] || [0, 0, 0], rb = b.p[name] || [0, 0, 0];
+        p[name] = ra.map((v, k) => v + (rb[k] - v) * u);
+      }
+      const L = (c) => (a[c] || 0) + ((b[c] || 0) - (a[c] || 0)) * u;
+      out.push({ t: a.t + (b.t - a.t) * j / n, x: L('x'), y: L('y'), z: L('z'), p });
+    }
+    out.push(b);
+  }
+  return out;
+}
 
 /**
  * @typedef {object} ClipFactoryOptions
@@ -133,6 +163,7 @@ export function createClips(root, m, cfg = {}) {
   // chaves: [{ t, x?, y?, z? (deslocamento do quadril em metros), p: { Osso: [rx, ry, rz] graus } }]
   // loop: false = toca uma vez (o jogo deve usar LoopOnce + clampWhenFinished); fica em clip.userData.loop
   function clip(name, dur, keys, loop = true) {
+    if (keys.some((k) => k.ease && k.ease !== 'linear')) keys = easeKeys(keys);
     const nodes = new Set(); keys.forEach(k => Object.keys(k.p).forEach(n => nodes.add(n)));
     CLIP_BONES.forEach(n => nodes.add(n));
     const tracks = [];

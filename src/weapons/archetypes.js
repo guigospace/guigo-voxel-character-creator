@@ -5,7 +5,9 @@
 //    x ∈ [-1, 1) e z ∈ [-1, 1), com a origem no meio;
 //  - +Y ao longo do cabo, rumo à ponta;
 //  - +Z = para onde aponta o fio / a frente (no escudo, a face; no arco, a direção da flecha;
-//    na besta, o lado de cima, porque o +Y dela já aponta para o alvo).
+//    na besta, o lado de cima, porque o +Y dela já aponta para o alvo). Nas lâminas o plano da lâmina é YZ e X é a
+//    espessura: para cortar, o movimento tem de ficar no plano YZ (o pulso é girado para isso nos golpes de duas
+//    mãos, animations/weapons.js: o fio do machado, +Z, vai à frente; a espada corta com qualquer um dos dois fios).
 //
 // Na mão, a origem fica no centro do punho (meio voxel além de userData.hand do antebraço, nos três
 // eixos: assim nenhuma face da arma fica no mesmo plano de uma face do braço) e os eixos da arma
