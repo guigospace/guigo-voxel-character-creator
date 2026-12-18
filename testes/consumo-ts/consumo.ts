@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { characterCache, createCharacterLOD, crowd, type CharacterCache, type CharacterWithLOD } from 'guigo-voxel-character-creator';
 import { createCharacter, DEFAULT_CONFIG, RACES, normalize, randomNpc, portrait, equipWeapons, WEAPON_KEYS, registerClips, unregisterClips, listClipFactories, validateAnimation, loadClipsFromGLB, type Character, type ClipContext, type ClipFactoryInfo, type ValidationResult } from 'guigo-voxel-character-creator';
 import { registerPart, validatePart, listParts, type HeadDrawContext, type PartSlot } from 'guigo-voxel-character-creator';
+import { PART_GROUPS, swapClipActions, type PartSwapResult } from 'guigo-voxel-character-creator';
 import { Voxels, PIXEL, defineObject } from 'guigo-voxel-engine';
 
 const p: Character = createCharacter({ ...DEFAULT_CONFIG, ...RACES.elf.config, hair: 'ponytail', rightWeapon: 'sword1H' });
@@ -40,3 +41,9 @@ const erros: string[] = validatePart('eyes', { id: 'x', name: 'X', y: 8, rows: [
 const encaixe: PartSlot = 'eyes';
 const olhos: string[] = listParts(encaixe).map((o) => o.id);
 console.log(g, andar, altura, cfg, malha, retrato, nivel, entradas, erros, olhos);
+// troca de peças num personagem já criado
+const mixerTroca = new THREE.AnimationMixer(p.group);
+const troca: PartSwapResult = p.setPart('head', { headwear: 'wizardHat' }, { mixer: mixerTroca });
+const troca2: PartSwapResult = p.updateConfig({ top: 'robe', height: 'tall' });
+const acoes = swapClipActions(mixerTroca, troca2.previousClips, p.clips);
+console.log(troca.clipsChanged, troca.changedClips, troca2.parts, acoes.size, PART_GROUPS.head);

@@ -6,6 +6,8 @@ export function mouthShapesFromText(text: any): any[];
  * @property {(o: number | string) => number} say duração em segundos ou texto; devolve a duração prevista
  * @property {() => void} stopTalking para a fala (boca fecha)
  * @property {(name: string) => void} setExpression refaz o cache para a nova expressão
+ * @property {(cfg: object, options?: { skin?: any }) => void} refresh refaz o cache para um rosto novo (olhos, boca,
+ *   pele…: a troca de peças do personagem chama), mantendo o piscar e a fala em curso
  * @property {() => void} dispose libera as geometrias do cache
  * @property {boolean} talking
  * @property {{ blink: number, mouth: string }} state
@@ -43,6 +45,13 @@ export type FaceLife = {
      * refaz o cache para a nova expressão
      */
     setExpression: (name: string) => void;
+    /**
+     * refaz o cache para um rosto novo (olhos, boca,
+     * pele…: a troca de peças do personagem chama), mantendo o piscar e a fala em curso
+     */
+    refresh: (cfg: object, options?: {
+        skin?: any;
+    }) => void;
     /**
      * libera as geometrias do cache
      */

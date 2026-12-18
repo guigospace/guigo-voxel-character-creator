@@ -108,7 +108,8 @@ export function attachWeapons(group: THREE.Object3D, cfg: object, { bake, warnin
  * @template {{ group: THREE.Object3D, measurements: object, config: object, clips: Record<string, THREE.AnimationClip> }} P
  * @param {P} character
  * @param {object} [cfg] campos de arma (padrão: os da própria configuração do personagem)
- * @param {{ bake?: number, warnings?: string[] }} [options]
+ * @param {{ bake?: number, warnings?: string[], mixer?: THREE.AnimationMixer }} [options] mixer: num personagem de
+ *   createCharacter (que usa character.setPart('weapons', …)), troca as ações dos clipes que mudaram mantendo o tempo
  * @returns {P & { weapons: { D: THREE.Mesh | null, E: THREE.Mesh | null } }}
  */
 export function equipWeapons<P extends {
@@ -119,6 +120,7 @@ export function equipWeapons<P extends {
 }>(character: P, cfg?: object, options?: {
     bake?: number;
     warnings?: string[];
+    mixer?: THREE.AnimationMixer;
 }): P & {
     weapons: {
         D: THREE.Mesh | null;

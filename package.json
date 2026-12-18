@@ -29,6 +29,7 @@
     "montar:multidao": "node ferramentas/montar-multidao.mjs",
     "testar:animacoes": "node testes/animacoes_custom.mjs",
     "testar:pecas": "node testes/pecas.mjs",
+    "testar:troca": "node testes/troca.mjs",
     "testar:acoes": "node testes/acoes.mjs && node testes/colisao_acoes.mjs",
     "montar": "node ferramentas/montar-criador.mjs"
   },

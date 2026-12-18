@@ -45,6 +45,8 @@ export function mouthShapesFromText(text) {
  * @property {(o: number | string) => number} say duração em segundos ou texto; devolve a duração prevista
  * @property {() => void} stopTalking para a fala (boca fecha)
  * @property {(name: string) => void} setExpression refaz o cache para a nova expressão
+ * @property {(cfg: object, options?: { skin?: any }) => void} refresh refaz o cache para um rosto novo (olhos, boca,
+ *   pele…: a troca de peças do personagem chama), mantendo o piscar e a fala em curso
  * @property {() => void} dispose libera as geometrias do cache
  * @property {boolean} talking
  * @property {{ blink: number, mouth: string }} state
@@ -61,7 +63,7 @@ export function mouthShapesFromText(text) {
  */
 export function createFaceLife(mesh, cfg, { skin, bake = 0, seed = 1, prewarm = true, autoBlink = true } = {}) {
   const rnd = lifeRng(seed);
-  const c = { ...cfg };
+  let c = { ...cfg };
   let cache = faceGeometries(c, skin, bake);
   const useGeometry = () => {
     const g = cache.get(state);
@@ -139,7 +141,11 @@ export function createFaceLife(mesh, cfg, { skin, bake = 0, seed = 1, prewarm = 
     },
     stopTalking() { talking = false; shapes = []; state.mouth = 'closed'; useGeometry(); },
     setExpression(name) {
-      c.expression = legacyValue('expression', name);
+      life.refresh({ ...c, expression: legacyValue('expression', name) });
+    },
+    refresh(cfg, options = {}) {
+      c = { ...cfg };
+      if (options.skin) skin = options.skin;
       const old = cache;
       cache = faceGeometries(c, skin, bake);
       if (prewarm) cache.prepare();

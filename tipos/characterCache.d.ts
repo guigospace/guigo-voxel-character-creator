@@ -26,13 +26,26 @@ export function characterCache(): CharacterCache;
 /** O cache compartilhado do módulo (o que `createCharacter(cfg, { cache: true })` usa). */
 export function sharedCharacterCache(): CharacterCache;
 /**
+ * Chave do conteúdo da cabeça (rosto pintado e pele): a mesma que a fábrica `head` usa no cache.
+ * @param {Map<string, number[]>} face resultado de buildFace(cfg)
+ * @param {number[]} skin
+ * @param {number} [bake]
+ */
+export function headContentKey(face: Map<string, number[]>, skin: number[], bake?: number): string;
+/**
  * Fábricas de geometria para context(): passam pelo cache (se houver) e registram a fonte de cada geometria (se pedido).
  * Cada geometria do cache recebe userData.cacheKey (para devolver) e userData.shapeKey (forma, para a chave dos clipes).
+ * Com `keys`, as geometrias sem cache recebem também userData.contentKey (o conteúdo: voxels e cores), que a troca de
+ * peças (swap.js) usa para não refazer uma malha que não mudou; `reuse` (contentKey → geometria) devolve uma
+ * geometria já pronta com o mesmo conteúdo em vez de gerar outra (ela sai do mapa ao ser usada).
  * @param {CharacterCache | null} cache
- * @param {{ sources?: Map<import('three').BufferGeometry, GeometrySource> | null }} [options]
+ * @param {{ sources?: Map<import('three').BufferGeometry, GeometrySource> | null, keys?: boolean,
+ *   reuse?: Map<string, import('three').BufferGeometry> | null }} [options]
  */
-export function cachedGeometries(cache: CharacterCache | null, { sources }?: {
+export function cachedGeometries(cache: CharacterCache | null, { sources, keys, reuse }?: {
     sources?: Map<import("three").BufferGeometry, GeometrySource> | null;
+    keys?: boolean;
+    reuse?: Map<string, import("three").BufferGeometry> | null;
 }): {
     voxels(v: any, bake: any): any;
     head(face: any, skin: any, bake: any): any;

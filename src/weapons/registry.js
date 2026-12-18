@@ -285,6 +285,9 @@ export function mountQuaternion(a, side) {
   return new THREE.Quaternion().setFromRotationMatrix(m);
 }
 
+/** @type {WeakMap<THREE.Object3D, { D?: THREE.Object3D, E?: THREE.Object3D }>} ossos de arma guardados, por personagem */
+const SPARE_WRISTS = new WeakMap();
+
 /**
  * Prende as armas da configuração nos antebraços (sem refazer os clipes). Tira as armas anteriores.
  * Use antes de criarClipes (é o que a montagem do personagem deve fazer).
@@ -297,15 +300,26 @@ export function attachWeapons(group, cfg, { bake = 0, warnings } = {}) {
   const c = normalizeWeapons(cfg, warnings);
   const hands = weaponsInHands(c, warnings);
   const out = { D: null, E: null };
+  // o osso ArmaD/ArmaE que sai é guardado e volta como o mesmo objeto: as ações de um AnimationMixer guardam a
+  // ligação das trilhas pelo nome, e um osso novo deixaria a ligação antiga presa ao que saiu
+  const spare = SPARE_WRISTS.get(group) || {};
+  SPARE_WRISTS.set(group, spare);
   for (const L of ['D', 'E']) {
     const old = group.getObjectByName('Arma' + L);
-    if (old) { old.parent.remove(old); old.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); }
+    if (old) {
+      old.parent.remove(old);
+      old.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+      for (const ch of [...old.children]) old.remove(ch);
+      spare[L] = old;
+    }
     const it = hands[L];
     const fore = group.getObjectByName('Antebraco' + L);
     if (!it || !fore) continue;
     const side = L === 'D' ? 'right' : 'left';
     const { mesh } = createWeapon(it.def.id, { color1: c[WEAPON_KEYS[L].color1], color2: c[WEAPON_KEYS[L].color2], bake });
-    const wrist = new THREE.Group(); wrist.name = 'Arma' + L;
+    const wrist = spare[L] || new THREE.Group(); wrist.name = 'Arma' + L;
+    delete spare[L];
+    wrist.quaternion.identity(); wrist.scale.set(1, 1, 1);
     wrist.position.copy(fistCenter(fore));
     mesh.quaternion.copy(mountQuaternion(it.archetype, side));
     mesh.userData.side = side;
@@ -321,10 +335,18 @@ export function attachWeapons(group, cfg, { bake = 0, warnings } = {}) {
  * @template {{ group: THREE.Object3D, measurements: object, config: object, clips: Record<string, THREE.AnimationClip> }} P
  * @param {P} character
  * @param {object} [cfg] campos de arma (padrão: os da própria configuração do personagem)
- * @param {{ bake?: number, warnings?: string[] }} [options]
+ * @param {{ bake?: number, warnings?: string[], mixer?: THREE.AnimationMixer }} [options] mixer: num personagem de
+ *   createCharacter (que usa character.setPart('weapons', …)), troca as ações dos clipes que mudaram mantendo o tempo
  * @returns {P & { weapons: { D: THREE.Mesh | null, E: THREE.Mesh | null } }}
  */
 export function equipWeapons(character, cfg = character.config, options = {}) {
+  if (typeof (/** @type {any} */ (character).setPart) === 'function') {   // personagem de createCharacter: troca de peças
+    const fields = {};
+    for (const L of ['D', 'E']) for (const k of Object.values(WEAPON_KEYS[L])) if (k in cfg) fields[k] = cfg[k];
+    /** @type {any} */ (character).setPart('weapons', fields, { warnings: options.warnings, mixer: options.mixer });
+    const g = character.group, w = (L) => { const o = g.getObjectByName('Arma' + L); return (o && o.children.find((x) => x.isMesh)) || null; };
+    return Object.assign(character, { weapons: { D: w('D'), E: w('E') } });
+  }
   const c = normalizeWeapons({ ...character.config, ...cfg }, options.warnings);
   const weapons = attachWeapons(character.group, c, options);
   Object.assign(character.config, c);

@@ -191,34 +191,49 @@ function bustCells(tx0, tx1, z0, tL, size, frontColor) {
 }
 
 /**
+ * Chave do conteúdo da cabeça (rosto pintado e pele): a mesma que a fábrica `head` usa no cache.
+ * @param {Map<string, number[]>} face resultado de buildFace(cfg)
+ * @param {number[]} skin
+ * @param {number} [bake]
+ */
+export function headContentKey(face, skin, bake = 0) {
+  const h = ccHasher();
+  for (const [k, c] of face) h.str(k).num(c[0]).num(c[1]).num(c[2]).item();
+  h.num(skin[0]).num(skin[1]).num(skin[2]).num(bake || 0).str('cabeca').item();
+  return 'h:' + h.key();
+}
+
+/**
  * Fábricas de geometria para context(): passam pelo cache (se houver) e registram a fonte de cada geometria (se pedido).
  * Cada geometria do cache recebe userData.cacheKey (para devolver) e userData.shapeKey (forma, para a chave dos clipes).
+ * Com `keys`, as geometrias sem cache recebem também userData.contentKey (o conteúdo: voxels e cores), que a troca de
+ * peças (swap.js) usa para não refazer uma malha que não mudou; `reuse` (contentKey → geometria) devolve uma
+ * geometria já pronta com o mesmo conteúdo em vez de gerar outra (ela sai do mapa ao ser usada).
  * @param {CharacterCache | null} cache
- * @param {{ sources?: Map<import('three').BufferGeometry, GeometrySource> | null }} [options]
+ * @param {{ sources?: Map<import('three').BufferGeometry, GeometrySource> | null, keys?: boolean,
+ *   reuse?: Map<string, import('three').BufferGeometry> | null }} [options]
  */
-export function cachedGeometries(cache, { sources = null } = {}) {
+export function cachedGeometries(cache, { sources = null, keys = false, reuse = null } = {}) {
+  const content = !!cache || keys || !!reuse;
   const get = (key, shapeKey, build) => {
-    const g = cache ? cache.geometries.get(key, build) : build();
-    if (cache) g.userData.cacheKey = key;
+    let g;
+    if (cache) { g = cache.geometries.get(key, build); g.userData.cacheKey = key; }
+    else if (key && reuse && reuse.has(key)) { g = reuse.get(key); reuse.delete(key); }
+    else g = build();
+    if (!cache && key) g.userData.contentKey = key;
     g.userData.shapeKey = shapeKey;
     return g;
   };
   return {
     voxels(v, bake) {
-      const [content, shape] = voxelKeys(v, !!cache);
-      const key = cache ? 'v' + bake + ':' + content : undefined;
+      const [c, shape] = voxelKeys(v, content);
+      const key = content ? 'v' + bake + ':' + c : undefined;
       const g = get(key, 'v:' + shape, () => DIRECT_GEOMETRIES.voxels(v, bake));
       if (sources) sources.set(g, { kind: 'voxels', voxels: v, key });
       return g;
     },
     head(face, skin, bake) {
-      let key;
-      if (cache) {
-        const h = ccHasher();
-        for (const [k, c] of face) h.str(k).num(c[0]).num(c[1]).num(c[2]).item();
-        h.num(skin[0]).num(skin[1]).num(skin[2]).num(bake || 0).str('cabeca').item();
-        key = 'h:' + h.key();
-      }
+      const key = content ? headContentKey(face, skin, bake) : undefined;
       // a silhueta da cabeça é a mesma para qualquer rosto (o rosto só repinta a frente plana)
       const g = get(key, 'cabeca', () => DIRECT_GEOMETRIES.head(face, skin, bake));
       if (sources) sources.set(g, { kind: 'head', skin, key });
@@ -227,7 +242,7 @@ export function cachedGeometries(cache, { sources = null } = {}) {
     bust(tx0, tx1, z0, tL, size, frontColor) {
       const shape = ['b', tx0, tx1, z0, tL, size].join(':');
       let key;
-      if (cache) {
+      if (content) {
         const h = ccHasher().str(shape).item(), yb = Math.max(3, tL - 10);
         for (let x = tx0; x < tx1; x++) for (let y = yb; y < tL; y++) { const c = frontColor(x, y); h.int(x).int(y).num(c[0]).num(c[1]).num(c[2]).item(); }
         key = shape + ':' + h.key();

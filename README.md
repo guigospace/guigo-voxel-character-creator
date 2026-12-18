@@ -55,6 +55,46 @@ também ficam com as duas mãos na arma (sentado, a arma fica de pé ao lado dir
 
 `three` (`>=0.170.0 <0.188.0`; testado na r170 e na r187) e `guigo-voxel-engine` são **peerDependencies**: o projeto que usa instala os dois, e assim existe uma só cópia de cada.
 
+## Trocar peças durante a partida
+
+Chapéu, roupa, sapatos, luvas, acessórios, armas, rosto e até o corpo mudam no personagem já criado, sem recriá-lo: os
+ossos (e o que o jogo pendurou neles: câmera, física, objetos) ficam, só a geometria das malhas afetadas é trocada, e o
+`AnimationMixer` continua.
+
+```js
+const r = p.setPart('head', { headwear: 'wizardHat', headwearColor1: '5B3A8E' }, { mixer });
+p.setPart('bottom', { bottom: 'longSkirt' }, { mixer });   // saia: as pernas passam a caber nela
+p.updateConfig({ top: 'robe', shoes: 'heels', accessories: ['cape'] });   // vários grupos de uma vez
+r.parts;          // ['hair']: o que foi refeito
+r.changedClips;   // clipes que mudaram (Roll, Death, Sit medem o contorno do corpo; o chapéu muda o contorno)
+```
+
+Grupos (`PART_GROUPS`): `head` (cabelo, chapéu e cores), `face` (olhos, boca, expressão…), `top`, `bottom`, `shoes`,
+`gloves`, `accessories` (lista e cores), `weapons` e `body` (altura, largura, busto, pele: refaz tudo). `character.config`
+passa a ser a configuração nova (normalizada). O que cada grupo remonta está no começo de `src/swap.js`; dentro das partes
+refeitas, a malha só é gerada de novo se os voxels mudaram.
+
+**Clipes.** Se a troca muda a forma do corpo, a saia, as armas nas mãos ou as medidas, os clipes do pacote são refeitos;
+os que saem iguais continuam sendo os mesmos objetos. Com `{ mixer }`, as ações dos que mudaram são trocadas mantendo o
+tempo, o peso, o laço e um *fade* em curso (`r.actions`: ação velha → nova; guarde a nova se você guardava a velha). Sem
+`mixer`, faça o mesmo com `swapClipActions(mixer, r.previousClips, p.clips)` ou à mão:
+
+```js
+for (const n of r.changedClips) {
+  const velha = mixer.existingAction(r.previousClips[n]);
+  if (!velha || !p.clips[n]) continue;
+  const nova = mixer.clipAction(p.clips[n]);
+  nova.time = velha.time; nova.weight = velha.weight; nova.loop = velha.loop; nova.clampWhenFinished = velha.clampWhenFinished;
+  if (velha.isRunning()) nova.play();
+  velha.stop(); mixer.uncacheAction(r.previousClips[n]);
+}
+```
+
+Clipes de `addClip`/`removeClip` sobrevivem (com saia nova, o clipe do jogo é limitado de novo a ela). Funciona com
+`{ cache }` (a geometria compartilhada volta ao cache, nunca é descartada) e com `createCharacterLOD` (os níveis reduzidos
+são refeitos, no nível em que estavam), e com `createFaceLife` (as geometrias do rosto vivo acompanham). `equipWeapons`
+usa a mesma troca.
+
 ## Multidões (cache por parte, clipes compartilhados e LOD)
 
 Para dezenas ou centenas de NPCs, crie-os com um cache e, se a câmera se afasta, com níveis de detalhe:
@@ -134,7 +174,7 @@ listClipFactories();                                   // [{ name, priority, con
 
 ```js
 // 2. Num personagem já criado
-p.addClip(clip);            // acrescenta/substitui em p.clips (sobrevive a equipWeapons)
+p.addClip(clip);            // acrescenta/substitui em p.clips (sobrevive a equipWeapons e setPart)
 p.hasClip('Wave');          // true
 p.removeClip('Wave');       // remove (também serve para um clipe do pacote, só neste personagem)
 

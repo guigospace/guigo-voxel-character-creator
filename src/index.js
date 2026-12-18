@@ -34,5 +34,8 @@ export {
 /** @typedef {import('./parts/registry.js').PartDefinition} PartDefinition */
 /** @typedef {import('./parts/registry.js').HeadDrawContext} HeadDrawContext */
 /** @typedef {import('./parts/registry.js').BodyDrawContext} BodyDrawContext */
-export { characterCache, sharedCharacterCache, cachedGeometries, voxelKey, positionKey, animationClipKey, clipKey, CLIP_CONFIG_FIELDS } from './characterCache.js';
+export { characterCache, sharedCharacterCache, cachedGeometries, headContentKey, voxelKey, positionKey, animationClipKey, clipKey, CLIP_CONFIG_FIELDS } from './characterCache.js';
 export { createCharacterLOD } from './lod.js';
+export { PART_GROUPS, SWAP_PARTS, partsToRebuild, swapClipActions } from './swap.js';
+/** @typedef {import('./swap.js').PartSwapResult} PartSwapResult */
+/** @typedef {import('./swap.js').PartSwapOptions} PartSwapOptions */

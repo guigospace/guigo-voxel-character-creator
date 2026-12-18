@@ -7,6 +7,7 @@
 //   mixer.clipAction(p.clips.Walk).play();
 //   // a cada quadro (ou a cada ~0,1 s):
 //   p.lod.update(camera);                                           // devolve o nível atual (0, 1, 2… ou -1 = escondido)
+//   p.setPart('head', { headwear: 'hood' });                        // troca de peças: os níveis reduzidos são refeitos
 //   p.dispose();                                                    // libera tudo (geometrias do cache voltam a ele)
 //
 // Nível 0 = o personagem completo (as malhas de sempre, uma por parte, rosto incluído).
@@ -67,8 +68,27 @@ export function createCharacterLOD(input = {}, options = {}) {
   const p = createCharacter(input, { bake: o.bake || 0, cache, sources });
   const lod = buildLOD(p, sources, o);
   sources.clear();   // os voxels não ficam presos ao personagem
+  // troca de peças: refaz todas as partes (o reduzido de cada osso precisa dos voxels de todas; as malhas que não
+  // mudaram vêm do cache ou são reaproveitadas) e, se algo mudou, os níveis reduzidos, no mesmo objeto `lod`
+  const update = p.updateConfig;
+  p.updateConfig = (values, options = {}) => {
+    const src = new Map();
+    const r = update(values, { ...options, all: true, sources: src });
+    if (r.meshes.length) {
+      const level = lod.level;
+      for (const sm of root(p).children.filter((c) => c.isSkinnedMesh && /^LOD\d+$/.test(c.name))) {
+        sm.removeFromParent();
+        const k = sm.geometry.userData.cacheKey;
+        if (cache && k) cache.geometries.release(k); else sm.geometry.dispose();
+      }
+      buildLOD(p, src, { ...o, level: level === -2 ? 0 : level }, lod);
+    }
+    src.clear();
+    return r;
+  };
   return Object.assign(p, { lod });
 }
+const root = (p) => p.group;
 
 // ======================================================================================
 // montagem dos níveis
@@ -142,9 +162,10 @@ function reduced(B, f) {
  * @param {import('./character.js').Character} p
  * @param {Map<THREE.BufferGeometry, import('./characterCache.js').GeometrySource>} sources
  * @param {typeof LOD_DEFAULTS & LODOptions} o
+ * @param {object} [target] objeto que recebe o LOD (a troca de peças refaz os níveis no mesmo objeto)
  * @returns {CharacterLOD}
  */
-function buildLOD(p, sources, o) {
+function buildLOD(p, sources, o, target = {}) {
   const root = p.group, cache = p.cache;
   if (o.factors.length < o.distances.length) throw new Error('createCharacterLOD: um fator (factors) por distância');
   // partes com fonte (nível 0) agrupadas por osso; o resto (armas) fica em todos os níveis
@@ -196,7 +217,7 @@ function buildLOD(p, sources, o) {
 
   const count = levels.length + 1;
   const pos = new THREE.Vector3(), here = new THREE.Vector3();
-  const lod = {
+  const lod = Object.assign(target, {
     level: -2,
     count,
     distances: o.distances.slice(),
@@ -225,7 +246,7 @@ function buildLOD(p, sources, o) {
       lod.setLevel(lod.levelFor(pos.distanceTo(here)));
       return lod.level;
     },
-  };
+  });
   lod.setLevel(o.level ?? 0);
   return lod;
 }

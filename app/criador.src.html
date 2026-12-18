@@ -160,6 +160,20 @@ function reconstruir() {
   let tris = 0; p.group.traverse(m => { if (m.isMesh) tris += m.geometry.index.count / 3; });
   document.getElementById('info').textContent = `${p.heightMeters.toFixed(2)} m · ${(tris / 1000).toFixed(1)}k triângulos · ${(performance.now() - t0).toFixed(0)} ms`;
 }
+// troca só o que mudou no personagem atual (setPart/updateConfig): a animação em curso continua, sem recriar.
+// Recria só quando ainda não há personagem.
+function aplicar() {
+  if (!atual) return reconstruir();
+  const alvo = normalize(cfg), mudou = {};
+  for (const k of new Set([...Object.keys(alvo), ...Object.keys(atual.config)]))
+    if (JSON.stringify(alvo[k]) !== JSON.stringify(atual.config[k])) mudou[k] = alvo[k];
+  const r = atual.updateConfig(mudou, { mixer });   // clipes refeitos: as ações trocam mantendo o tempo
+  if (r.actions && r.actions.has(acao)) acao = r.actions.get(acao) || acao;
+  if (!atual.clips[animAtual]) tocar('Idle', true);   // ex.: tirou o escudo durante Block
+  let tris = 0; atual.group.traverse(m => { if (m.isMesh && m.visible) tris += m.geometry.index.count / 3; });
+  const oque = r.parts.length ? r.parts.join(', ') + (r.clipsChanged ? ' + clipes' : '') : 'nada';
+  document.getElementById('info').textContent = `${atual.heightMeters.toFixed(2)} m · ${(tris / 1000).toFixed(1)}k triângulos · troca: ${oque} · ${r.ms.toFixed(0)} ms`;
+}
 function tocar(n, imediato) {
   if (!atual) return;
   if (!atual.clips[n]) n = 'Idle';   // ex.: Block sem escudo, Aim sem arco/besta
@@ -184,7 +198,7 @@ function grupoOpcoes(id, lista, chave, multi = false) {
       else cfg[chave] = v;
       if (['top', 'bottom', 'shoes', 'gloves', 'headwear'].includes(chave)) cfg.outfit = '';
       if (chave === 'expression' && atual) { atual.setExpression(v); sincronizar(); return; }
-      sincronizar(); reconstruir();
+      sincronizar(); aplicar();
     };
     el.appendChild(b);
   }
@@ -194,29 +208,29 @@ function grupoCores(id, paleta, chave, opcional = false) {
   const el = $(id); el.innerHTML = '';
   if (opcional) {
     const a = document.createElement('div'); a.className = 'amostra nenhuma'; a.title = 'Nenhuma'; a.dataset.v = '';
-    a.onclick = () => { cfg[chave] = ''; sincronizar(); reconstruir(); };
+    a.onclick = () => { cfg[chave] = ''; sincronizar(); aplicar(); };
     el.appendChild(a);
   }
   for (const c of paleta) {
     const a = document.createElement('div'); a.className = 'amostra'; a.style.background = '#' + c; a.dataset.v = c;
-    a.onclick = () => { cfg[chave] = c; sincronizar(); reconstruir(); };
+    a.onclick = () => { cfg[chave] = c; sincronizar(); aplicar(); };
     el.appendChild(a);
   }
   const inp = document.createElement('input'); inp.type = 'color'; inp.title = 'Escolher outra cor';
-  inp.oninput = () => { cfg[chave] = inp.value.slice(1).toUpperCase(); sincronizar(); reconstruir(); };
+  inp.oninput = () => { cfg[chave] = inp.value.slice(1).toUpperCase(); sincronizar(); aplicar(); };
   el.appendChild(inp);
 }
 grupoOpcoes('prontos', Object.entries(CHARACTERS).map(([k, r]) => [k, r.name]), '_pronto');
 document.querySelectorAll('#prontos .op').forEach(b => b.onclick = () => {
   const pr = CHARACTERS[b.dataset.v].config;
   racaAtual = ''; cfg = normalize({ ...pr, accessories: [...pr.accessories] });
-  sincronizar(); reconstruir();
+  sincronizar(); aplicar();
 });
 grupoOpcoes('racas', Object.entries(RACES).map(([k, r]) => [k, r.name]), '_raca');
 document.querySelectorAll('#racas .op').forEach(b => b.onclick = () => {
   racaAtual = b.dataset.v;
   cfg = { ...DEFAULT_CONFIG, ...RACES[racaAtual].config, name: cfg.name };
-  sincronizar(); reconstruir();
+  sincronizar(); aplicar();
 });
 grupoOpcoes('height', OPTIONS.heights, 'height');
 grupoOpcoes('width', OPTIONS.widths, 'width');
@@ -237,7 +251,7 @@ grupoOpcoes('outfit', OPTIONS.outfits, 'outfit');
 document.querySelectorAll('#outfit .op').forEach(b => b.onclick = () => {
   const r = outfit(b.dataset.v), acc = new Set((cfg.accessories || []).filter(a => a !== 'cape' && a !== 'quiver'));
   if (r._cape) acc.add('cape'); if (r._quiver) acc.add('quiver'); delete r._cape; delete r._quiver;
-  cfg = { ...cfg, ...r, accessories: [...acc] }; sincronizar(); reconstruir();
+  cfg = { ...cfg, ...r, accessories: [...acc] }; sincronizar(); aplicar();
 });
 grupoOpcoes('accessories', OPTIONS.accessories, 'accessories', true);
 // armas: a lista vem do registro (inclui armas personalizadas registradas, como a espada flamejante)
@@ -252,7 +266,7 @@ for (const [L, lado] of [['D', 'right'], ['E', 'left']]) {
     if (a && (a.hands === 'both' || a.id === 'bow')) cfg[L === 'D' ? 'leftWeapon' : 'rightWeapon'] = '';
     else { const outra = cfg[L === 'D' ? 'leftWeapon' : 'rightWeapon'], ao = outra && ARCHETYPES[weaponDefinition(outra).archetype];
       if (ao && (ao.hands === 'both' || ao.id === 'bow')) cfg[L === 'D' ? 'leftWeapon' : 'rightWeapon'] = ''; }
-    sincronizar(); reconstruir();
+    sincronizar(); aplicar();
   });
 }
 const CORES_ARMA = ['B9C1CA', 'D8DCE0', '6E737A', 'C9A227', 'B87333', '6B4423', '3B2A1E', '2B2B33', '7A1A1F', '2F4F8F'];
@@ -267,10 +281,10 @@ grupoCores('paintColor', ['B53A2E', '1E1E24', 'E8E2D0', '2F4F8F', '3F7D3A', 'C9A
 for (const k of ['topColor1', 'topColor2', 'bottomColor1', 'bottomColor2', 'shoeColor', 'gloveColor', 'headwearColor1', 'headwearColor2']) grupoCores(k, PALETTES.clothes, k);
 grupoCores('accessoryColor', ['3A2A3A', '2B1E2A', 'E8D8C0', 'A8E6FF', 'F2B8E6', 'C8F0A0', '7A1A1F', '4A4A5A'], 'accessoryColor');
 grupoCores('accessoryColor2', ['A9A9B1', '3A2A3A', 'E8D8C0', '7A1A1F', '4A4A5A'], 'accessoryColor2', true);
-$('breasts').onchange = (e) => { cfg.breasts = e.target.checked; sincronizar(); reconstruir(); };
-$('blush').onchange = (e) => { cfg.blush = e.target.checked; reconstruir(); };
-$('freckles').onchange = (e) => { cfg.freckles = e.target.checked; reconstruir(); };
-$('piscar').onchange = () => reconstruir();
+$('breasts').onchange = (e) => { cfg.breasts = e.target.checked; sincronizar(); aplicar(); };
+$('blush').onchange = (e) => { cfg.blush = e.target.checked; aplicar(); };
+$('freckles').onchange = (e) => { cfg.freckles = e.target.checked; aplicar(); };
+$('piscar').onchange = () => reconstruir();   // a vida no rosto nasce com o piscar ligado ou não
 const FALAS = ['Olá, aventureiro! Bem-vindo à vila.', 'Cuidado com a floresta depois que o sol se põe.', 'Tenho uma missão para você, se tiver coragem.', 'Hmm... você não me parece daqui.'];
 let iFala = 0;
 $('falar').onclick = () => { if (vida) vida.say(FALAS[iFala++ % FALAS.length]); };
@@ -308,7 +322,7 @@ $('salvar').onclick = () => baixar(new Blob([JSON.stringify(cfg, null, 2)], { ty
 $('carregar').onclick = () => $('arquivo').click();
 $('arquivo').onchange = async (e) => {
   const f = e.target.files[0]; if (!f) return;
-  try { cfg = normalize(JSON.parse(await f.text())); racaAtual = ''; sincronizar(); reconstruir(); }
+  try { cfg = normalize(JSON.parse(await f.text())); racaAtual = ''; sincronizar(); aplicar(); }
   catch (err) { alert('Arquivo inválido: ' + err.message); }
   e.target.value = '';
 };
@@ -317,9 +331,9 @@ $('baixarRetrato').onclick = async () => { if (atual) baixar(await portraitPNG(a
 // NPC coerente com a raça escolhida (ou uma raça qualquer, se nenhuma estiver marcada)
 $('npc').onclick = () => {
   const raca = NPC_RACES.includes(racaAtual) ? racaAtual : undefined;
-  cfg = { ...randomNpc(raca, Math.floor(Math.random() * 1e9)) }; sincronizar(); reconstruir();
+  cfg = { ...randomNpc(raca, Math.floor(Math.random() * 1e9)) }; sincronizar(); aplicar();
 };
-$('aleatorio').onclick = () => { cfg = { ...randomConfig(), name: cfg.name }; racaAtual = ''; sincronizar(); reconstruir(); };
+$('aleatorio').onclick = () => { cfg = { ...randomConfig(), name: cfg.name }; racaAtual = ''; sincronizar(); aplicar(); };
 $('glb').onclick = () => {
   // gera uma versão com a variação de cor gravada nos vértices (o GLB não leva o shader)
   const p = createCharacter(cfg, { bake: 0.04 });

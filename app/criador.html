@@ -1388,6 +1388,9 @@ function mountQuaternion(a, side) {
   return new THREE.Quaternion().setFromRotationMatrix(m);
 }
 
+/** @type {WeakMap<THREE.Object3D, { D?: THREE.Object3D, E?: THREE.Object3D }>} ossos de arma guardados, por personagem */
+const SPARE_WRISTS = new WeakMap();
+
 /**
  * Prende as armas da configuração nos antebraços (sem refazer os clipes). Tira as armas anteriores.
  * Use antes de criarClipes (é o que a montagem do personagem deve fazer).
@@ -1400,15 +1403,26 @@ function attachWeapons(group, cfg, { bake = 0, warnings } = {}) {
   const c = normalizeWeapons(cfg, warnings);
   const hands = weaponsInHands(c, warnings);
   const out = { D: null, E: null };
+  // o osso ArmaD/ArmaE que sai é guardado e volta como o mesmo objeto: as ações de um AnimationMixer guardam a
+  // ligação das trilhas pelo nome, e um osso novo deixaria a ligação antiga presa ao que saiu
+  const spare = SPARE_WRISTS.get(group) || {};
+  SPARE_WRISTS.set(group, spare);
   for (const L of ['D', 'E']) {
     const old = group.getObjectByName('Arma' + L);
-    if (old) { old.parent.remove(old); old.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); }
+    if (old) {
+      old.parent.remove(old);
+      old.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+      for (const ch of [...old.children]) old.remove(ch);
+      spare[L] = old;
+    }
     const it = hands[L];
     const fore = group.getObjectByName('Antebraco' + L);
     if (!it || !fore) continue;
     const side = L === 'D' ? 'right' : 'left';
     const { mesh } = createWeapon(it.def.id, { color1: c[WEAPON_KEYS[L].color1], color2: c[WEAPON_KEYS[L].color2], bake });
-    const wrist = new THREE.Group(); wrist.name = 'Arma' + L;
+    const wrist = spare[L] || new THREE.Group(); wrist.name = 'Arma' + L;
+    delete spare[L];
+    wrist.quaternion.identity(); wrist.scale.set(1, 1, 1);
     wrist.position.copy(fistCenter(fore));
     mesh.quaternion.copy(mountQuaternion(it.archetype, side));
     mesh.userData.side = side;
@@ -1424,10 +1438,18 @@ function attachWeapons(group, cfg, { bake = 0, warnings } = {}) {
  * @template {{ group: THREE.Object3D, measurements: object, config: object, clips: Record<string, THREE.AnimationClip> }} P
  * @param {P} character
  * @param {object} [cfg] campos de arma (padrão: os da própria configuração do personagem)
- * @param {{ bake?: number, warnings?: string[] }} [options]
+ * @param {{ bake?: number, warnings?: string[], mixer?: THREE.AnimationMixer }} [options] mixer: num personagem de
+ *   createCharacter (que usa character.setPart('weapons', …)), troca as ações dos clipes que mudaram mantendo o tempo
  * @returns {P & { weapons: { D: THREE.Mesh | null, E: THREE.Mesh | null } }}
  */
 function equipWeapons(character, cfg = character.config, options = {}) {
+  if (typeof (/** @type {any} */ (character).setPart) === 'function') {   // personagem de createCharacter: troca de peças
+    const fields = {};
+    for (const L of ['D', 'E']) for (const k of Object.values(WEAPON_KEYS[L])) if (k in cfg) fields[k] = cfg[k];
+    /** @type {any} */ (character).setPart('weapons', fields, { warnings: options.warnings, mixer: options.mixer });
+    const g = character.group, w = (L) => { const o = g.getObjectByName('Arma' + L); return (o && o.children.find((x) => x.isMesh)) || null; };
+    return Object.assign(character, { weapons: { D: w('D'), E: w('E') } });
+  }
   const c = normalizeWeapons({ ...character.config, ...cfg }, options.warnings);
   const weapons = attachWeapons(character.group, c, options);
   Object.assign(character.config, c);
@@ -4812,6 +4834,8 @@ function mouthShapesFromText(text) {
  * @property {(o: number | string) => number} say duração em segundos ou texto; devolve a duração prevista
  * @property {() => void} stopTalking para a fala (boca fecha)
  * @property {(name: string) => void} setExpression refaz o cache para a nova expressão
+ * @property {(cfg: object, options?: { skin?: any }) => void} refresh refaz o cache para um rosto novo (olhos, boca,
+ *   pele…: a troca de peças do personagem chama), mantendo o piscar e a fala em curso
  * @property {() => void} dispose libera as geometrias do cache
  * @property {boolean} talking
  * @property {{ blink: number, mouth: string }} state
@@ -4828,7 +4852,7 @@ function mouthShapesFromText(text) {
  */
 function createFaceLife(mesh, cfg, { skin, bake = 0, seed = 1, prewarm = true, autoBlink = true } = {}) {
   const rnd = lifeRng(seed);
-  const c = { ...cfg };
+  let c = { ...cfg };
   let cache = faceGeometries(c, skin, bake);
   const useGeometry = () => {
     const g = cache.get(state);
@@ -4906,7 +4930,11 @@ function createFaceLife(mesh, cfg, { skin, bake = 0, seed = 1, prewarm = true, a
     },
     stopTalking() { talking = false; shapes = []; state.mouth = 'closed'; useGeometry(); },
     setExpression(name) {
-      c.expression = legacyValue('expression', name);
+      life.refresh({ ...c, expression: legacyValue('expression', name) });
+    },
+    refresh(cfg, options = {}) {
+      c = { ...cfg };
+      if (options.skin) skin = options.skin;
       const old = cache;
       cache = faceGeometries(c, skin, bake);
       if (prewarm) cache.prepare();
@@ -5440,34 +5468,49 @@ function bustCells(tx0, tx1, z0, tL, size, frontColor) {
 }
 
 /**
+ * Chave do conteúdo da cabeça (rosto pintado e pele): a mesma que a fábrica `head` usa no cache.
+ * @param {Map<string, number[]>} face resultado de buildFace(cfg)
+ * @param {number[]} skin
+ * @param {number} [bake]
+ */
+function headContentKey(face, skin, bake = 0) {
+  const h = ccHasher();
+  for (const [k, c] of face) h.str(k).num(c[0]).num(c[1]).num(c[2]).item();
+  h.num(skin[0]).num(skin[1]).num(skin[2]).num(bake || 0).str('cabeca').item();
+  return 'h:' + h.key();
+}
+
+/**
  * Fábricas de geometria para context(): passam pelo cache (se houver) e registram a fonte de cada geometria (se pedido).
  * Cada geometria do cache recebe userData.cacheKey (para devolver) e userData.shapeKey (forma, para a chave dos clipes).
+ * Com `keys`, as geometrias sem cache recebem também userData.contentKey (o conteúdo: voxels e cores), que a troca de
+ * peças (swap.js) usa para não refazer uma malha que não mudou; `reuse` (contentKey → geometria) devolve uma
+ * geometria já pronta com o mesmo conteúdo em vez de gerar outra (ela sai do mapa ao ser usada).
  * @param {CharacterCache | null} cache
- * @param {{ sources?: Map<import('three').BufferGeometry, GeometrySource> | null }} [options]
+ * @param {{ sources?: Map<import('three').BufferGeometry, GeometrySource> | null, keys?: boolean,
+ *   reuse?: Map<string, import('three').BufferGeometry> | null }} [options]
  */
-function cachedGeometries(cache, { sources = null } = {}) {
+function cachedGeometries(cache, { sources = null, keys = false, reuse = null } = {}) {
+  const content = !!cache || keys || !!reuse;
   const get = (key, shapeKey, build) => {
-    const g = cache ? cache.geometries.get(key, build) : build();
-    if (cache) g.userData.cacheKey = key;
+    let g;
+    if (cache) { g = cache.geometries.get(key, build); g.userData.cacheKey = key; }
+    else if (key && reuse && reuse.has(key)) { g = reuse.get(key); reuse.delete(key); }
+    else g = build();
+    if (!cache && key) g.userData.contentKey = key;
     g.userData.shapeKey = shapeKey;
     return g;
   };
   return {
     voxels(v, bake) {
-      const [content, shape] = voxelKeys(v, !!cache);
-      const key = cache ? 'v' + bake + ':' + content : undefined;
+      const [c, shape] = voxelKeys(v, content);
+      const key = content ? 'v' + bake + ':' + c : undefined;
       const g = get(key, 'v:' + shape, () => DIRECT_GEOMETRIES.voxels(v, bake));
       if (sources) sources.set(g, { kind: 'voxels', voxels: v, key });
       return g;
     },
     head(face, skin, bake) {
-      let key;
-      if (cache) {
-        const h = ccHasher();
-        for (const [k, c] of face) h.str(k).num(c[0]).num(c[1]).num(c[2]).item();
-        h.num(skin[0]).num(skin[1]).num(skin[2]).num(bake || 0).str('cabeca').item();
-        key = 'h:' + h.key();
-      }
+      const key = content ? headContentKey(face, skin, bake) : undefined;
       // a silhueta da cabeça é a mesma para qualquer rosto (o rosto só repinta a frente plana)
       const g = get(key, 'cabeca', () => DIRECT_GEOMETRIES.head(face, skin, bake));
       if (sources) sources.set(g, { kind: 'head', skin, key });
@@ -5476,7 +5519,7 @@ function cachedGeometries(cache, { sources = null } = {}) {
     bust(tx0, tx1, z0, tL, size, frontColor) {
       const shape = ['b', tx0, tx1, z0, tL, size].join(':');
       let key;
-      if (cache) {
+      if (content) {
         const h = ccHasher().str(shape).item(), yb = Math.max(3, tL - 10);
         for (let x = tx0; x < tx1; x++) for (let y = yb; y < tL; y++) { const c = frontColor(x, y); h.int(x).int(y).num(c[0]).num(c[1]).num(c[2]).item(); }
         key = shape + ':' + h.key();
@@ -5522,6 +5565,496 @@ function clipKey(root, m, cfg) {
   return 'c:' + h.item().key();
 }
 
+// swap.js — troca de peças num personagem já criado, sem recriá-lo (como setExpression e equipWeapons).
+//
+//   const p = createCharacter(cfg);
+//   const mixer = new THREE.AnimationMixer(p.group);
+//   mixer.clipAction(p.clips.Walk).play();
+//   p.setPart('head', { headwear: 'wizardHat', headwearColor1: '5B3A8E' }, { mixer });   // a animação continua
+//   p.setPart('bottom', { bottom: 'longSkirt' }, { mixer });   // saia: as pernas passam a caber nela (clipes refeitos)
+//   p.updateConfig({ top: 'robe', shoes: 'heels' });            // vários grupos de uma vez
+//
+// Os ossos (Quadril, Tronco, Cabeca, BracoD…) e a hierarquia ficam: só a geometria das malhas afetadas é trocada
+// nos mesmos objetos Mesh. Um osso que deixa de existir (Capa, Saia, AsaD/AsaE, Rabo) sai do personagem e é
+// guardado: se voltar, é o MESMO objeto (o AnimationMixer guarda as ligações das trilhas pelo nome; um osso novo
+// com o mesmo nome deixaria a ligação antiga apontando para o objeto que saiu).
+//
+// O que cada grupo obriga a remontar (as "partes" abaixo; a tabela completa está em PART_GROUPS e em partsToRebuild):
+//
+//   grupo        campos                                     partes
+//   head         hair, hairColor(2), streakColor,           hair (modelo do cabelo + acessórios de cabeça + chapéu, que
+//                headwear, headwearColor1/2                 corta o cabelo); hairColor também: face (sobrancelhas) e
+//                                                           tail (rabos felino/raposa têm a cor do cabelo)
+//   face         expression, eyes, eyeColor(2), brows,      face (malha Rosto; com createFaceLife, as 12 geometrias da
+//                mouth, blush, freckles, scar, facePaint,   vida no rosto); mouth também: hair (presas desenhadas no
+//                paintColor                                 modelo do cabelo)
+//   top          top, topColor1/2                           pelas receitas das peças velha e nova: torso (tronco, ombros,
+//   bottom       bottom, bottomColor1/2                     busto), arms (braço e antebraço), legs, skirt (osso Saia);
+//   shoes        shoes, shoeColor                           cores: as partes cujas receitas usam a cor (S1/S2, I1/I2, Z, L).
+//   gloves       gloves, gloveColor                         Ex.: camisa → torso + arms; saia → skirt + torso (cinto);
+//                                                           sapatos → legs; luvas → arms; topColor2 → também cape e
+//                                                           hair (fitas do rabo de cavalo, maria-chiquinha, coque, trança)
+//   accessories  accessories, accessoryColor(2)             pelo encaixe: headAccessory → hair, bodyAccessory → torso,
+//                                                           cape, wings, tail; as cores: todas essas
+//   weapons      rightWeapon, leftWeapon, …Archetype,       ossos ArmaD/ArmaE (malhas das armas); só as cores das armas
+//                …WeaponColor1/2                            não refazem os clipes
+//   body         height, width, breasts, bust, skin         tudo (medidas novas: posições dos ossos, armas, rosto)
+//
+// Uma peça de roupa com `draw` (registrada pelo jogo) pode desenhar em qualquer região: refaz torso, arms, legs e
+// skirt. Uma peça registrada fora do pacote (cabelo, acessório, chapéu…) pode ler qualquer campo da configuração: a
+// parte dela é refeita a qualquer troca. Um campo que esta tabela não conhece refaz tudo (exceto name e outfit).
+// Dentro de uma parte refeita, a malha só é gerada de novo se os voxels mudaram (chave de conteúdo): trocar a camisa
+// pode remontar os voxels das pernas, mas a malha delas fica a mesma.
+//
+// Pernas ou saia refeitas → os limites das pernas na saia são medidos de novo (legLimits). Os clipes são refeitos
+// quando muda algo que eles leem: a FORMA de alguma malha (Roll, Death e Sit medem o contorno do corpo; trocar só
+// cores não refaz), os ossos que existem, a saia, as armas nas mãos, as medidas ou um campo de CLIP_CONFIG_FIELDS.
+// Clipes refeitos e iguais aos anteriores continuam sendo os MESMOS objetos (as ações do mixer seguem); os que
+// mudaram vêm em `changedClips`. Passe `{ mixer }` para trocar as ações deles mantendo tempo, peso e laço
+// (swapClipActions), ou faça você mesmo com o resultado. Clipes de addClip/removeClip sobrevivem (com saia nova,
+// o clipe original do jogo é limitado de novo a ela).
+
+
+/**
+ * Grupos de troca e os campos da configuração de cada um (os campos `name` e `outfit` valem em qualquer grupo).
+ * @type {Record<'body' | 'head' | 'face' | 'top' | 'bottom' | 'shoes' | 'gloves' | 'accessories' | 'weapons', string[]>}
+ */
+const PART_GROUPS = {
+  body: ['height', 'width', 'breasts', 'bust', 'skin'],
+  head: ['hair', 'hairColor', 'hairColor2', 'streakColor', 'headwear', 'headwearColor1', 'headwearColor2'],
+  face: ['expression', 'eyes', 'eyeColor', 'eyeColor2', 'brows', 'mouth', 'blush', 'freckles', 'scar', 'facePaint', 'paintColor'],
+  top: ['top', 'topColor1', 'topColor2'],
+  bottom: ['bottom', 'bottomColor1', 'bottomColor2'],
+  shoes: ['shoes', 'shoeColor'],
+  gloves: ['gloves', 'gloveColor'],
+  accessories: ['accessories', 'accessoryColor', 'accessoryColor2'],
+  weapons: [...Object.values(WEAPON_KEYS.D), ...Object.values(WEAPON_KEYS.E)],
+};
+/** Campos aceitos em qualquer grupo e que não refazem nada (o nome vira o nome do grupo raiz). */
+const SWAP_FREE_FIELDS = new Set(['name', 'outfit']);
+
+/** Partes que a troca sabe refazer, na ordem da montagem (a mesma de createCharacter). */
+const SWAP_PARTS = ['torso', 'cape', 'legs', 'skirt', 'arms', 'hair', 'face', 'wings', 'tail'];
+const SWAP_BODY = ['torso', 'legs', 'skirt', 'arms'];
+const SWAP_CLOTHING = ['top', 'bottom', 'shoes', 'gloves'];
+const SWAP_COLOR_TOKENS = { topColor1: 'S1', topColor2: 'S2', bottomColor1: 'I1', bottomColor2: 'I2', shoeColor: 'Z', gloveColor: 'L' };
+// campo da receita de roupa → partes que o desenham (parts.js: torsoMeshes, armPart, legPart; skirt.js)
+const SWAP_KEY_PARTS = {};
+for (const [parts, keys] of [
+  [['torso'], 'shirt vest collar breastplate tabard emblem straps scarf corset chestWrap buttons highCollar blouse sash cross neckBow bell neckline belt buckle bigBuckle'],
+  [['torso', 'arms'], 'sleeves sleeve stripes mantle seams'],
+  [['arms'], 'pauldrons cuff bigCuff wideSleeve puffed gloves gloveCuff bigGlove bracer longGlove'],
+  [['legs'], 'pants pantsLength stockingLength shin shinLength legSeam boots barefoot heels'],
+  [['skirt'], 'skirt fullSkirt apron'],
+]) for (const k of keys.split(' ')) SWAP_KEY_PARTS[k] = parts;
+// encaixe de acessório → parte
+const SWAP_ACCESSORY_PARTS = { headAccessory: 'hair', bodyAccessory: 'torso', cape: 'cape', wings: 'wings', tail: 'tail' };
+// encaixes desenhados (recebem a configuração inteira) → parte
+const SWAP_DRAWN = { hair: 'hair', headwear: 'hair', mouth: 'hair', headAccessory: 'hair', bodyAccessory: 'torso', cape: 'cape', wings: 'wings', tail: 'tail' };
+
+const swapSame = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+
+/** Partes de uma receita de roupa (as duas peças, a velha e a nova, entram). */
+function swapStyleParts(def, out) {
+  if (!def) { SWAP_BODY.forEach((p) => out.add(p)); return; }
+  for (const k of Object.keys(def.style || {})) (SWAP_KEY_PARTS[k] || SWAP_BODY).forEach((p) => out.add(p));
+  if (def.draw) SWAP_BODY.forEach((p) => out.add(p));
+}
+/** A receita usa o token de cor (S1, I2…)? Valores: 'S1', 'S1+', ['I1', 0.3, 'I2'], ['S1', 2]… */
+function swapUsesToken(v, token) {
+  if (typeof v === 'string') return v.replace(/[+-]$/, '') === token;
+  return Array.isArray(v) && v.some((x) => swapUsesToken(x, token));
+}
+
+/**
+ * Partes a refazer quando a configuração vai de `prev` a `next` (as duas normalizadas).
+ * @param {object} prev
+ * @param {object} next
+ * @returns {{ fields: string[], parts: Set<string>, weapons: boolean, weaponShapes: boolean, body: boolean, clips: boolean }}
+ */
+function partsToRebuild(prev, next) {
+  const fields = [...new Set([...Object.keys(prev), ...Object.keys(next)])].filter((k) => !swapSame(prev[k], next[k]));
+  const parts = new Set();
+  const r = { fields, parts, weapons: false, weaponShapes: false, body: false, clips: false };
+  const all = () => SWAP_PARTS.forEach((p) => parts.add(p));
+  const weaponFields = new Set(PART_GROUPS.weapons);
+  for (const f of fields) {
+    if (SWAP_FREE_FIELDS.has(f)) continue;
+    if (CLIP_CONFIG_FIELDS.has(f)) r.clips = true;
+    if (PART_GROUPS.body.includes(f)) { r.body = true; all(); continue; }
+    if (weaponFields.has(f)) { r.weapons = true; continue; }
+    switch (f) {
+      case 'hair': case 'hairColor2': case 'streakColor': case 'headwear': case 'headwearColor1': case 'headwearColor2':
+        parts.add('hair'); if (f === 'hairColor2') parts.add('tail'); break;
+      case 'hairColor': parts.add('hair'); parts.add('face'); parts.add('tail'); break;
+      case 'mouth': parts.add('face'); parts.add('hair'); break;
+      case 'accessoryColor': case 'accessoryColor2': ['hair', 'torso', 'cape', 'wings', 'tail'].forEach((p) => parts.add(p)); break;
+      case 'accessories':
+        for (const id of new Set([...(prev.accessories || []), ...(next.accessories || [])])) {
+          if ((prev.accessories || []).includes(id) === (next.accessories || []).includes(id)) continue;
+          const p = SWAP_ACCESSORY_PARTS[accessorySlot(id)];
+          if (p) parts.add(p); else all();
+        }
+        break;
+      default:
+        if (PART_GROUPS.face.includes(f)) parts.add('face');
+        else if (SWAP_CLOTHING.includes(f)) { swapStyleParts(partOrFallback(f, prev[f]), parts); swapStyleParts(partOrFallback(f, next[f]), parts); }
+        else if (SWAP_COLOR_TOKENS[f]) {
+          const token = SWAP_COLOR_TOKENS[f];
+          for (const slot of SWAP_CLOTHING) {
+            const def = partOrFallback(slot, next[slot]);
+            if (!def) continue;
+            if (def.draw) SWAP_BODY.forEach((p) => parts.add(p));
+            for (const [k, v] of Object.entries(def.style || {})) if (swapUsesToken(v, token)) (SWAP_KEY_PARTS[k] || SWAP_BODY).forEach((p) => parts.add(p));
+          }
+          if (f === 'topColor2') { parts.add('cape'); parts.add('hair'); }   // capa e fitas do cabelo (rabo, maria-chiquinha, coque, trança)
+        } else all();   // campo desconhecido (peça nova de outro módulo?): refaz tudo
+    }
+  }
+  // peças registradas fora do pacote recebem a configuração inteira: a parte delas é refeita a qualquer troca
+  if (fields.some((f) => !SWAP_FREE_FIELDS.has(f) && !weaponFields.has(f))) {
+    for (const [slot, part] of Object.entries(SWAP_DRAWN)) {
+      const ids = slot === 'hair' || slot === 'headwear' || slot === 'mouth' ? [next[slot]] : (next.accessories || []).filter((id) => accessorySlot(id) === slot);
+      for (const id of ids) if (id && !isPackagePart(slot, id) && partOrFallback(slot, id)?.id === id) parts.add(part);
+    }
+  }
+  if (r.weapons) {   // só as cores das armas não mudam a forma
+    const a = weaponsInHands(prev, []), b = weaponsInHands(next, []);
+    for (const L of ['D', 'E']) if ((a[L] && a[L].def.id) !== (b[L] && b[L].def.id)) r.weaponShapes = true;
+  }
+  if (r.body) r.weaponShapes = r.weapons = true;
+  return r;
+}
+
+// ======================================================================================
+// troca das ações do AnimationMixer
+// ======================================================================================
+/**
+ * Troca, num AnimationMixer, as ações dos clipes que mudaram (mesmo nome, outro AnimationClip) por ações dos clipes
+ * novos, mantendo tempo (proporcional, se a duração mudou), peso, velocidade, laço, pausa e um fade em curso. As ações
+ * velhas param e saem do cache do mixer. Clipes que sumiram têm a ação parada.
+ * @param {THREE.AnimationMixer} mixer
+ * @param {Record<string, THREE.AnimationClip>} before clipes antes da troca (resultado.previousClips)
+ * @param {Record<string, THREE.AnimationClip>} after clipes depois (character.clips)
+ * @param {THREE.Object3D} [root] raiz das ações (padrão: a do mixer)
+ * @returns {Map<THREE.AnimationAction, THREE.AnimationAction | null>} ação velha → ação nova (null = o clipe sumiu)
+ */
+function swapClipActions(mixer, before, after, root = mixer.getRoot()) {
+  const out = new Map();
+  for (const [name, oldClip] of Object.entries(before || {})) {
+    const newClip = after && after[name];
+    if (newClip === oldClip) continue;
+    const a = mixer.existingAction(oldClip, root);
+    if (!a) continue;
+    let b = null;
+    if (newClip) {
+      b = mixer.clipAction(newClip, root, a.blendMode);
+      b.loop = a.loop; b.repetitions = a.repetitions; b.clampWhenFinished = a.clampWhenFinished;
+      b.zeroSlopeAtStart = a.zeroSlopeAtStart; b.zeroSlopeAtEnd = a.zeroSlopeAtEnd;
+      b.timeScale = a.timeScale; b.weight = a.weight; b.enabled = a.enabled;
+      b.time = oldClip.duration > 0 && newClip.duration !== oldClip.duration ? a.time * newClip.duration / oldClip.duration : a.time;
+      const ia = /** @type {any} */ (a), ib = /** @type {any} */ (b);
+      ib._loopCount = ia._loopCount;
+      // fade / warp em curso: o interpolador (do mixer) passa para a ação nova
+      ib._weightInterpolant = ia._weightInterpolant; ia._weightInterpolant = null;
+      ib._timeScaleInterpolant = ia._timeScaleInterpolant; ia._timeScaleInterpolant = null;
+      if (a.isScheduled()) { b.play(); b.paused = a.paused; }
+      else b.paused = a.paused;
+    }
+    a.stop();
+    mixer.uncacheAction(oldClip, root);
+    out.set(a, b);
+  }
+  return out;
+}
+
+// ======================================================================================
+// troca no personagem
+// ======================================================================================
+/**
+ * @typedef {object} PartSwapResult
+ * @property {string[]} fields campos da configuração que mudaram
+ * @property {string[]} parts partes refeitas (torso, cape, legs, skirt, arms, hair, face, wings, tail; weapons)
+ * @property {string[]} meshes caminhos (a partir do grupo raiz) das malhas cuja geometria mudou, e dos ossos que
+ *   entraram (+Capa) ou saíram (-Capa)
+ * @property {boolean} clipsChanged algum clipe mudou (ou entrou, ou saiu): troque as ações (ou passe { mixer })
+ * @property {string[]} changedClips nomes dos clipes que mudaram, entraram ou saíram
+ * @property {Record<string, THREE.AnimationClip>} clips os clipes atuais (= character.clips)
+ * @property {Record<string, THREE.AnimationClip>} previousClips os clipes de antes da troca
+ * @property {Map<THREE.AnimationAction, THREE.AnimationAction | null> | null} actions com { mixer }: ação velha → nova
+ * @property {number} ms tempo da troca (milissegundos)
+ */
+
+/**
+ * @typedef {object} PartSwapOptions
+ * @property {THREE.AnimationMixer} [mixer] troca as ações dos clipes que mudaram (swapClipActions), mantendo o tempo
+ * @property {string[]} [warnings] recebe os avisos de normalize (senão vão para console.warn)
+ * @property {boolean} [all] avançado: refaz todas as partes (os níveis de LOD precisam das fontes de todas)
+ * @property {Map<THREE.BufferGeometry, import('./characterCache.js').GeometrySource>} [sources] avançado: recebe a
+ *   fonte (voxels) de cada geometria refeita
+ */
+
+const swapPath = (o, root) => { const p = []; for (let x = o; x && x !== root; x = x.parent) p.unshift(x.name || (x.isMesh ? 'malha' : 'no')); return p.join('/'); };
+const swapShape = (g) => (g && g.userData.shapeKey) || null;
+
+/**
+ * Aplica valores da configuração a um personagem já criado (uso interno de createCharacter: veja
+ * character.updateConfig / character.setPart).
+ * @param {any} st estado interno do personagem (character.js)
+ * @param {object} values campos novos
+ * @param {PartSwapOptions} [options]
+ * @returns {PartSwapResult}
+ */
+function updateCharacterConfig(st, values, options = {}) {
+  const t0 = performance.now();
+  const { root, cc, bake, owned, rest, spare } = st;
+  const prev = st.cfg;
+  const next = normalize({ ...prev, ...values }, options.warnings);
+  const plan = partsToRebuild(prev, next);
+  if (options.all) SWAP_PARTS.forEach((p) => plan.parts.add(p));
+  const previousClips = st.clips;
+  const result = { fields: plan.fields, parts: [], meshes: [], clipsChanged: false, changedClips: [], clips: previousClips, previousClips, actions: null, ms: 0 };
+  Object.assign(prev, next);   // character.config é o mesmo objeto, atualizado
+  for (const k of Object.keys(prev)) if (!(k in next)) delete prev[k];
+  const cfg = prev;
+  if (plan.fields.includes('name')) root.name = cfg.name || 'Personagem';
+  if (!plan.parts.size && !plan.weapons && !plan.clips) { result.ms = performance.now() - t0; return result; }
+
+  // ---- contexto novo; geometrias: cache (se houver) ou reaproveitamento das velhas de mesmo conteúdo ----
+  const life = st.life();
+  const rebuild = (p) => plan.parts.has(p);
+  /** @type {THREE.BufferGeometry[]} */ const oldGeometries = [];
+  const reuse = cc ? null : new Map();
+  const ownedOf = (name) => { const b = st.bones.get(name); return (b && owned.get(b)) || []; };
+  const partMeshes = {
+    torso: () => ownedOf('Tronco'), cape: () => ownedOf('Capa'), legs: () => [...ownedOf('PernaD'), ...ownedOf('PernaE')],
+    skirt: () => ownedOf('Saia'), arms: () => ['BracoD', 'AntebracoD', 'BracoE', 'AntebracoE'].flatMap(ownedOf),
+    hair: () => ownedOf('Cabeca').slice(1), face: () => (life ? [] : ownedOf('Cabeca').slice(0, 1)), wings: () => [...ownedOf('AsaD'), ...ownedOf('AsaE')], tail: () => ownedOf('Rabo'),
+  };
+  for (const p of SWAP_PARTS) if (rebuild(p)) for (const me of partMeshes[p]()) {
+    const g = me.geometry;
+    if (!g) continue;
+    oldGeometries.push(g);
+    if (reuse && g.userData.contentKey && !reuse.has(g.userData.contentKey)) reuse.set(g.userData.contentKey, g);
+  }
+  const ctx = context(cfg, { bake, geometries: cachedGeometries(cc, { sources: options.sources || null, keys: true, reuse }) });
+  const m = ctx.m;
+  const measuresChanged = !swapSame(m, st.m);
+  if (measuresChanged) Object.assign(st.m, m);
+  ctx.m = st.m;
+  st.ctx = ctx;
+  st.setHeight((st.m.leg + ctx.tL + 2 + 16) * S);
+
+  let shapeChanged = false;
+  const changedMesh = (me, oldG) => {
+    if (me.geometry === oldG) return;
+    result.meshes.push(swapPath(me, root));
+    if (!oldG || swapShape(oldG) === null || swapShape(oldG) !== swapShape(me.geometry)) shapeChanged = true;
+  };
+  /** Troca as malhas de um osso pelas novas (a geometria vai para os Mesh existentes). */
+  const syncMeshes = (b, meshes, { from = 0, count = Infinity } = {}) => {
+    const all = owned.get(b) || [];
+    const old = all.slice(from, from + count);
+    const out = [];
+    meshes.forEach((nm, i) => {
+      const me = old[i];
+      if (me) { const og = me.geometry; me.geometry = nm.geometry; out.push(me); changedMesh(me, og); }
+      else {
+        const prevMesh = out[out.length - 1] || all[from - 1] || null;
+        nm.material = st.face.material;   // o mesmo material das outras malhas (o contexto novo criou outro igual)
+        swapInsert(b, nm, prevMesh);
+        out.push(nm); result.meshes.push(swapPath(nm, root)); shapeChanged = true;
+      }
+    });
+    for (const me of old.slice(meshes.length)) { result.meshes.push('-' + swapPath(me, root)); b.remove(me); shapeChanged = true; }
+    owned.set(b, [...all.slice(0, from), ...out, ...all.slice(from + old.length)]);
+  };
+  /** Cria (ou reaproveita) o osso de uma parte, com malhas e filhos; `after` = nomes dos irmãos que vêm antes. */
+  const syncPart = (desc, parent, after) => {
+    let b = st.bones.get(desc.name);
+    if (!b) {
+      b = spare.get(desc.name) || new THREE.Group();
+      spare.delete(desc.name);
+      b.name = desc.name;
+      let prevSibling = null;
+      for (const n of after) { const s = n === '*meshes' ? (owned.get(parent) || []).slice(-1)[0] : st.bones.get(n); if (s && s.parent === parent) prevSibling = s; }
+      swapInsert(parent, b, prevSibling);
+      st.bones.set(desc.name, b); owned.set(b, []);
+      result.meshes.push('+' + swapPath(b, root)); shapeChanged = true;
+    }
+    b.position.set(desc.pos[0] * S, desc.pos[1] * S, desc.pos[2] * S);
+    rest.set(b, b.position.clone());
+    if (desc.hand) b.userData.hand = desc.hand.map((v) => v * S);
+    syncMeshes(b, desc.meshes);
+    for (const f of desc.children || []) syncPart(f, b, []);
+  };
+  /** Tira o osso de uma parte que deixou de existir (guardado para voltar como o mesmo objeto). */
+  const dropPart = (name) => {
+    const b = st.bones.get(name);
+    if (!b) return;
+    for (const me of owned.get(b) || []) b.remove(me);
+    owned.delete(b); st.bones.delete(name); rest.delete(b);
+    result.meshes.push('-' + swapPath(b, root));
+    if (b.parent) b.parent.remove(b);
+    spare.set(name, b); shapeChanged = true;
+  };
+  const { hips, torso } = st;
+  if (measuresChanged) { hips.position.set(0, st.m.leg * S, 0); rest.set(hips, hips.position.clone()); }
+
+  // ---- partes, na ordem da montagem (as cores convertidas antes de cada desenho são as mesmas de createCharacter) ----
+  const TORSO_AFTER = ['*meshes', 'Capa', 'BracoD', 'BracoE', 'Cabeca', 'AsaD', 'AsaE'];
+  const HIPS_AFTER = ['Tronco', 'PernaD', 'PernaE', 'Saia', 'Rabo'];
+  const before = (list, name) => list.slice(0, list.indexOf(name));
+  const prevSkirt = JSON.stringify(root.userData.skirt || null);
+  if (rebuild('torso')) syncMeshes(torso, torsoMeshes(ctx));
+  if (rebuild('cape')) { const d = capePart(ctx); if (d) syncPart(d, torso, before(TORSO_AFTER, 'Capa')); else dropPart('Capa'); }
+  if (rebuild('legs')) for (const s of [-1, 1]) { const d = legPart(ctx, s); syncPart(d, hips, before(HIPS_AFTER, d.name)); }
+  if (rebuild('skirt')) {
+    const sk = skirtPart(ctx);
+    if (sk) { syncPart(sk.part, hips, before(HIPS_AFTER, 'Saia')); root.userData.skirt = sk.info; }
+    else { dropPart('Saia'); delete root.userData.skirt; }
+  }
+  if (root.userData.skirt && (rebuild('legs') || rebuild('skirt'))) swapAtRest(st, () => legLimits(root));
+  if (rebuild('arms')) for (const s of [-1, 1]) { const d = armPart(ctx, s); syncPart(d, torso, before(TORSO_AFTER, d.name)); }
+  if (rebuild('hair') || rebuild('face')) {
+    const head = st.bones.get('Cabeca');
+    if (measuresChanged) { head.position.set(0, (ctx.tL + 2) * S, 0); rest.set(head, head.position.clone()); }
+    // mesma ordem de headPart: cabelo, depois rosto
+    if (rebuild('hair')) { const h = hairMesh(ctx); syncMeshes(head, h ? [h] : [], { from: 1 }); }
+    if (rebuild('face')) {
+      if (life) {
+        life.refresh(cfg, { skin: ctx.skin });
+        if (options.sources) options.sources.set(st.face.geometry, { kind: 'head', skin: ctx.skin, key: cc ? headContentKey(buildFace(cfg), ctx.skin, bake) : undefined });
+      } else syncMeshes(head, [faceMesh(ctx)], { from: 0, count: 1 });
+    }
+  }
+  if (rebuild('wings')) {
+    const ws = wingParts(ctx);
+    for (const name of ['AsaD', 'AsaE']) if (!ws.some((d) => d.name === name)) dropPart(name);
+    for (const d of ws) syncPart(d, torso, before(TORSO_AFTER, d.name));
+  }
+  if (rebuild('tail')) { const d = tailPart(ctx); if (d) syncPart(d, hips, before(HIPS_AFTER, 'Rabo')); else dropPart('Rabo'); }
+  if (plan.weapons) {
+    const gone = swapWeaponBones(st).map((w) => '-' + swapPath(w, root));
+    attachWeapons(root, cfg, { bake, warnings: options.warnings });
+    const now = swapWeaponBones(st).map((w) => '+' + swapPath(w, root));
+    result.meshes.push(...gone.filter((g) => !now.includes('+' + g.slice(1))), ...now);
+  }
+  const skirtChanged = JSON.stringify(root.userData.skirt || null) !== prevSkirt;
+
+  // ---- geometrias velhas: as do cache voltam a ele; as próprias que não foram reaproveitadas são descartadas ----
+  const inUse = new Set();
+  for (const list of owned.values()) for (const me of list) inUse.add(me.geometry);
+  for (const g of oldGeometries) {
+    if (cc && g.userData.cacheKey) cc.geometries.release(g.userData.cacheKey);
+    else if (!inUse.has(g)) g.dispose();
+  }
+  result.parts = SWAP_PARTS.filter(rebuild);
+  if (plan.weapons) result.parts.push('weapons');
+
+  // ---- clipes ----
+  if (shapeChanged || skirtChanged || measuresChanged || plan.weaponShapes || plan.clips) {
+    st.rebuildClips({ skirtChanged });
+    const now = st.clips;
+    for (const n of new Set([...Object.keys(previousClips), ...Object.keys(now)])) if (previousClips[n] !== now[n]) result.changedClips.push(n);
+    result.clipsChanged = result.changedClips.length > 0;
+    result.clips = now;
+    if (options.mixer && result.clipsChanged) result.actions = swapClipActions(options.mixer, previousClips, now, root);
+  }
+  root.updateMatrixWorld(true);
+  result.ms = performance.now() - t0;
+  return result;
+}
+
+/** Põe `child` em `parent` logo depois de `prev` (null = no começo), sem disparar outros eventos além de 'added'. */
+function swapInsert(parent, child, prev) {
+  parent.add(child);   // vai para o fim
+  const list = parent.children;
+  list.splice(list.indexOf(child), 1);
+  list.splice(prev ? list.indexOf(prev) + 1 : 0, 0, child);
+}
+
+/**
+ * Roda `fn` com o personagem como recém-criado: ossos em repouso (posição de montagem, sem rotação), grupo raiz na
+ * origem e sem pai, e só as peças do personagem (o que o jogo pendurou nos ossos e os níveis de LOD saem por um
+ * instante). É assim que createClips, legLimits e a chave dos clipes no cache veem o personagem em createCharacter.
+ * Tudo volta como estava ao fim (a pose do mixer inclusive).
+ * @param {any} st estado interno do personagem
+ * @param {() => any} fn
+ */
+function swapAtRest(st, fn) {
+  const { root, owned, rest } = st;
+  const saved = [];
+  const pose = (o, pos) => { saved.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]); o.position.copy(pos); o.quaternion.identity(); o.scale.set(1, 1, 1); };
+  for (const [o, pos] of rest) pose(o, pos);
+  const weapons = swapWeaponBones(st);
+  for (const w of weapons) pose(w, fistCenter(w.parent));
+  // só as peças do personagem: ossos, malhas deles e as armas (com o que estiver dentro delas)
+  const ours = new Set([root]);
+  for (const [b, list] of owned) { ours.add(b); list.forEach((me) => ours.add(me)); }
+  for (const w of weapons) w.traverse((o) => ours.add(o));
+  const detached = [];
+  root.traverse((o) => {
+    if (!ours.has(o)) return;
+    for (let i = o.children.length - 1; i >= 0; i--) if (!ours.has(o.children[i])) detached.push([o, i, o.children.splice(i, 1)[0]]);
+  });
+  const parent = root.parent;
+  const rootT = [root.position.clone(), root.quaternion.clone(), root.scale.clone()];
+  root.parent = null; root.position.set(0, 0, 0); root.quaternion.identity(); root.scale.set(1, 1, 1);
+  root.updateMatrixWorld(true);
+  try { return fn(); } finally {
+    root.parent = parent; root.position.copy(rootT[0]); root.quaternion.copy(rootT[1]); root.scale.copy(rootT[2]);
+    for (let i = detached.length - 1; i >= 0; i--) { const [o, k, c] = detached[i]; o.children.splice(k, 0, c); }
+    for (const [o, p, q, s] of saved) { o.position.copy(p); o.quaternion.copy(q); o.scale.copy(s); }
+    root.updateMatrixWorld(true);
+  }
+}
+
+/** Ossos ArmaD / ArmaE presos aos antebraços (attachWeapons). */
+function swapWeaponBones(st) {
+  const out = [];
+  for (const n of ['AntebracoD', 'AntebracoE']) {
+    const f = st.bones.get(n);
+    if (f) for (const c of f.children) if (c.name === 'ArmaD' || c.name === 'ArmaE') out.push(c);
+  }
+  return out;
+}
+
+/**
+ * Refaz os clipes do pacote (no cache, se houver) e mantém os objetos dos que não mudaram; reaplica addClip/removeClip.
+ * @param {any} st estado interno do personagem
+ * @param {{ skirtChanged?: boolean }} [options]
+ */
+function swapRebuildClips(st, { skirtChanged = false } = {}) {
+  const { root, cc, cfg } = st, m = st.m;
+  let base, key = null;
+  swapAtRest(st, () => {
+    if (cc) { const sh = cc.acquireClips(root, m, cfg, () => createClips(root, m, cfg)); base = { ...sh.clips }; key = sh.key; }
+    else base = createClips(root, m, cfg);
+  });
+  if (!cc) {   // sem cache: o clipe igual ao anterior continua o mesmo objeto (as ações do mixer seguem)
+    const old = st.baseClips || {};
+    for (const [n, c] of Object.entries(base)) if (old[n] && old[n] !== c && swapClipKey(old[n]) === swapClipKey(c)) base[n] = old[n];
+  }
+  if (st.clipsKey) cc.releaseClips(st.clipsKey);
+  st.clipsKey = key;
+  st.setBaseClips(base, { relimit: skirtChanged });
+}
+const SWAP_CLIP_KEYS = new WeakMap();
+function swapClipKey(c) { let k = SWAP_CLIP_KEYS.get(c); if (!k) SWAP_CLIP_KEYS.set(c, k = animationClipKey(c)); return k; }
+
+/**
+ * Valida o grupo e os campos de character.setPart.
+ * @param {string} group
+ * @param {object} values
+ */
+function checkPartGroup(group, values) {
+  const list = PART_GROUPS[group];
+  if (!list) throw new TypeError(`setPart: grupo desconhecido "${group}" (use ${Object.keys(PART_GROUPS).join(', ')})`);
+  const bad = Object.keys(values || {}).filter((k) => !list.includes(k) && !SWAP_FREE_FIELDS.has(k));
+  if (bad.length) throw new TypeError(`setPart: ${bad.join(', ')} não ${bad.length > 1 ? 'são campos' : 'é campo'} do grupo "${group}" (${list.join(', ')}); use updateConfig para campos de vários grupos`);
+}
+
 // character.js — montagem do personagem a partir das partes.
 //
 //   import { createCharacter, RACES, DEFAULT_CONFIG } from 'guigo-voxel-character-creator';
@@ -5530,6 +6063,7 @@ function clipKey(root, m, cfg) {
 //   const mixer = new THREE.AnimationMixer(p.group);
 //   mixer.clipAction(p.clips.Walk).play();     // Idle, Walk, Run, Attack, Jump, Roll, Hit, Death, Interact, Sit
 //   const vida = p.createFaceLife({ seed: 7 });   // piscar e fala; chame vida.update(dt) a cada quadro
+//   p.setPart('head', { headwear: 'wizardHat' }, { mixer });   // troca peças sem recriar (swap.js); a animação segue
 //   p.dispose();                                    // tira da cena e libera as geometrias
 //
 // Muitos personagens: createCharacter(cfg, { cache: true }) reusa as malhas de partes iguais e os clipes de
@@ -5544,13 +6078,17 @@ function clipKey(root, m, cfg) {
 function bone(name, parent, x, y, z) {
   const g = new THREE.Group(); g.name = name; g.position.set(x * S, y * S, z * S); parent.add(g); return g;
 }
-/** Cria o osso descrito por uma parte, com suas malhas e filhos (recursivo). */
-function buildPart(desc, parent) {
+/**
+ * Cria o osso descrito por uma parte, com suas malhas e filhos (recursivo). `track` (opcional) guarda o osso, as
+ * malhas dele e a posição de repouso (é o que a troca de peças usa para refazer só a parte certa).
+ */
+function buildPart(desc, parent, track) {
   if (!desc) return null;
   const g = bone(desc.name, parent, ...desc.pos);
   for (const me of desc.meshes) g.add(me);
   if (desc.hand) g.userData.hand = desc.hand.map((v) => v * S);
-  for (const f of desc.children || []) buildPart(f, g);
+  if (track) track(g, desc.meshes);
+  for (const f of desc.children || []) buildPart(f, g, track);
   return g;
 }
 
@@ -5558,18 +6096,25 @@ function buildPart(desc, parent) {
  * @typedef {object} Character
  * @property {THREE.Group} group raiz do personagem (adicione à cena)
  * @property {Record<string, THREE.AnimationClip>} clips Idle, Walk, Run, Attack (e os registrados por outros módulos)
- * @property {object} config configuração normalizada usada
+ * @property {object} config configuração normalizada usada (setPart / updateConfig a atualizam)
  * @property {object} measurements medidas do corpo em voxels
  * @property {number} heightMeters altura total aproximada
  * @property {(name: string) => void} setExpression troca só o rosto (rápido)
+ * @property {(group: 'body' | 'head' | 'face' | 'top' | 'bottom' | 'shoes' | 'gloves' | 'accessories' | 'weapons', values: object, options?: import('./swap.js').PartSwapOptions) => import('./swap.js').PartSwapResult} setPart
+ *   troca as peças de um grupo sem recriar o personagem (campos de cada grupo: PART_GROUPS). Ex.:
+ *   `p.setPart('head', { headwear: 'wizardHat' }, { mixer })`. Remonta só as malhas afetadas (os ossos ficam) e, se
+ *   a forma do corpo, a saia ou as armas mudaram, refaz os clipes: `clipsChanged` / `changedClips` no resultado; com
+ *   `{ mixer }`, as ações dos clipes que mudaram são trocadas mantendo o tempo (swapClipActions).
+ * @property {(values: object, options?: import('./swap.js').PartSwapOptions) => import('./swap.js').PartSwapResult} updateConfig
+ *   como setPart, com campos de qualquer grupo de uma vez (corpo incluído: altura, largura, pele…)
  * @property {(options?: { seed?: number, prewarm?: boolean, autoBlink?: boolean }) => import('./faceLife.js').FaceLife} createFaceLife
  *   liga piscar automático e fala ao rosto (uma vez por personagem; chamar de novo devolve a mesma)
  * @property {() => void} dispose tira da cena e libera as geometrias (as do cache voltam a ele; as próprias são descartadas)
  * @property {import('./characterCache.js').CharacterCache | null} cache cache usado (null = sem cache)
  * @property {(clip: THREE.AnimationClip) => THREE.AnimationClip} addClip
- *   acrescenta (ou substitui, pelo nome) um clipe em `clips`. Sobrevive a `equipWeapons`, que refaz os clipes do pacote.
- *   Marque `clip.userData.loop = false` nos clipes que tocam uma vez só. Com saia, um clipe cujas pernas passam do
- *   que cabe nela é copiado com as pernas limitadas (limitLegs): use o clipe devolvido.
+ *   acrescenta (ou substitui, pelo nome) um clipe em `clips`. Sobrevive a `equipWeapons` e a `setPart`, que refazem os
+ *   clipes do pacote. Marque `clip.userData.loop = false` nos clipes que tocam uma vez só. Com saia, um clipe cujas
+ *   pernas passam do que cabe nela é copiado com as pernas limitadas (limitLegs): use o clipe devolvido.
  * @property {(name: string) => boolean} removeClip remove o clipe de `clips` (mesmo um do pacote); devolve se existia
  * @property {(name: string) => boolean} hasClip diz se há um clipe com esse nome em `clips`
  */
@@ -5593,33 +6138,54 @@ function buildPart(desc, parent) {
 function createCharacter(input = {}, { bake = 0, cache = null, sources = null } = {}) {
   const cfg = normalize(input);
   const cc = cache === true ? sharedCharacterCache() : cache || null;
-  const ctx = context(cfg, cc || sources ? { bake, geometries: cachedGeometries(cc, { sources }) } : { bake });
+  // chaves de conteúdo sempre (também sem cache): a troca de peças não refaz uma malha que não mudou
+  const ctx = context(cfg, { bake, geometries: cachedGeometries(cc, { sources, keys: true }) });
   const { m, tL } = ctx;
+
+  // estado guardado para a troca de peças (swap.js): ossos por nome, malhas de cada osso, posições de repouso
+  /** @type {Map<string, THREE.Object3D>} */ const bones = new Map();
+  /** @type {Map<THREE.Object3D, THREE.Mesh[]>} */ const owned = new Map();
+  /** @type {Map<THREE.Object3D, THREE.Vector3>} */ const rest = new Map();
+  const track = (g, meshes) => { bones.set(g.name, g); owned.set(g, meshes.slice()); rest.set(g, g.position.clone()); };
 
   const root = new THREE.Group(); root.name = cfg.name || 'Personagem';
   const hips = bone('Quadril', root, 0, m.leg, 0);
   const torso = bone('Tronco', hips, 0, 0, 0);
+  track(hips, []);
 
   // a ordem abaixo é a mesma da versão original (os testes de instantâneo dependem dela)
-  for (const me of torsoMeshes(ctx)) torso.add(me);
-  buildPart(capePart(ctx), torso);
-  for (const s of [-1, 1]) buildPart(legPart(ctx, s), hips);
+  const torsoList = torsoMeshes(ctx);
+  for (const me of torsoList) torso.add(me);
+  track(torso, torsoList);
+  buildPart(capePart(ctx), torso, track);
+  for (const s of [-1, 1]) buildPart(legPart(ctx, s), hips, track);
   const skirt = skirtPart(ctx);                    // saia em sino (só com saia): as pernas ficam limitadas a ela
-  if (skirt) { buildPart(skirt.part, hips); root.userData.skirt = skirt.info; root.updateMatrixWorld(true); legLimits(root); }
-  for (const s of [-1, 1]) buildPart(armPart(ctx, s), torso);
-  const headBone = buildPart(headPart(ctx), torso);
-  for (const a of wingParts(ctx)) buildPart(a, torso);
-  buildPart(tailPart(ctx), hips);
+  if (skirt) { buildPart(skirt.part, hips, track); root.userData.skirt = skirt.info; root.updateMatrixWorld(true); legLimits(root); }
+  for (const s of [-1, 1]) buildPart(armPart(ctx, s), torso, track);
+  const headBone = buildPart(headPart(ctx), torso, track);
+  for (const a of wingParts(ctx)) buildPart(a, torso, track);
+  buildPart(tailPart(ctx), hips, track);
 
   attachWeapons(root, cfg, { bake });            // ossos ArmaD/ArmaE (precisam existir antes dos clipes)
-  // clipes acrescentados/removidos com addClip/removeClip: valem também quando `clips` é refeito (equipWeapons)
-  const edits = new Map();   // nome → AnimationClip (acrescentado) | null (removido)
-  const applyEdits = (c) => { for (const [n, v] of edits) { if (v) c[n] = v; else delete c[n]; } return c; };
+  // clipes acrescentados/removidos com addClip/removeClip: valem também quando `clips` é refeito (equipWeapons, setPart)
+  /** @type {Map<string, { original: THREE.AnimationClip, clip: THREE.AnimationClip } | null>} */
+  const edits = new Map();   // nome → clipe acrescentado (o do jogo e o usado, limitado à saia) | null (removido)
+  const applyEdits = (c) => { for (const [n, v] of edits) { if (v) c[n] = v.clip; else delete c[n]; } return c; };
+  // com saia, um clipe cujas pernas passam do que cabe nela é copiado com as pernas limitadas
+  const fitSkirt = (clip) => {
+    if (!skirtInfo(root)) return clip;
+    const own = clip.clone(); own.userData = { ...clip.userData };   // o clipe do jogo pode servir a outros personagens
+    const before = own.tracks.slice();
+    limitLegs(own, root);
+    return own.tracks.some((t, i) => t !== before[i]) ? own : clip;   // pernas dentro da saia: fica o original
+  };
+  /** @type {Record<string, THREE.AnimationClip>} */ let baseClips;   // os do pacote (createClips / cache)
   let clips, clipsKey = null;
   if (cc) {   // clipes compartilhados: cópia rasa do registro (addClip/removeClip só mexem na cópia deste personagem)
     const shared = cc.acquireClips(root, m, cfg, () => createClips(root, m, cfg));
-    clipsKey = shared.key; clips = applyEdits({ ...shared.clips });
-  } else clips = applyEdits(createClips(root, m, cfg));
+    clipsKey = shared.key; baseClips = { ...shared.clips };
+  } else baseClips = createClips(root, m, cfg);
+  clips = applyEdits({ ...baseClips });
   const mc = headBone.getObjectByName('Rosto');
   // troca só o rosto (rápido) — use no jogo para emoções e diálogos
   /** @type {import('./faceLife.js').FaceLife | null} */ let life = null;
@@ -5627,7 +6193,7 @@ function createCharacter(input = {}, { bake = 0, cache = null, sources = null } 
     name = legacyValue('expression', name);   // aceita também os nomes antigos ('feliz', 'raiva'…)
     cfg.expression = name;
     if (life) { life.setExpression(name); return; }
-    const g = headGeometry(buildFace(cfg), ctx.skin, bake);
+    const g = headGeometry(buildFace(cfg), st.ctx.skin, bake);
     dropGeometry(mc.geometry); mc.geometry = g;
   };
   // geometria do cache volta a ele; a própria é descartada
@@ -5635,7 +6201,7 @@ function createCharacter(input = {}, { bake = 0, cache = null, sources = null } 
   // criada só quando pedida: NPCs distantes não pagam pelas 12 geometrias do rosto
   const enableFaceLife = (options = {}) => {
     if (!life && cc && mc.geometry.userData.cacheKey) { dropGeometry(mc.geometry); mc.geometry = null; }   // a vida no rosto não descarta a do cache
-    return (life ??= createFaceLife(mc, cfg, { skin: ctx.skin, bake, ...options }));
+    return (life ??= createFaceLife(mc, cfg, { skin: st.ctx.skin, bake, ...options }));
   };
   let disposed = false;
   const dispose = () => {
@@ -5649,27 +6215,50 @@ function createCharacter(input = {}, { bake = 0, cache = null, sources = null } 
       if (cc && o.geometry.userData.cacheKey) cc.geometries.release(o.geometry.userData.cacheKey);   // uma referência por malha
       else if (!seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }
     });
-    if (clipsKey) cc.releaseClips(clipsKey);
+    if (clipsKey) { cc.releaseClips(clipsKey); clipsKey = null; }
   };
   const character = {
     group: root, config: cfg, measurements: m, heightMeters: (m.leg + tL + 2 + 16) * S, setExpression, createFaceLife: enableFaceLife, dispose, cache: cc,
     get clips() { return clips; },
-    set clips(c) { clips = applyEdits(c); },
+    set clips(c) {   // clipes do pacote refeitos por fora (equipWeapons de versões antigas): saem do cache
+      if (clipsKey) { cc.releaseClips(clipsKey); clipsKey = null; }
+      baseClips = { ...c }; clips = applyEdits({ ...c });
+    },
     addClip(clip) {
       if (!clip || !clip.name) throw new TypeError('addClip: o clipe precisa de um nome');
-      if (skirtInfo(root)) {
-        const own = clip.clone(); own.userData = { ...clip.userData };   // o clipe do jogo pode servir a outros personagens
-        const before = own.tracks.slice();
-        limitLegs(own, root);
-        if (own.tracks.some((t, i) => t !== before[i])) clip = own;   // pernas dentro da saia: fica o original
-      }
-      edits.set(clip.name, clip); clips[clip.name] = clip; return clip;
+      const used = fitSkirt(clip);
+      edits.set(clip.name, { original: clip, clip: used }); clips[clip.name] = used; return used;
     },
     removeClip(name) {
       const had = name in clips;
       edits.set(name, null); delete clips[name]; return had;
     },
     hasClip: (name) => Object.prototype.hasOwnProperty.call(clips, name),
+    setPart(group, values, options) {
+      checkPartGroup(group, values);
+      return character.updateConfig(values, options);   // pela propriedade: createCharacterLOD a estende
+    },
+    updateConfig(values, options) {
+      if (disposed) throw new Error('updateConfig: personagem já descartado (dispose)');
+      return updateCharacterConfig(st, values || {}, options);
+    },
+  };
+  // estado interno para swap.js
+  const st = {
+    root, hips, torso, cfg, cc, bake, bones, owned, rest, face: mc, ctx, m,
+    /** @type {Map<string, THREE.Object3D>} */ spare: new Map(),
+    life: () => life,
+    setHeight: (h) => { character.heightMeters = h; },
+    get clips() { return clips; },
+    get baseClips() { return baseClips; },
+    get clipsKey() { return clipsKey; },
+    set clipsKey(k) { clipsKey = k; },
+    setBaseClips(c, { relimit = false } = {}) {
+      baseClips = c;
+      if (relimit) for (const [n, v] of edits) if (v) edits.set(n, { original: v.original, clip: fitSkirt(v.original) });
+      clips = applyEdits({ ...c });
+    },
+    rebuildClips: (o) => swapRebuildClips(st, o),
   };
   return character;
 }
@@ -6525,6 +7114,20 @@ function reconstruir() {
   let tris = 0; p.group.traverse(m => { if (m.isMesh) tris += m.geometry.index.count / 3; });
   document.getElementById('info').textContent = `${p.heightMeters.toFixed(2)} m · ${(tris / 1000).toFixed(1)}k triângulos · ${(performance.now() - t0).toFixed(0)} ms`;
 }
+// troca só o que mudou no personagem atual (setPart/updateConfig): a animação em curso continua, sem recriar.
+// Recria só quando ainda não há personagem.
+function aplicar() {
+  if (!atual) return reconstruir();
+  const alvo = normalize(cfg), mudou = {};
+  for (const k of new Set([...Object.keys(alvo), ...Object.keys(atual.config)]))
+    if (JSON.stringify(alvo[k]) !== JSON.stringify(atual.config[k])) mudou[k] = alvo[k];
+  const r = atual.updateConfig(mudou, { mixer });   // clipes refeitos: as ações trocam mantendo o tempo
+  if (r.actions && r.actions.has(acao)) acao = r.actions.get(acao) || acao;
+  if (!atual.clips[animAtual]) tocar('Idle', true);   // ex.: tirou o escudo durante Block
+  let tris = 0; atual.group.traverse(m => { if (m.isMesh && m.visible) tris += m.geometry.index.count / 3; });
+  const oque = r.parts.length ? r.parts.join(', ') + (r.clipsChanged ? ' + clipes' : '') : 'nada';
+  document.getElementById('info').textContent = `${atual.heightMeters.toFixed(2)} m · ${(tris / 1000).toFixed(1)}k triângulos · troca: ${oque} · ${r.ms.toFixed(0)} ms`;
+}
 function tocar(n, imediato) {
   if (!atual) return;
   if (!atual.clips[n]) n = 'Idle';   // ex.: Block sem escudo, Aim sem arco/besta
@@ -6549,7 +7152,7 @@ function grupoOpcoes(id, lista, chave, multi = false) {
       else cfg[chave] = v;
       if (['top', 'bottom', 'shoes', 'gloves', 'headwear'].includes(chave)) cfg.outfit = '';
       if (chave === 'expression' && atual) { atual.setExpression(v); sincronizar(); return; }
-      sincronizar(); reconstruir();
+      sincronizar(); aplicar();
     };
     el.appendChild(b);
   }
@@ -6559,29 +7162,29 @@ function grupoCores(id, paleta, chave, opcional = false) {
   const el = $(id); el.innerHTML = '';
   if (opcional) {
     const a = document.createElement('div'); a.className = 'amostra nenhuma'; a.title = 'Nenhuma'; a.dataset.v = '';
-    a.onclick = () => { cfg[chave] = ''; sincronizar(); reconstruir(); };
+    a.onclick = () => { cfg[chave] = ''; sincronizar(); aplicar(); };
     el.appendChild(a);
   }
   for (const c of paleta) {
     const a = document.createElement('div'); a.className = 'amostra'; a.style.background = '#' + c; a.dataset.v = c;
-    a.onclick = () => { cfg[chave] = c; sincronizar(); reconstruir(); };
+    a.onclick = () => { cfg[chave] = c; sincronizar(); aplicar(); };
     el.appendChild(a);
   }
   const inp = document.createElement('input'); inp.type = 'color'; inp.title = 'Escolher outra cor';
-  inp.oninput = () => { cfg[chave] = inp.value.slice(1).toUpperCase(); sincronizar(); reconstruir(); };
+  inp.oninput = () => { cfg[chave] = inp.value.slice(1).toUpperCase(); sincronizar(); aplicar(); };
   el.appendChild(inp);
 }
 grupoOpcoes('prontos', Object.entries(CHARACTERS).map(([k, r]) => [k, r.name]), '_pronto');
 document.querySelectorAll('#prontos .op').forEach(b => b.onclick = () => {
   const pr = CHARACTERS[b.dataset.v].config;
   racaAtual = ''; cfg = normalize({ ...pr, accessories: [...pr.accessories] });
-  sincronizar(); reconstruir();
+  sincronizar(); aplicar();
 });
 grupoOpcoes('racas', Object.entries(RACES).map(([k, r]) => [k, r.name]), '_raca');
 document.querySelectorAll('#racas .op').forEach(b => b.onclick = () => {
   racaAtual = b.dataset.v;
   cfg = { ...DEFAULT_CONFIG, ...RACES[racaAtual].config, name: cfg.name };
-  sincronizar(); reconstruir();
+  sincronizar(); aplicar();
 });
 grupoOpcoes('height', OPTIONS.heights, 'height');
 grupoOpcoes('width', OPTIONS.widths, 'width');
@@ -6602,7 +7205,7 @@ grupoOpcoes('outfit', OPTIONS.outfits, 'outfit');
 document.querySelectorAll('#outfit .op').forEach(b => b.onclick = () => {
   const r = outfit(b.dataset.v), acc = new Set((cfg.accessories || []).filter(a => a !== 'cape' && a !== 'quiver'));
   if (r._cape) acc.add('cape'); if (r._quiver) acc.add('quiver'); delete r._cape; delete r._quiver;
-  cfg = { ...cfg, ...r, accessories: [...acc] }; sincronizar(); reconstruir();
+  cfg = { ...cfg, ...r, accessories: [...acc] }; sincronizar(); aplicar();
 });
 grupoOpcoes('accessories', OPTIONS.accessories, 'accessories', true);
 // armas: a lista vem do registro (inclui armas personalizadas registradas, como a espada flamejante)
@@ -6617,7 +7220,7 @@ for (const [L, lado] of [['D', 'right'], ['E', 'left']]) {
     if (a && (a.hands === 'both' || a.id === 'bow')) cfg[L === 'D' ? 'leftWeapon' : 'rightWeapon'] = '';
     else { const outra = cfg[L === 'D' ? 'leftWeapon' : 'rightWeapon'], ao = outra && ARCHETYPES[weaponDefinition(outra).archetype];
       if (ao && (ao.hands === 'both' || ao.id === 'bow')) cfg[L === 'D' ? 'leftWeapon' : 'rightWeapon'] = ''; }
-    sincronizar(); reconstruir();
+    sincronizar(); aplicar();
   });
 }
 const CORES_ARMA = ['B9C1CA', 'D8DCE0', '6E737A', 'C9A227', 'B87333', '6B4423', '3B2A1E', '2B2B33', '7A1A1F', '2F4F8F'];
@@ -6632,10 +7235,10 @@ grupoCores('paintColor', ['B53A2E', '1E1E24', 'E8E2D0', '2F4F8F', '3F7D3A', 'C9A
 for (const k of ['topColor1', 'topColor2', 'bottomColor1', 'bottomColor2', 'shoeColor', 'gloveColor', 'headwearColor1', 'headwearColor2']) grupoCores(k, PALETTES.clothes, k);
 grupoCores('accessoryColor', ['3A2A3A', '2B1E2A', 'E8D8C0', 'A8E6FF', 'F2B8E6', 'C8F0A0', '7A1A1F', '4A4A5A'], 'accessoryColor');
 grupoCores('accessoryColor2', ['A9A9B1', '3A2A3A', 'E8D8C0', '7A1A1F', '4A4A5A'], 'accessoryColor2', true);
-$('breasts').onchange = (e) => { cfg.breasts = e.target.checked; sincronizar(); reconstruir(); };
-$('blush').onchange = (e) => { cfg.blush = e.target.checked; reconstruir(); };
-$('freckles').onchange = (e) => { cfg.freckles = e.target.checked; reconstruir(); };
-$('piscar').onchange = () => reconstruir();
+$('breasts').onchange = (e) => { cfg.breasts = e.target.checked; sincronizar(); aplicar(); };
+$('blush').onchange = (e) => { cfg.blush = e.target.checked; aplicar(); };
+$('freckles').onchange = (e) => { cfg.freckles = e.target.checked; aplicar(); };
+$('piscar').onchange = () => reconstruir();   // a vida no rosto nasce com o piscar ligado ou não
 const FALAS = ['Olá, aventureiro! Bem-vindo à vila.', 'Cuidado com a floresta depois que o sol se põe.', 'Tenho uma missão para você, se tiver coragem.', 'Hmm... você não me parece daqui.'];
 let iFala = 0;
 $('falar').onclick = () => { if (vida) vida.say(FALAS[iFala++ % FALAS.length]); };
@@ -6673,7 +7276,7 @@ $('salvar').onclick = () => baixar(new Blob([JSON.stringify(cfg, null, 2)], { ty
 $('carregar').onclick = () => $('arquivo').click();
 $('arquivo').onchange = async (e) => {
   const f = e.target.files[0]; if (!f) return;
-  try { cfg = normalize(JSON.parse(await f.text())); racaAtual = ''; sincronizar(); reconstruir(); }
+  try { cfg = normalize(JSON.parse(await f.text())); racaAtual = ''; sincronizar(); aplicar(); }
   catch (err) { alert('Arquivo inválido: ' + err.message); }
   e.target.value = '';
 };
@@ -6682,9 +7285,9 @@ $('baixarRetrato').onclick = async () => { if (atual) baixar(await portraitPNG(a
 // NPC coerente com a raça escolhida (ou uma raça qualquer, se nenhuma estiver marcada)
 $('npc').onclick = () => {
   const raca = NPC_RACES.includes(racaAtual) ? racaAtual : undefined;
-  cfg = { ...randomNpc(raca, Math.floor(Math.random() * 1e9)) }; sincronizar(); reconstruir();
+  cfg = { ...randomNpc(raca, Math.floor(Math.random() * 1e9)) }; sincronizar(); aplicar();
 };
-$('aleatorio').onclick = () => { cfg = { ...randomConfig(), name: cfg.name }; racaAtual = ''; sincronizar(); reconstruir(); };
+$('aleatorio').onclick = () => { cfg = { ...randomConfig(), name: cfg.name }; racaAtual = ''; sincronizar(); aplicar(); };
 $('glb').onclick = () => {
   // gera uma versão com a variação de cor gravada nos vértices (o GLB não leva o shader)
   const p = createCharacter(cfg, { bake: 0.04 });

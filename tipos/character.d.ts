@@ -2,18 +2,25 @@
  * @typedef {object} Character
  * @property {THREE.Group} group raiz do personagem (adicione à cena)
  * @property {Record<string, THREE.AnimationClip>} clips Idle, Walk, Run, Attack (e os registrados por outros módulos)
- * @property {object} config configuração normalizada usada
+ * @property {object} config configuração normalizada usada (setPart / updateConfig a atualizam)
  * @property {object} measurements medidas do corpo em voxels
  * @property {number} heightMeters altura total aproximada
  * @property {(name: string) => void} setExpression troca só o rosto (rápido)
+ * @property {(group: 'body' | 'head' | 'face' | 'top' | 'bottom' | 'shoes' | 'gloves' | 'accessories' | 'weapons', values: object, options?: import('./swap.js').PartSwapOptions) => import('./swap.js').PartSwapResult} setPart
+ *   troca as peças de um grupo sem recriar o personagem (campos de cada grupo: PART_GROUPS). Ex.:
+ *   `p.setPart('head', { headwear: 'wizardHat' }, { mixer })`. Remonta só as malhas afetadas (os ossos ficam) e, se
+ *   a forma do corpo, a saia ou as armas mudaram, refaz os clipes: `clipsChanged` / `changedClips` no resultado; com
+ *   `{ mixer }`, as ações dos clipes que mudaram são trocadas mantendo o tempo (swapClipActions).
+ * @property {(values: object, options?: import('./swap.js').PartSwapOptions) => import('./swap.js').PartSwapResult} updateConfig
+ *   como setPart, com campos de qualquer grupo de uma vez (corpo incluído: altura, largura, pele…)
  * @property {(options?: { seed?: number, prewarm?: boolean, autoBlink?: boolean }) => import('./faceLife.js').FaceLife} createFaceLife
  *   liga piscar automático e fala ao rosto (uma vez por personagem; chamar de novo devolve a mesma)
  * @property {() => void} dispose tira da cena e libera as geometrias (as do cache voltam a ele; as próprias são descartadas)
  * @property {import('./characterCache.js').CharacterCache | null} cache cache usado (null = sem cache)
  * @property {(clip: THREE.AnimationClip) => THREE.AnimationClip} addClip
- *   acrescenta (ou substitui, pelo nome) um clipe em `clips`. Sobrevive a `equipWeapons`, que refaz os clipes do pacote.
- *   Marque `clip.userData.loop = false` nos clipes que tocam uma vez só. Com saia, um clipe cujas pernas passam do
- *   que cabe nela é copiado com as pernas limitadas (limitLegs): use o clipe devolvido.
+ *   acrescenta (ou substitui, pelo nome) um clipe em `clips`. Sobrevive a `equipWeapons` e a `setPart`, que refazem os
+ *   clipes do pacote. Marque `clip.userData.loop = false` nos clipes que tocam uma vez só. Com saia, um clipe cujas
+ *   pernas passam do que cabe nela é copiado com as pernas limitadas (limitLegs): use o clipe devolvido.
  * @property {(name: string) => boolean} removeClip remove o clipe de `clips` (mesmo um do pacote); devolve se existia
  * @property {(name: string) => boolean} hasClip diz se há um clipe com esse nome em `clips`
  */
@@ -43,7 +50,7 @@ export type Character = {
      */
     clips: Record<string, THREE.AnimationClip>;
     /**
-     * configuração normalizada usada
+     * configuração normalizada usada (setPart / updateConfig a atualizam)
      */
     config: object;
     /**
@@ -58,6 +65,17 @@ export type Character = {
      * troca só o rosto (rápido)
      */
     setExpression: (name: string) => void;
+    /**
+     *   troca as peças de um grupo sem recriar o personagem (campos de cada grupo: PART_GROUPS). Ex.:
+     *   `p.setPart('head', { headwear: 'wizardHat' }, { mixer })`. Remonta só as malhas afetadas (os ossos ficam) e, se
+     *   a forma do corpo, a saia ou as armas mudaram, refaz os clipes: `clipsChanged` / `changedClips` no resultado; com
+     *   `{ mixer }`, as ações dos clipes que mudaram são trocadas mantendo o tempo (swapClipActions).
+     */
+    setPart: (group: "body" | "head" | "face" | "top" | "bottom" | "shoes" | "gloves" | "accessories" | "weapons", values: object, options?: import("./swap.js").PartSwapOptions) => import("./swap.js").PartSwapResult;
+    /**
+     *   como setPart, com campos de qualquer grupo de uma vez (corpo incluído: altura, largura, pele…)
+     */
+    updateConfig: (values: object, options?: import("./swap.js").PartSwapOptions) => import("./swap.js").PartSwapResult;
     /**
      *   liga piscar automático e fala ao rosto (uma vez por personagem; chamar de novo devolve a mesma)
      */
@@ -75,9 +93,9 @@ export type Character = {
      */
     cache: import("./characterCache.js").CharacterCache | null;
     /**
-     *   acrescenta (ou substitui, pelo nome) um clipe em `clips`. Sobrevive a `equipWeapons`, que refaz os clipes do pacote.
-     *   Marque `clip.userData.loop = false` nos clipes que tocam uma vez só. Com saia, um clipe cujas pernas passam do
-     *   que cabe nela é copiado com as pernas limitadas (limitLegs): use o clipe devolvido.
+     *   acrescenta (ou substitui, pelo nome) um clipe em `clips`. Sobrevive a `equipWeapons` e a `setPart`, que refazem os
+     *   clipes do pacote. Marque `clip.userData.loop = false` nos clipes que tocam uma vez só. Com saia, um clipe cujas
+     *   pernas passam do que cabe nela é copiado com as pernas limitadas (limitLegs): use o clipe devolvido.
      */
     addClip: (clip: THREE.AnimationClip) => THREE.AnimationClip;
     /**
