@@ -7,7 +7,7 @@
  * não existe (`fallback`) e o que precisa ser remontado quando a peça muda (`rebuilds`: malhas/ossos),
  * para a futura troca de equipamento.
  * @typedef {'hair' | 'headAccessory' | 'headwear' | 'eyes' | 'eyebrows' | 'mouth' | 'expression' |
- *   'top' | 'bottom' | 'shoes' | 'gloves' | 'wings' | 'tail' | 'cape' | 'bodyAccessory'} PartSlot
+ *   'glasses' | 'earrings' | 'top' | 'bottom' | 'shoes' | 'gloves' | 'wings' | 'tail' | 'cape' | 'bodyAccessory'} PartSlot
  */
 
 /**
@@ -25,6 +25,8 @@ export const SLOTS = {
   hair:          { key: 'hair', multi: false, fallback: 'short', options: 'hair', rebuilds: ['Cabeca (cabelo)'], label: 'Cabelo' },
   headAccessory: { key: 'accessories', multi: true, options: 'accessories', rebuilds: ['Cabeca (cabelo)'], label: 'Acessório de cabeça' },
   headwear:      { key: 'headwear', multi: false, fallback: 'none', options: 'headwear', rebuilds: ['Cabeca (cabelo)'], label: 'Chapéu / capacete' },
+  glasses:       { key: 'glasses', multi: false, fallback: 'none', options: 'glasses', rebuilds: ['Cabeca (cabelo)'], label: 'Óculos' },
+  earrings:      { key: 'earrings', multi: false, fallback: 'none', options: 'earrings', rebuilds: ['Cabeca (cabelo)'], label: 'Brincos' },
   eyes:          { key: 'eyes', multi: false, fallback: 'anime', options: 'eyes', rebuilds: ['Cabeca/Rosto'], label: 'Olhos' },
   eyebrows:      { key: 'brows', multi: false, fallback: 'thin', options: 'brows', rebuilds: ['Cabeca/Rosto'], label: 'Sobrancelhas' },
   mouth:         { key: 'mouth', multi: false, fallback: 'small', options: 'mouths', rebuilds: ['Cabeca/Rosto', 'Cabeca (cabelo)'], label: 'Boca' },

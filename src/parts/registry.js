@@ -109,6 +109,17 @@ import { HEAD_SPACE, hairColorFn, trim } from '../head.js';
  * @typedef {PartBase & { draw: (ctx: HeadDrawContext) => void }} HeadwearPart
  */
 /**
+ * Óculos: desenha depois do chapéu, na camada z = 8 (uma à frente do rosto, que é o plano z = 7), com a cor
+ * `glassesColor` em color1. Os voxels do chapéu têm prioridade (não são sobrescritos); elmo e capuz escondem os
+ * óculos do pacote. Deixe a abertura do olho (x -7..-3 e 2..6, y 4..8) vazada para não esconder a expressão.
+ * @typedef {PartBase & { draw: (ctx: HeadDrawContext) => void }} GlassesPart
+ */
+/**
+ * Brincos: um lado por chamada (`paired`: side -1 direito, +1 esquerdo), depois dos acessórios de cabeça e do
+ * chapéu, com a cor `earringsColor` em color1. A orelha élfica (voxels em x -9..-14, z -2..-1) já está no modelo.
+ * @typedef {PartBase & { draw: (ctx: HeadDrawContext) => void, paired?: boolean }} EarringsPart
+ */
+/**
  * Olhos em pixel art (olho direito, que é espelhado no esquerdo). Cada linha tem 4 caracteres, de fora
  * (x = -6) para dentro (x = -3); a primeira linha fica em `y` e as outras descem. Caracteres:
  * '.' pele, 'L' contorno/cílio, 'H' brilho, 'S' branco do olho, 'P' pupila, 'D' íris escura, 'M' íris,
@@ -185,7 +196,7 @@ import { HEAD_SPACE, hairColorFn, trim } from '../head.js';
  * @typedef {PartBase & { draw: (ctx: BodyDrawContext) => void }} BodyAccessoryPart
  */
 /**
- * @typedef {HairPart | HeadAccessoryPart | HeadwearPart | EyesPart | EyebrowsPart | MouthPart | ExpressionPart |
+ * @typedef {HairPart | HeadAccessoryPart | HeadwearPart | GlassesPart | EarringsPart | EyesPart | EyebrowsPart | MouthPart | ExpressionPart |
  *   ClothingPart | WingsPart | TailPart | CapePart | BodyAccessoryPart} PartDefinition
  */
 
@@ -197,6 +208,8 @@ export const SLOT_BOUNDS = {
   hair:          { min: [-24, -28, -22], max: [24, 32, 18] },
   headAccessory: { min: [-16, -8, -14], max: [16, 26, 12] },
   headwear:      { min: [-20, -6, -22], max: [20, 36, 16] },
+  glasses:       { min: [-16, -8, -14], max: [16, 26, 12] },
+  earrings:      { min: [-18, -8, -14], max: [18, 26, 12] },
   wings:         { min: [-24, -18, -6], max: [24, 18, 6] },
   tail:          { min: [-16, -36, -36], max: [16, 24, 6] },
   cape:          { min: [-14, -44, -6], max: [14, 6, 6] },
@@ -217,7 +230,7 @@ export const RECIPE_KEYS = new Set([
 ]);
 const EYE_CODES = '.LHSPDMGb';
 const EXPRESSION_EYES = ['noBottom', 'angry', 'sad'];
-const DRAWN = new Set(['hair', 'headAccessory', 'headwear', 'wings', 'tail', 'cape', 'bodyAccessory']);
+const DRAWN = new Set(['hair', 'headAccessory', 'headwear', 'glasses', 'earrings', 'wings', 'tail', 'cape', 'bodyAccessory']);
 const CLOTHING = new Set(['top', 'bottom', 'shoes', 'gloves']);
 
 // configuração e medidas de exemplo para a validação (o menor e o maior corpo: baixa/estreita e alta/larga)
@@ -295,9 +308,9 @@ export function validatePart(slot, def) {
     if (!isFn(d.draw)) { errors.push('draw ausente (função de desenho)'); return errors; }
   }
   try {
-    if (slot === 'hair' || slot === 'headwear' || slot === 'headAccessory') {
+    if (slot === 'hair' || slot === 'headwear' || slot === 'headAccessory' || slot === 'glasses' || slot === 'earrings') {
       if (slot === 'headAccessory' && d.layer !== undefined && !Number.isFinite(d.layer)) errors.push('layer tem de ser um número');
-      for (const side of slot === 'headAccessory' && d.paired ? [-1, 1] : [undefined]) {
+      for (const side of (slot === 'headAccessory' || slot === 'earrings') && d.paired ? [-1, 1] : [undefined]) {
         const e = outside(sampleHead(d.draw, side), SLOT_BOUNDS[slot], `do encaixe ${slot}${side ? ` (lado ${side})` : ''}`);
         if (e) errors.push(e);
       }

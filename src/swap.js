@@ -16,7 +16,8 @@
 //
 //   grupo        campos                                     partes
 //   head         hair, hairColor(2), streakColor,           hair (modelo do cabelo + acessórios de cabeça + chapéu, que
-//                headwear, headwearColor1/2                 corta o cabelo); hairColor também: face (sobrancelhas) e
+//                headwear, headwearColor1/2, glasses(Color), earrings(Color)
+//                                                          corta o cabelo); hairColor também: face (sobrancelhas) e
 //                                                           tail (rabos felino/raposa têm a cor do cabelo)
 //   face         expression, eyes, eyeColor(2), brows,      face (malha Rosto; com createFaceLife, as 12 geometrias da
 //                mouth, blush, freckles, scar, facePaint,   vida no rosto); mouth também: hair (presas desenhadas no
@@ -64,7 +65,7 @@ import { partOrFallback, accessorySlot, isPackagePart } from './parts/store.js';
  */
 export const PART_GROUPS = {
   body: ['height', 'width', 'breasts', 'bust', 'skin'],
-  head: ['hair', 'hairColor', 'hairColor2', 'streakColor', 'headwear', 'headwearColor1', 'headwearColor2'],
+  head: ['hair', 'hairColor', 'hairColor2', 'streakColor', 'headwear', 'headwearColor1', 'headwearColor2', 'glasses', 'glassesColor', 'earrings', 'earringsColor'],
   face: ['expression', 'eyes', 'eyeColor', 'eyeColor2', 'brows', 'mouth', 'blush', 'freckles', 'scar', 'facePaint', 'paintColor'],
   top: ['top', 'topColor1', 'topColor2'],
   bottom: ['bottom', 'bottomColor1', 'bottomColor2'],
@@ -128,6 +129,7 @@ export function partsToRebuild(prev, next) {
     if (weaponFields.has(f)) { r.weapons = true; continue; }
     switch (f) {
       case 'hair': case 'hairColor2': case 'streakColor': case 'headwear': case 'headwearColor1': case 'headwearColor2':
+      case 'glasses': case 'glassesColor': case 'earrings': case 'earringsColor':   // óculos e brincos ficam no modelo do cabelo
         parts.add('hair'); if (f === 'hairColor2') parts.add('tail'); break;
       case 'hairColor': parts.add('hair'); parts.add('face'); parts.add('tail'); break;
       case 'mouth': parts.add('face'); parts.add('hair'); break;

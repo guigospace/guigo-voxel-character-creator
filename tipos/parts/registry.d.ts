@@ -70,23 +70,35 @@ export namespace SLOT_BOUNDS {
         let max_2: number[];
         export { max_2 as max };
     }
-    namespace wings {
+    namespace glasses {
         let min_3: number[];
         export { min_3 as min };
         let max_3: number[];
         export { max_3 as max };
     }
-    namespace tail {
+    namespace earrings {
         let min_4: number[];
         export { min_4 as min };
         let max_4: number[];
         export { max_4 as max };
     }
-    namespace cape {
+    namespace wings {
         let min_5: number[];
         export { min_5 as min };
         let max_5: number[];
         export { max_5 as max };
+    }
+    namespace tail {
+        let min_6: number[];
+        export { min_6 as min };
+        let max_6: number[];
+        export { max_6 as max };
+    }
+    namespace cape {
+        let min_7: number[];
+        export { min_7 as min };
+        let max_7: number[];
+        export { max_7 as max };
     }
 }
 export namespace FACE_AREAS {
@@ -326,6 +338,22 @@ export type HeadwearPart = PartBase & {
     draw: (ctx: HeadDrawContext) => void;
 };
 /**
+ * Óculos: desenha depois do chapéu, na camada z = 8 (uma à frente do rosto, que é o plano z = 7), com a cor
+ * `glassesColor` em color1. Os voxels do chapéu têm prioridade (não são sobrescritos); elmo e capuz escondem os
+ * óculos do pacote. Deixe a abertura do olho (x -7..-3 e 2..6, y 4..8) vazada para não esconder a expressão.
+ */
+export type GlassesPart = PartBase & {
+    draw: (ctx: HeadDrawContext) => void;
+};
+/**
+ * Brincos: um lado por chamada (`paired`: side -1 direito, +1 esquerdo), depois dos acessórios de cabeça e do
+ * chapéu, com a cor `earringsColor` em color1. A orelha élfica (voxels em x -9..-14, z -2..-1) já está no modelo.
+ */
+export type EarringsPart = PartBase & {
+    draw: (ctx: HeadDrawContext) => void;
+    paired?: boolean;
+};
+/**
  * lash: cílio extra na lateral; blinks: false = olho já fechado (não pisca); browY: linha da sobrancelha;
  * half / closed: estados do piscar prontos (mesmo número de linhas; sem eles, são calculados);
  * variants: linhas para as expressões (feliz = noBottom, com raiva = angry, triste = sad; sem elas, calculadas);
@@ -421,7 +449,7 @@ export type CapePart = PartBase & {
 export type BodyAccessoryPart = PartBase & {
     draw: (ctx: BodyDrawContext) => void;
 };
-export type PartDefinition = HairPart | HeadAccessoryPart | HeadwearPart | EyesPart | EyebrowsPart | MouthPart | ExpressionPart | ClothingPart | WingsPart | TailPart | CapePart | BodyAccessoryPart;
+export type PartDefinition = HairPart | HeadAccessoryPart | HeadwearPart | GlassesPart | EarringsPart | EyesPart | EyebrowsPart | MouthPart | ExpressionPart | ClothingPart | WingsPart | TailPart | CapePart | BodyAccessoryPart;
 import { getPart } from './store.js';
 import { SLOTS } from './store.js';
 import { SLOT_IDS } from './store.js';

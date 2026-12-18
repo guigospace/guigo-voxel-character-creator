@@ -2,9 +2,11 @@
  * Gera uma configuração de NPC coerente com a raça (e o papel). Mesma raça + semente + opções → mesma configuração.
  * @param {string} [race] 'human' | 'elf' | 'fairy' | 'orc' | 'feline' | 'dwarf' | 'demon' (se omitida, é sorteada; os ids antigos em português também valem)
  * @param {number | string} [seed] semente do sorteio (se omitida, aleatória)
- * @param {{ role?: string, age?: 'young' | 'adult' | 'elder', gender?: 'female' | 'male', expression?: string }} [options]
+ * @param {{ role?: string, age?: 'young' | 'adult' | 'elder', gender?: 'female' | 'male', expression?: string, faceWear?: boolean }} [options]
  *   role: 'guard' | 'peasant' | 'mage' | 'merchant' | 'noble' | 'rogue' | 'cleric' | 'hunter' | 'barbarian' (os ids antigos também valem);
- *   age e gender forçam o valor (gender 'female' = corpo com seios); expression força a expressão inicial.
+ *   age e gender forçam o valor (gender 'female' = corpo com seios); expression força a expressão inicial;
+ *   faceWear: true acrescenta, de vez em quando e de forma coerente com a raça, o papel e a idade, óculos e brincos
+ *   (campos glasses/earrings e cores). Desligado por padrão: as sementes já usadas continuam dando o mesmo NPC.
  * @returns {Record<string, any>} configuração completa, aceita por createCharacter()
  */
 export function randomNpc(race?: string, seed?: number | string, options?: {
@@ -12,19 +14,21 @@ export function randomNpc(race?: string, seed?: number | string, options?: {
     age?: "young" | "adult" | "elder";
     gender?: "female" | "male";
     expression?: string;
+    faceWear?: boolean;
 }): Record<string, any>;
 /**
  * Gera uma multidão variada (mesma semente → mesma multidão).
  * @param {number} n quantidade
  * @param {number | string} [seed]
- * @param {{ races?: string[], roles?: string[], raceWeights?: Record<string, number> }} [options]
+ * @param {{ races?: string[], roles?: string[], raceWeights?: Record<string, number>, faceWear?: boolean }} [options]
  *   races: raças permitidas (padrão: todas; humanos entram com peso maior); roles: papéis permitidos (padrão: o mais comum de cada raça).
  * @returns {Record<string, any>[]} lista de configurações
  */
-export function crowd(n: number, seed?: number | string, { races, roles, raceWeights }?: {
+export function crowd(n: number, seed?: number | string, { races, roles, raceWeights, faceWear }?: {
     races?: string[];
     roles?: string[];
     raceWeights?: Record<string, number>;
+    faceWear?: boolean;
 }): Record<string, any>[];
 export const NPC_ROLES: string[];
 export const NPC_RACES: string[];

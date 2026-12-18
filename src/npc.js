@@ -276,13 +276,54 @@ function generateName(s, race) {
 /** Aplica uma preferência sem deixar a lista vazia. */
 const prefer = (list, ok) => { const f = list.filter(([v]) => ok.includes(v)); return f.length ? f : list; };
 
+// ======================================================================================
+// Óculos e brincos: sorteados à parte (sorteador próprio, derivado da semente), para que o resto do NPC
+// continue idêntico ao de antes. Os pesos dependem da raça, do papel e da idade.
+// ======================================================================================
+const GLASSES_BY_ROLE = { mage: 0.22, cleric: 0.1, merchant: 0.1, noble: 0.09, hunter: 0.03, rogue: 0.06, guard: 0.02, peasant: 0.03, barbarian: 0.0 };
+const GLASSES_BY_RACE = { human: 1, elf: 0.8, fairy: 0.6, orc: 0.3, feline: 0.7, dwarf: 1.1, demon: 0.7 };
+const EARRINGS_BY_RACE = { human: 0.14, elf: 0.3, fairy: 0.35, orc: 0.3, feline: 0.2, dwarf: 0.2, demon: 0.25 };
+const EARRINGS_BY_ROLE = { rogue: 1.8, noble: 1.5, barbarian: 1.5, merchant: 1.2, guard: 0.5, cleric: 0.6, peasant: 0.7, mage: 1, hunter: 0.9 };
+/** Escolhe óculos, brincos e as cores deles para o NPC (campos novos; padrão 'none'). */
+function faceWear(seed, { race, role, age, female, accessoryColor, headwear }) {
+  const s = seededPicker(`${seed}:oculos-brincos`);
+  const out = {};
+  // óculos: elmo e capuz os escondem (nem sorteia); os de sol e o tapa-olho são para ladinos, guardas, bárbaros e orcs
+  const glassesChance = (GLASSES_BY_ROLE[role] ?? 0.05) * (GLASSES_BY_RACE[race] ?? 1) * (age === 'elder' ? 2 : age === 'young' ? 0.7 : 1);
+  const hides = headwear === 'helmet' || headwear === 'hood';
+  const rough = ['rogue', 'guard', 'barbarian'].includes(role) || race === 'orc';
+  const pickGlasses = s.weighted(rough
+    ? [['eyepatch', 3], ['sun', 2], ['monocle', 0.4], ['round', 0.6], ['square', 0.6]]
+    : role === 'mage' || age === 'elder' ? [['round', 3], ['halfMoon', 3], ['monocle', 1.5], ['square', 1], ['sun', 0.2]]
+      : role === 'noble' || role === 'merchant' ? [['monocle', 2], ['halfMoon', 2], ['round', 2], ['square', 1.5], ['sun', 0.6]]
+        : [['round', 2], ['square', 2], ['halfMoon', 1.5], ['sun', 1], ['monocle', 0.5], ['eyepatch', 0.4]]);
+  if (s.chance(glassesChance) && !hides && (OPTIONS.glasses.some(([id]) => id === pickGlasses))) {
+    out.glasses = pickGlasses;
+    out.glassesColor = s.pick(pickGlasses === 'eyepatch' || pickGlasses === 'sun' ? ['2B2B33', '1E1E24', '3A2A3A', '4A3B33'] : ['2B2B33', '3A2A3A', '6B4423', 'C9A227', 'B9C1CA', '7A1A1F']);
+  }
+  // brincos: mais em elfos, fadas e orcs (argolas), ladinos, nobres e bárbaros; fileira de argolas só em orelha pontuda
+  const earringChance = (EARRINGS_BY_RACE[race] ?? 0.15) * (EARRINGS_BY_ROLE[role] ?? 1) * (female ? 1.4 : 1) * (age === 'elder' ? 0.6 : 1) * 0.6;
+  const pointy = race === 'elf' || race === 'fairy';
+  const pickEarrings = s.weighted(pointy ? [['hoop', 2], ['stud', 2], ['drop', 3], ['many', 3]]
+    : race === 'orc' || role === 'barbarian' ? [['hoop', 5], ['stud', 2], ['drop', 1]]
+      : female ? [['hoop', 3], ['stud', 3], ['drop', 3]] : [['stud', 4], ['hoop', 3], ['drop', 1]]);
+  if (s.chance(earringChance)) {
+    out.earrings = pickEarrings;
+    const gold = ['C9A227', 'C9A227', 'B9C1CA', 'B87333', 'EFE9DC'];
+    out.earringsColor = race === 'fairy' ? accessoryColor : s.pick(gold);
+  }
+  return out;
+}
+
 /**
  * Gera uma configuração de NPC coerente com a raça (e o papel). Mesma raça + semente + opções → mesma configuração.
  * @param {string} [race] 'human' | 'elf' | 'fairy' | 'orc' | 'feline' | 'dwarf' | 'demon' (se omitida, é sorteada; os ids antigos em português também valem)
  * @param {number | string} [seed] semente do sorteio (se omitida, aleatória)
- * @param {{ role?: string, age?: 'young' | 'adult' | 'elder', gender?: 'female' | 'male', expression?: string }} [options]
+ * @param {{ role?: string, age?: 'young' | 'adult' | 'elder', gender?: 'female' | 'male', expression?: string, faceWear?: boolean }} [options]
  *   role: 'guard' | 'peasant' | 'mage' | 'merchant' | 'noble' | 'rogue' | 'cleric' | 'hunter' | 'barbarian' (os ids antigos também valem);
- *   age e gender forçam o valor (gender 'female' = corpo com seios); expression força a expressão inicial.
+ *   age e gender forçam o valor (gender 'female' = corpo com seios); expression força a expressão inicial;
+ *   faceWear: true acrescenta, de vez em quando e de forma coerente com a raça, o papel e a idade, óculos e brincos
+ *   (campos glasses/earrings e cores). Desligado por padrão: as sementes já usadas continuam dando o mesmo NPC.
  * @returns {Record<string, any>} configuração completa, aceita por createCharacter()
  */
 export function randomNpc(race, seed = Math.floor(Math.random() * 4294967296), options = {}) {
@@ -370,6 +411,7 @@ export function randomNpc(race, seed = Math.floor(Math.random() * 4294967296), o
     ...outfitFields,
     headwear, headwearColor1: outfitFields.headwearColor1, headwearColor2: outfitFields.headwearColor2,
     accessories: [...acc],
+    ...(options.faceWear ? faceWear(seed, { race: k, role, age, female, accessoryColor, headwear }) : {}),
   };
 }
 
@@ -377,11 +419,11 @@ export function randomNpc(race, seed = Math.floor(Math.random() * 4294967296), o
  * Gera uma multidão variada (mesma semente → mesma multidão).
  * @param {number} n quantidade
  * @param {number | string} [seed]
- * @param {{ races?: string[], roles?: string[], raceWeights?: Record<string, number> }} [options]
+ * @param {{ races?: string[], roles?: string[], raceWeights?: Record<string, number>, faceWear?: boolean }} [options]
  *   races: raças permitidas (padrão: todas; humanos entram com peso maior); roles: papéis permitidos (padrão: o mais comum de cada raça).
  * @returns {Record<string, any>[]} lista de configurações
  */
-export function crowd(n, seed = Math.floor(Math.random() * 4294967296), { races, roles, raceWeights } = {}) {
+export function crowd(n, seed = Math.floor(Math.random() * 4294967296), { races, roles, raceWeights, faceWear } = {}) {
   const s = seededPicker(`multidao:${seed}`);
   const list = (races && races.length ? races : NPC_RACES).map(raceKey);
   for (const r of list) if (!RACE_TABLES[r]) throw new Error(`crowd: raça desconhecida "${r}"`);
@@ -390,7 +432,7 @@ export function crowd(n, seed = Math.floor(Math.random() * 4294967296), { races,
   for (let i = 0; i < n; i++) {
     const race = s.weighted(weights);
     const sub = Math.floor(s.r() * 4294967296);
-    out.push(randomNpc(race, sub, { role: roles && roles.length ? s.pick(roles) : undefined }));
+    out.push(randomNpc(race, sub, { role: roles && roles.length ? s.pick(roles) : undefined, faceWear }));
   }
   return out;
 }

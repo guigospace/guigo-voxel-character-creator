@@ -69,7 +69,7 @@ const base = P.normalize(P.DEFAULT_CONFIG);
 const ESCOLHIDOS = [
   ['bottom', { bottom: 'longSkirt' }], ['bottom', { bottom: 'ruffledSkirt' }], ['bottom', { bottom: 'pants' }], ['bottom', { bottomColor1: '2F4F8F' }],
   ['accessories', { accessories: ['fairyWings'] }], ['accessories', { accessories: ['batWings', 'dragonTail', 'quiver'] }], ['accessories', { accessories: [] }],
-  ['accessories', { accessoryColor: 'A8E6FF' }], ['head', { headwear: 'wizardHat' }], ['head', { headwear: 'hood', hair: 'long' }], ['head', { hair: 'bald' }],
+  ['accessories', { accessoryColor: 'A8E6FF' }], ['head', { headwear: 'wizardHat' }], ['head', { headwear: 'hood', hair: 'long' }], ['head', { hair: 'bald' }], ['head', { glasses: 'round', earrings: 'hoop' }], ['head', { glasses: 'sun', glassesColor: 'C9A227', earringsColor: '8E44AD', earrings: 'many' }], ['head', { headwear: 'hood', glasses: 'square' }],
   ['head', { hairColor: '4A7BD8' }], ['face', { mouth: 'tusks' }], ['face', { eyes: 'cross', expression: 'angry' }], ['top', { topColor2: 'C9A227' }],
   ['top', { top: 'gothic' }], ['shoes', { shoes: 'barefoot' }], ['gloves', { gloves: 'metal' }], ['body', { breasts: false }], ['body', { height: 'short', width: 'wide' }],
   ['body', { skin: '7C9CC9' }], ['weapons', { rightWeapon: 'sword1H', leftWeapon: 'shield' }], ['weapons', { rightWeaponColor1: 'C9A227' }],

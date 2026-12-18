@@ -1334,6 +1334,9 @@ function mountQuaternion(a, side) {
   return new THREE.Quaternion().setFromRotationMatrix(m);
 }
 
+/** @type {WeakMap<THREE.Object3D, { D?: THREE.Object3D, E?: THREE.Object3D }>} ossos de arma guardados, por personagem */
+const SPARE_WRISTS = new WeakMap();
+
 /**
  * Prende as armas da configuração nos antebraços (sem refazer os clipes). Tira as armas anteriores.
  * Use antes de criarClipes (é o que a montagem do personagem deve fazer).
@@ -1346,15 +1349,26 @@ function attachWeapons(group, cfg, { bake = 0, warnings } = {}) {
   const c = normalizeWeapons(cfg, warnings);
   const hands = weaponsInHands(c, warnings);
   const out = { D: null, E: null };
+  // o osso ArmaD/ArmaE que sai é guardado e volta como o mesmo objeto: as ações de um AnimationMixer guardam a
+  // ligação das trilhas pelo nome, e um osso novo deixaria a ligação antiga presa ao que saiu
+  const spare = SPARE_WRISTS.get(group) || {};
+  SPARE_WRISTS.set(group, spare);
   for (const L of ['D', 'E']) {
     const old = group.getObjectByName('Arma' + L);
-    if (old) { old.parent.remove(old); old.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); }
+    if (old) {
+      old.parent.remove(old);
+      old.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+      for (const ch of [...old.children]) old.remove(ch);
+      spare[L] = old;
+    }
     const it = hands[L];
     const fore = group.getObjectByName('Antebraco' + L);
     if (!it || !fore) continue;
     const side = L === 'D' ? 'right' : 'left';
     const { mesh } = createWeapon(it.def.id, { color1: c[WEAPON_KEYS[L].color1], color2: c[WEAPON_KEYS[L].color2], bake });
-    const wrist = new THREE.Group(); wrist.name = 'Arma' + L;
+    const wrist = spare[L] || new THREE.Group(); wrist.name = 'Arma' + L;
+    delete spare[L];
+    wrist.quaternion.identity(); wrist.scale.set(1, 1, 1);
     wrist.position.copy(fistCenter(fore));
     mesh.quaternion.copy(mountQuaternion(it.archetype, side));
     mesh.userData.side = side;
@@ -1370,10 +1384,18 @@ function attachWeapons(group, cfg, { bake = 0, warnings } = {}) {
  * @template {{ group: THREE.Object3D, measurements: object, config: object, clips: Record<string, THREE.AnimationClip> }} P
  * @param {P} character
  * @param {object} [cfg] campos de arma (padrão: os da própria configuração do personagem)
- * @param {{ bake?: number, warnings?: string[] }} [options]
+ * @param {{ bake?: number, warnings?: string[], mixer?: THREE.AnimationMixer }} [options] mixer: num personagem de
+ *   createCharacter (que usa character.setPart('weapons', …)), troca as ações dos clipes que mudaram mantendo o tempo
  * @returns {P & { weapons: { D: THREE.Mesh | null, E: THREE.Mesh | null } }}
  */
 function equipWeapons(character, cfg = character.config, options = {}) {
+  if (typeof (/** @type {any} */ (character).setPart) === 'function') {   // personagem de createCharacter: troca de peças
+    const fields = {};
+    for (const L of ['D', 'E']) for (const k of Object.values(WEAPON_KEYS[L])) if (k in cfg) fields[k] = cfg[k];
+    /** @type {any} */ (character).setPart('weapons', fields, { warnings: options.warnings, mixer: options.mixer });
+    const g = character.group, w = (L) => { const o = g.getObjectByName('Arma' + L); return (o && o.children.find((x) => x.isMesh)) || null; };
+    return Object.assign(character, { weapons: { D: w('D'), E: w('E') } });
+  }
   const c = normalizeWeapons({ ...character.config, ...cfg }, options.warnings);
   const weapons = attachWeapons(character.group, c, options);
   Object.assign(character.config, c);
@@ -1535,7 +1557,7 @@ function fromLegacy(cfg) {
  * não existe (`fallback`) e o que precisa ser remontado quando a peça muda (`rebuilds`: malhas/ossos),
  * para a futura troca de equipamento.
  * @typedef {'hair' | 'headAccessory' | 'headwear' | 'eyes' | 'eyebrows' | 'mouth' | 'expression' |
- *   'top' | 'bottom' | 'shoes' | 'gloves' | 'wings' | 'tail' | 'cape' | 'bodyAccessory'} PartSlot
+ *   'glasses' | 'earrings' | 'top' | 'bottom' | 'shoes' | 'gloves' | 'wings' | 'tail' | 'cape' | 'bodyAccessory'} PartSlot
  */
 
 /**
@@ -1553,6 +1575,8 @@ const SLOTS = {
   hair:          { key: 'hair', multi: false, fallback: 'short', options: 'hair', rebuilds: ['Cabeca (cabelo)'], label: 'Cabelo' },
   headAccessory: { key: 'accessories', multi: true, options: 'accessories', rebuilds: ['Cabeca (cabelo)'], label: 'Acessório de cabeça' },
   headwear:      { key: 'headwear', multi: false, fallback: 'none', options: 'headwear', rebuilds: ['Cabeca (cabelo)'], label: 'Chapéu / capacete' },
+  glasses:       { key: 'glasses', multi: false, fallback: 'none', options: 'glasses', rebuilds: ['Cabeca (cabelo)'], label: 'Óculos' },
+  earrings:      { key: 'earrings', multi: false, fallback: 'none', options: 'earrings', rebuilds: ['Cabeca (cabelo)'], label: 'Brincos' },
   eyes:          { key: 'eyes', multi: false, fallback: 'anime', options: 'eyes', rebuilds: ['Cabeca/Rosto'], label: 'Olhos' },
   eyebrows:      { key: 'brows', multi: false, fallback: 'thin', options: 'brows', rebuilds: ['Cabeca/Rosto'], label: 'Sobrancelhas' },
   mouth:         { key: 'mouth', multi: false, fallback: 'small', options: 'mouths', rebuilds: ['Cabeca/Rosto', 'Cabeca (cabelo)'], label: 'Boca' },
@@ -1686,6 +1710,8 @@ const OPTIONS = {
   /** @returns {Array<[string, string]>} */ get shoes() { return partOptions('shoes'); },
   /** @returns {Array<[string, string]>} */ get gloves() { return partOptions('gloves'); },
   /** @returns {Array<[string, string]>} */ get headwear() { return partOptions('headwear'); },
+  /** @returns {Array<[string, string]>} */ get glasses() { return partOptions('glasses'); },
+  /** @returns {Array<[string, string]>} */ get earrings() { return partOptions('earrings'); },
   /** @returns {Array<[string, string]>} acessórios de todos os encaixes (cabeça, asas, rabo, capa, corpo) */
   get accessories() { return partOptions('accessories'); },
   outfits: [['adventurer', 'Aventureira'], ['peasant', 'Camponês'], ['knight', 'Cavaleiro'], ['mage', 'Mago'],
@@ -1737,6 +1763,8 @@ const withOutfit = (name, P, Q, extra = {}) => {
   return { ...r, ...extra, accessories: [...acc] };
 };
 
+// Óculos e brincos (campos glasses, glassesColor, earrings, earringsColor; ver facewear.js) NÃO ficam no padrão:
+// ausentes = 'none' (e as cores padrão de facewear.js), então configs antigas e JSONs salvos continuam idênticos.
 const DEFAULT_CONFIG = {
   name: 'Personagem', height: 'medium', width: 'medium', breasts: true, bust: 'medium', skin: 'F6D2BC',
   hair: 'ponytail', hairColor: 'B5482A', expression: 'neutral', eyes: 'anime', eyeColor: '4E8F4F', brows: 'thin',
@@ -2537,6 +2565,157 @@ const HEADWEAR = {
  */
 const HEAD_SPACE = { HW, HC, CH, HZ, cellInHead, touchesHead, headSdf, inBangs };
 
+// facewear.js — óculos e brincos (voxels no modelo do cabelo, em coordenadas locais da cabeça).
+// Os desenhos são registrados como peças em parts/builtin.js (encaixes `glasses` e `earrings`); a montagem
+// fica em parts.js (hairMesh), depois do chapéu: as peças daqui nunca sobrescrevem voxels do chapéu.
+//
+// ÓCULOS
+//  - A armação fica na camada z = 8, uma camada À FRENTE do rosto (o rosto em pixel art é pintado no plano
+//    z = 7): nenhum voxel dos óculos toca z = 7, então nenhuma face fica coplanar com o rosto e os olhos
+//    pintados (piscar, fala, expressões) continuam intactos atrás da lente.
+//  - A lente é vazada (só a moldura de 1 voxel em volta do olho: abertura de 5×5, x -7..-3 / 2..6, y 4..8, que
+//    é a área inteira do olho); só os óculos de sol e o tapa-olho cobrem o olho, de propósito.
+//  - As hastes seguem pela lateral da cabeça (y = 7) até a frente da orelha. Com cabelo na lateral, a haste
+//    passa por fora dele (uma camada acima do cabelo), então não afunda no cabelo.
+//  - Elmo e capuz cobrem as laterais do rosto: com eles os óculos NÃO são desenhados (regra GLASSES_HIDDEN_BY).
+//    Nos outros chapéus os voxels do chapéu têm prioridade (ex.: a proteção de nariz do elmo viking fica no
+//    lugar da ponte).
+//
+// BRINCOS
+//  - Presos à orelha de cada lado (peça `paired`, side -1 direito / +1 esquerdo). Orelha élfica: pendurados
+//    sob a borda de baixo da orelha pontuda. Sem orelha desenhada (humano, anão, orc, felino…): o próprio
+//    brinco desenha um lóbulo de pele na lateral da cabeça; se o cabelo cobre a lateral, o brinco fica por
+//    fora do cabelo (até 3 camadas), visível mesmo com cabelo longo.
+
+/** Chapéus que escondem os óculos (cobrem as laterais do rosto). */
+const GLASSES_HIDDEN_BY = new Set(['helmet', 'hood']);
+/** Camada dos óculos: uma à frente do rosto (o rosto é o plano z = 7). */
+const GLASSES_Z = 8;
+
+// ---------------------------------------------------------------------------------------
+// óculos: desenho da moldura do olho direito (x -8..-2, y 9..3); o esquerdo é o espelho (x → -1 - x)
+// F moldura, L lente escura, G reflexo na lente, P tapa-olho, R borda do tapa-olho
+// ---------------------------------------------------------------------------------------
+const SHAPES = {
+  round:     ['.FFFFF.', 'F.....F', 'F.....F', 'F.....F', 'F.....F', 'F.....F', '.FFFFF.'],
+  square:    ['FFFFFFF', 'F.....F', 'F.....F', 'F.....F', 'F.....F', 'F.....F', 'FFFFFFF'],
+  halfMoon:  ['FFFFFFF', 'F.....F', 'F.....F', 'F.....F', 'F.....F', '.F...F.', '..FFF..'],
+  sun:       ['FFFFFFF', 'FGLLLLF', 'FLLLLLF', 'FLLLLLF', 'FLLLLLF', 'FLLLLLF', '.FFFFF.'],
+  eyepatch:  ['.RRRRR.', 'RPPPPPR', 'RPPPPPR', 'RPPPPPR', 'RPPPPPR', 'RPPPPPR', '.RRRRR.'],
+};
+
+/** Desenha um lado da armação. side -1 = olho direito (x -8..-2), +1 = esquerdo (espelho). */
+function lensFrame(V, rows, s, frame, lens, rim) {
+  rows.forEach((row, i) => {
+    const y = 9 - i;
+    for (let j = 0; j < 7; j++) {
+      const ch = row[j];
+      if (ch === '.') continue;
+      const xr = -8 + j, x = s < 0 ? xr : -1 - xr;
+      const c = ch === 'F' ? (i === 0 ? mix(frame, 'FFFFFF', 0.16) : i === 6 ? darken(frame, 0.85) : frame)
+        : ch === 'L' ? lens : ch === 'G' ? mix(lens, 'FFFFFF', 0.4) : ch === 'P' ? frame : rim;
+      V.set(x, y, GLASSES_Z, c);
+    }
+  });
+}
+
+/** Haste: da lateral da armação até a frente da orelha (y = 7). Por fora do cabelo, se houver. */
+function temple(V, s, frame, y = 7, z0 = 0) {
+  const out = (k) => (s < 0 ? -9 - k : 8 + k);
+  const k = V.has(out(0), y, 3) || V.has(out(0), y, 5) ? 1 : 0;
+  for (let i = 0; i <= k; i++) V.set(out(i), y, GLASSES_Z, darken(frame, 0.9));
+  for (let z = GLASSES_Z - 1; z >= z0; z--) V.set(out(k), y, z, z === z0 ? darken(frame, 0.75) : darken(frame, 0.9));
+}
+
+function twoLenses(shape, lensAlpha) {
+  return ({ voxels: V, color1: frame }) => {
+    const lens = lensAlpha ? darken(mix(frame, '20263A', 0.7), 0.35) : null;
+    const rim = darken(frame, 0.75);
+    for (const s of [-1, 1]) { lensFrame(V, SHAPES[shape], s, frame, lens, rim); temple(V, s, frame); }
+    // ponte entre as lentes
+    for (const x of [-1, 0]) V.set(x, shape === 'halfMoon' ? 9 : 7, GLASSES_Z, frame);
+  };
+}
+
+/** Desenhos dos óculos (receitas em parts/builtin.js). `draw` recebe o HeadDrawContext do encaixe glasses. */
+const GLASSES = {
+  round: twoLenses('round', false),
+  square: twoLenses('square', false),
+  halfMoon: twoLenses('halfMoon', false),
+  sun: twoLenses('sun', true),
+  // monóculo no olho direito, com um gancho curto e a correntinha pendurada ao lado da cabeça
+  monocle({ voxels: V, color1: frame }) {
+    lensFrame(V, SHAPES.round, -1, frame, null, darken(frame, 0.75));
+    temple(V, -1, frame, 7, 3);   // gancho curto até a lateral da cabeça (senão o anel ficaria solto no ar)
+    for (let y = 6, i = 0; y >= 1; y--, i++) V.set(-9, y, GLASSES_Z, i % 2 ? darken(frame, 0.7) : mix(frame, 'FFFFFF', 0.12));
+  },
+  // tapa-olho no olho esquerdo, com a tira cruzando a testa por cima das sobrancelhas (y = 13)
+  eyepatch({ voxels: V, color1: frame }) {
+    const rim = darken(frame, 0.7), strap = darken(frame, 0.55);
+    lensFrame(V, SHAPES.eyepatch, 1, mix(frame, 'FFFFFF', 0.05), null, rim);
+    for (const [x, y] of [[1, 10], [0, 11], [-1, 12]]) V.set(x, y, GLASSES_Z, strap);       // diagonal até o alto da testa
+    for (let x = -2; x >= -8; x--) V.set(x, 13, GLASSES_Z, strap);
+    for (let y = 8; y <= 13; y++) V.set(8, y, GLASSES_Z, strap);                              // tira do outro lado, na borda do rosto
+    for (const s of [-1, 1]) {                                                                  // voltas pelas laterais, por fora do cabelo
+      const out = (k) => (s < 0 ? -9 - k : 8 + k), k = V.has(out(0), 13, 3) ? 1 : 0;
+      for (let i = s < 0 ? 0 : 1; i <= k; i++) V.set(out(i), 13, GLASSES_Z, strap);
+      for (let z = GLASSES_Z - 1; z >= 2; z--) V.set(out(k), 13, z, strap);
+    }
+  },
+};
+
+// ---------------------------------------------------------------------------------------
+// brincos
+// ---------------------------------------------------------------------------------------
+/** Onde o brinco se prende: camada kb (a primeira livre, para fora, a partir da cabeça) e se precisa de lóbulo. */
+function earAnchor(V, s, cfg) {
+  const out = (k) => (s < 0 ? -9 - k : 8 + k);
+  const elf = (cfg.accessories || []).includes('elfEars');
+  let kb = 0;
+  if (elf) kb = 1;   // sob a borda de baixo da orelha pontuda (ela tem voxels em k = 0..5, y >= 6)
+  else for (let y = 3; y <= 8; y++) { let n = 0; while (n < 3 && V.has(out(n), y, -1)) n++; kb = Math.max(kb, n); }
+  return { out, elf, kb, bare: !elf && kb === 0 };
+}
+
+const EAR_Z = -1;
+function hoopCells(V, out, kb, c) {
+  for (const [k, y] of [[0, 5], [1, 5], [2, 5], [0, 4], [2, 4], [0, 3], [1, 3], [2, 3]])
+    V.set(out(kb + k), y, EAR_Z, y === 5 ? mix(c, 'FFFFFF', 0.2) : y === 3 ? darken(c, 0.8) : c);
+}
+
+function earring(kind) {
+  return ({ voxels: V, side: s, cfg, skin, color1: c }) => {
+    const { out, elf, kb, bare } = earAnchor(V, s, cfg);
+    if (bare) for (let y = 6; y <= 8; y++) for (const z of [-2, -1]) V.set(out(0), y, z, y === 7 && z === -1 ? darken(skin, 0.85) : skin);   // lóbulo
+    if (kind === 'hoop') hoopCells(V, out, kb, c);
+    else if (kind === 'stud') {
+      for (const [k, y] of [[0, 5], [1, 5], [0, 4], [1, 4]]) V.set(out(kb + k), y, EAR_Z, k === 1 && y === 5 ? mix(c, 'FFFFFF', 0.45) : c);
+    } else if (kind === 'drop') {
+      for (const y of [5, 4]) V.set(out(kb), y, EAR_Z, darken(c, 0.9));
+      const gem = mix(c, 'FFFFFF', 0.25);
+      for (const [k, y] of [[0, 3], [1, 3], [0, 2], [1, 2]]) V.set(out(kb + k), y, EAR_Z, y === 3 && k === 0 ? mix(gem, 'FFFFFF', 0.4) : y === 2 ? darken(gem, 0.75) : gem);
+    } else if (kind === 'many') {
+      if (elf) {
+        // fileira ao longo da borda de baixo da orelha pontuda (a borda sobe 0,6 voxel por camada)
+        for (let k = 1; k <= 5; k++) {
+          const y0 = 6 + Math.floor(k * 0.6);
+          V.set(out(k), y0 - 1, EAR_Z, mix(c, 'FFFFFF', k % 2 ? 0.2 : 0));
+          if (k % 2) V.set(out(k), y0 - 2, EAR_Z, darken(c, 0.85));
+        }
+      } else {
+        hoopCells(V, out, kb, c);
+        for (let y = 6; y <= 8; y++) V.set(out(kb + (bare ? 1 : 0)), y, EAR_Z, y === 7 ? mix(c, 'FFFFFF', 0.3) : c);   // contas na borda
+      }
+    }
+  };
+}
+
+/** Desenhos dos brincos (um lado por chamada; peça `paired`). */
+const EARRINGS = { hoop: earring('hoop'), stud: earring('stud'), drop: earring('drop'), many: earring('many') };
+
+/** Cores padrão (campos novos da configuração). */
+const GLASSES_DEFAULT_COLOR = '2B2B33', EARRINGS_DEFAULT_COLOR = 'C9A227';
+
 // clothing.js — definições das partes de roupa e resolução dos tokens de cor.
 
 // ======================================================================================
@@ -2955,6 +3134,17 @@ function limitLegs(clip, character) {
  * @typedef {PartBase & { draw: (ctx: HeadDrawContext) => void }} HeadwearPart
  */
 /**
+ * Óculos: desenha depois do chapéu, na camada z = 8 (uma à frente do rosto, que é o plano z = 7), com a cor
+ * `glassesColor` em color1. Os voxels do chapéu têm prioridade (não são sobrescritos); elmo e capuz escondem os
+ * óculos do pacote. Deixe a abertura do olho (x -7..-3 e 2..6, y 4..8) vazada para não esconder a expressão.
+ * @typedef {PartBase & { draw: (ctx: HeadDrawContext) => void }} GlassesPart
+ */
+/**
+ * Brincos: um lado por chamada (`paired`: side -1 direito, +1 esquerdo), depois dos acessórios de cabeça e do
+ * chapéu, com a cor `earringsColor` em color1. A orelha élfica (voxels em x -9..-14, z -2..-1) já está no modelo.
+ * @typedef {PartBase & { draw: (ctx: HeadDrawContext) => void, paired?: boolean }} EarringsPart
+ */
+/**
  * Olhos em pixel art (olho direito, que é espelhado no esquerdo). Cada linha tem 4 caracteres, de fora
  * (x = -6) para dentro (x = -3); a primeira linha fica em `y` e as outras descem. Caracteres:
  * '.' pele, 'L' contorno/cílio, 'H' brilho, 'S' branco do olho, 'P' pupila, 'D' íris escura, 'M' íris,
@@ -3031,7 +3221,7 @@ function limitLegs(clip, character) {
  * @typedef {PartBase & { draw: (ctx: BodyDrawContext) => void }} BodyAccessoryPart
  */
 /**
- * @typedef {HairPart | HeadAccessoryPart | HeadwearPart | EyesPart | EyebrowsPart | MouthPart | ExpressionPart |
+ * @typedef {HairPart | HeadAccessoryPart | HeadwearPart | GlassesPart | EarringsPart | EyesPart | EyebrowsPart | MouthPart | ExpressionPart |
  *   ClothingPart | WingsPart | TailPart | CapePart | BodyAccessoryPart} PartDefinition
  */
 
@@ -3043,6 +3233,8 @@ const SLOT_BOUNDS = {
   hair:          { min: [-24, -28, -22], max: [24, 32, 18] },
   headAccessory: { min: [-16, -8, -14], max: [16, 26, 12] },
   headwear:      { min: [-20, -6, -22], max: [20, 36, 16] },
+  glasses:       { min: [-16, -8, -14], max: [16, 26, 12] },
+  earrings:      { min: [-18, -8, -14], max: [18, 26, 12] },
   wings:         { min: [-24, -18, -6], max: [24, 18, 6] },
   tail:          { min: [-16, -36, -36], max: [16, 24, 6] },
   cape:          { min: [-14, -44, -6], max: [14, 6, 6] },
@@ -3063,7 +3255,7 @@ const RECIPE_KEYS = new Set([
 ]);
 const EYE_CODES = '.LHSPDMGb';
 const EXPRESSION_EYES = ['noBottom', 'angry', 'sad'];
-const DRAWN = new Set(['hair', 'headAccessory', 'headwear', 'wings', 'tail', 'cape', 'bodyAccessory']);
+const DRAWN = new Set(['hair', 'headAccessory', 'headwear', 'glasses', 'earrings', 'wings', 'tail', 'cape', 'bodyAccessory']);
 const CLOTHING = new Set(['top', 'bottom', 'shoes', 'gloves']);
 
 // configuração e medidas de exemplo para a validação (o menor e o maior corpo: baixa/estreita e alta/larga)
@@ -3141,9 +3333,9 @@ function validatePart(slot, def) {
     if (!isFn(d.draw)) { errors.push('draw ausente (função de desenho)'); return errors; }
   }
   try {
-    if (slot === 'hair' || slot === 'headwear' || slot === 'headAccessory') {
+    if (slot === 'hair' || slot === 'headwear' || slot === 'headAccessory' || slot === 'glasses' || slot === 'earrings') {
       if (slot === 'headAccessory' && d.layer !== undefined && !Number.isFinite(d.layer)) errors.push('layer tem de ser um número');
-      for (const side of slot === 'headAccessory' && d.paired ? [-1, 1] : [undefined]) {
+      for (const side of (slot === 'headAccessory' || slot === 'earrings') && d.paired ? [-1, 1] : [undefined]) {
         const e = outside(sampleHead(d.draw, side), SLOT_BOUNDS[slot], `do encaixe ${slot}${side ? ` (lado ${side})` : ''}`);
         if (e) errors.push(e);
       }
@@ -3369,6 +3561,15 @@ builtin('gloves', [['none', 'Nenhuma'], ['leather', 'Luvas'], ['metal', 'Manopla
 builtin('headwear', [['none', 'Nenhum'], ['wizardHat', 'Chapéu de mago'], ['hunterHat', 'Chapéu de caçador'], ['hood', 'Capuz'],
   ['helmet', 'Elmo'], ['vikingHelmet', 'Elmo viking'], ['crown', 'Coroa'], ['bandana', 'Bandana']],
 (id) => ({ draw: (c) => HEADWEAR[id](c.voxels, c.color1, c.color2) }));
+
+// ---------------- óculos e brincos (facewear.js) ----------------
+// padrão 'none': configs antigas e JSONs salvos continuam idênticos. Elmo e capuz escondem os óculos.
+registerPart('glasses', { id: 'none', name: 'Nenhum', draw() {} });
+for (const [id, name] of [['round', 'Redondo'], ['square', 'Quadrado'], ['halfMoon', 'Meia-lua'], ['monocle', 'Monóculo'], ['sun', 'De sol'], ['eyepatch', 'Tapa-olho']])
+  registerPart('glasses', { id, name, random: true, draw: (c) => { if (!GLASSES_HIDDEN_BY.has(c.cfg.headwear)) GLASSES[id](c); } });
+registerPart('earrings', { id: 'none', name: 'Nenhum', paired: true, draw() {} });
+for (const [id, name] of [['hoop', 'Argola'], ['stud', 'Ponto'], ['drop', 'Pingente'], ['many', 'Vários (argolas em fileira)']])
+  registerPart('earrings', { id, name, random: true, paired: true, draw: EARRINGS[id] });
 
 // ---------------- acessórios ----------------
 // asas: um modelo por lado (side), osso AsaD / AsaE
@@ -4758,6 +4959,8 @@ function mouthShapesFromText(text) {
  * @property {(o: number | string) => number} say duração em segundos ou texto; devolve a duração prevista
  * @property {() => void} stopTalking para a fala (boca fecha)
  * @property {(name: string) => void} setExpression refaz o cache para a nova expressão
+ * @property {(cfg: object, options?: { skin?: any }) => void} refresh refaz o cache para um rosto novo (olhos, boca,
+ *   pele…: a troca de peças do personagem chama), mantendo o piscar e a fala em curso
  * @property {() => void} dispose libera as geometrias do cache
  * @property {boolean} talking
  * @property {{ blink: number, mouth: string }} state
@@ -4774,7 +4977,7 @@ function mouthShapesFromText(text) {
  */
 function createFaceLife(mesh, cfg, { skin, bake = 0, seed = 1, prewarm = true, autoBlink = true } = {}) {
   const rnd = lifeRng(seed);
-  const c = { ...cfg };
+  let c = { ...cfg };
   let cache = faceGeometries(c, skin, bake);
   const useGeometry = () => {
     const g = cache.get(state);
@@ -4852,7 +5055,11 @@ function createFaceLife(mesh, cfg, { skin, bake = 0, seed = 1, prewarm = true, a
     },
     stopTalking() { talking = false; shapes = []; state.mouth = 'closed'; useGeometry(); },
     setExpression(name) {
-      c.expression = legacyValue('expression', name);
+      life.refresh({ ...c, expression: legacyValue('expression', name) });
+    },
+    refresh(cfg, options = {}) {
+      c = { ...cfg };
+      if (options.skin) skin = options.skin;
       const old = cache;
       cache = faceGeometries(c, skin, bake);
       if (prewarm) cache.prepare();
@@ -5149,7 +5356,18 @@ function hairMesh(ctx) {
   }
   const mouth = partOrFallback('mouth', cfg.mouth);
   if (mouth.drawHead && mouth.id === cfg.mouth) mouth.drawHead(headDrawContext(ctx, H));
+  const glasses = partOrFallback('glasses', cfg.glasses), earrings = partOrFallback('earrings', cfg.earrings);
+  const wear = (glasses && glasses.id !== 'none') || (earrings && earrings.id !== 'none');
+  const beforeHat = wear ? new Map(H.cells) : null;
   partOrFallback('headwear', cfg.headwear).draw(headDrawContext(ctx, H, { colorKeys: ['headwearColor1', 'headwearColor2'] }));
+  if (wear) {
+    // óculos e brincos (depois do chapéu): os voxels do chapéu têm prioridade e voltam ao lugar no fim
+    const hat = [...H.cells].filter(([k, e]) => beforeHat.get(k) !== e);
+    const w = { ...ctx, cfg: { ...cfg, glassesColor: cfg.glassesColor || GLASSES_DEFAULT_COLOR, earringsColor: cfg.earringsColor || EARRINGS_DEFAULT_COLOR } };
+    glasses.draw(headDrawContext(w, H, { colorKeys: ['glassesColor', 'glassesColor'] }));
+    for (const side of earrings.paired ? [-1, 1] : [undefined]) earrings.draw(headDrawContext(w, H, { side, colorKeys: ['earringsColor', 'earringsColor'] }));
+    for (const [k, e] of hat) H.cells.set(k, e);
+  }
   for (const k of [...H.cells.keys()]) { const e = H.cells.get(k); if (cellInHead(e.x, e.y, e.z)) H.cells.delete(k); }
   return H.cells.size ? ctx.meshOf(H) : null;
 }
@@ -5188,6 +5406,7 @@ function tailPart(ctx) {
  */
 const SLOT_BUILDERS = {
   hair: (ctx) => headPart(ctx), headAccessory: (ctx) => headPart(ctx), headwear: (ctx) => headPart(ctx),
+  glasses: (ctx) => headPart(ctx), earrings: (ctx) => headPart(ctx),
   eyes: (ctx) => headPart(ctx), eyebrows: (ctx) => headPart(ctx), mouth: (ctx) => headPart(ctx), expression: (ctx) => headPart(ctx),
   top: (ctx) => ({ torso: torsoMeshes(ctx), arms: [armPart(ctx, -1), armPart(ctx, 1)], legs: [legPart(ctx, -1), legPart(ctx, 1)] }),
   bottom: (ctx) => ({ torso: torsoMeshes(ctx), legs: [legPart(ctx, -1), legPart(ctx, 1)], skirt: skirtPart(ctx) }),
@@ -5386,34 +5605,49 @@ function bustCells(tx0, tx1, z0, tL, size, frontColor) {
 }
 
 /**
+ * Chave do conteúdo da cabeça (rosto pintado e pele): a mesma que a fábrica `head` usa no cache.
+ * @param {Map<string, number[]>} face resultado de buildFace(cfg)
+ * @param {number[]} skin
+ * @param {number} [bake]
+ */
+function headContentKey(face, skin, bake = 0) {
+  const h = ccHasher();
+  for (const [k, c] of face) h.str(k).num(c[0]).num(c[1]).num(c[2]).item();
+  h.num(skin[0]).num(skin[1]).num(skin[2]).num(bake || 0).str('cabeca').item();
+  return 'h:' + h.key();
+}
+
+/**
  * Fábricas de geometria para context(): passam pelo cache (se houver) e registram a fonte de cada geometria (se pedido).
  * Cada geometria do cache recebe userData.cacheKey (para devolver) e userData.shapeKey (forma, para a chave dos clipes).
+ * Com `keys`, as geometrias sem cache recebem também userData.contentKey (o conteúdo: voxels e cores), que a troca de
+ * peças (swap.js) usa para não refazer uma malha que não mudou; `reuse` (contentKey → geometria) devolve uma
+ * geometria já pronta com o mesmo conteúdo em vez de gerar outra (ela sai do mapa ao ser usada).
  * @param {CharacterCache | null} cache
- * @param {{ sources?: Map<import('three').BufferGeometry, GeometrySource> | null }} [options]
+ * @param {{ sources?: Map<import('three').BufferGeometry, GeometrySource> | null, keys?: boolean,
+ *   reuse?: Map<string, import('three').BufferGeometry> | null }} [options]
  */
-function cachedGeometries(cache, { sources = null } = {}) {
+function cachedGeometries(cache, { sources = null, keys = false, reuse = null } = {}) {
+  const content = !!cache || keys || !!reuse;
   const get = (key, shapeKey, build) => {
-    const g = cache ? cache.geometries.get(key, build) : build();
-    if (cache) g.userData.cacheKey = key;
+    let g;
+    if (cache) { g = cache.geometries.get(key, build); g.userData.cacheKey = key; }
+    else if (key && reuse && reuse.has(key)) { g = reuse.get(key); reuse.delete(key); }
+    else g = build();
+    if (!cache && key) g.userData.contentKey = key;
     g.userData.shapeKey = shapeKey;
     return g;
   };
   return {
     voxels(v, bake) {
-      const [content, shape] = voxelKeys(v, !!cache);
-      const key = cache ? 'v' + bake + ':' + content : undefined;
+      const [c, shape] = voxelKeys(v, content);
+      const key = content ? 'v' + bake + ':' + c : undefined;
       const g = get(key, 'v:' + shape, () => DIRECT_GEOMETRIES.voxels(v, bake));
       if (sources) sources.set(g, { kind: 'voxels', voxels: v, key });
       return g;
     },
     head(face, skin, bake) {
-      let key;
-      if (cache) {
-        const h = ccHasher();
-        for (const [k, c] of face) h.str(k).num(c[0]).num(c[1]).num(c[2]).item();
-        h.num(skin[0]).num(skin[1]).num(skin[2]).num(bake || 0).str('cabeca').item();
-        key = 'h:' + h.key();
-      }
+      const key = content ? headContentKey(face, skin, bake) : undefined;
       // a silhueta da cabeça é a mesma para qualquer rosto (o rosto só repinta a frente plana)
       const g = get(key, 'cabeca', () => DIRECT_GEOMETRIES.head(face, skin, bake));
       if (sources) sources.set(g, { kind: 'head', skin, key });
@@ -5422,7 +5656,7 @@ function cachedGeometries(cache, { sources = null } = {}) {
     bust(tx0, tx1, z0, tL, size, frontColor) {
       const shape = ['b', tx0, tx1, z0, tL, size].join(':');
       let key;
-      if (cache) {
+      if (content) {
         const h = ccHasher().str(shape).item(), yb = Math.max(3, tL - 10);
         for (let x = tx0; x < tx1; x++) for (let y = yb; y < tL; y++) { const c = frontColor(x, y); h.int(x).int(y).num(c[0]).num(c[1]).num(c[2]).item(); }
         key = shape + ':' + h.key();
@@ -5476,6 +5710,7 @@ function clipKey(root, m, cfg) {
 //   const mixer = new THREE.AnimationMixer(p.group);
 //   mixer.clipAction(p.clips.Walk).play();     // Idle, Walk, Run, Attack, Jump, Roll, Hit, Death, Interact, Sit
 //   const vida = p.createFaceLife({ seed: 7 });   // piscar e fala; chame vida.update(dt) a cada quadro
+//   p.setPart('head', { headwear: 'wizardHat' }, { mixer });   // troca peças sem recriar (swap.js); a animação segue
 //   p.dispose();                                    // tira da cena e libera as geometrias
 //
 // Muitos personagens: createCharacter(cfg, { cache: true }) reusa as malhas de partes iguais e os clipes de
@@ -5490,13 +5725,17 @@ function clipKey(root, m, cfg) {
 function bone(name, parent, x, y, z) {
   const g = new THREE.Group(); g.name = name; g.position.set(x * S, y * S, z * S); parent.add(g); return g;
 }
-/** Cria o osso descrito por uma parte, com suas malhas e filhos (recursivo). */
-function buildPart(desc, parent) {
+/**
+ * Cria o osso descrito por uma parte, com suas malhas e filhos (recursivo). `track` (opcional) guarda o osso, as
+ * malhas dele e a posição de repouso (é o que a troca de peças usa para refazer só a parte certa).
+ */
+function buildPart(desc, parent, track) {
   if (!desc) return null;
   const g = bone(desc.name, parent, ...desc.pos);
   for (const me of desc.meshes) g.add(me);
   if (desc.hand) g.userData.hand = desc.hand.map((v) => v * S);
-  for (const f of desc.children || []) buildPart(f, g);
+  if (track) track(g, desc.meshes);
+  for (const f of desc.children || []) buildPart(f, g, track);
   return g;
 }
 
@@ -5504,18 +5743,25 @@ function buildPart(desc, parent) {
  * @typedef {object} Character
  * @property {THREE.Group} group raiz do personagem (adicione à cena)
  * @property {Record<string, THREE.AnimationClip>} clips Idle, Walk, Run, Attack (e os registrados por outros módulos)
- * @property {object} config configuração normalizada usada
+ * @property {object} config configuração normalizada usada (setPart / updateConfig a atualizam)
  * @property {object} measurements medidas do corpo em voxels
  * @property {number} heightMeters altura total aproximada
  * @property {(name: string) => void} setExpression troca só o rosto (rápido)
+ * @property {(group: 'body' | 'head' | 'face' | 'top' | 'bottom' | 'shoes' | 'gloves' | 'accessories' | 'weapons', values: object, options?: import('./swap.js').PartSwapOptions) => import('./swap.js').PartSwapResult} setPart
+ *   troca as peças de um grupo sem recriar o personagem (campos de cada grupo: PART_GROUPS). Ex.:
+ *   `p.setPart('head', { headwear: 'wizardHat' }, { mixer })`. Remonta só as malhas afetadas (os ossos ficam) e, se
+ *   a forma do corpo, a saia ou as armas mudaram, refaz os clipes: `clipsChanged` / `changedClips` no resultado; com
+ *   `{ mixer }`, as ações dos clipes que mudaram são trocadas mantendo o tempo (swapClipActions).
+ * @property {(values: object, options?: import('./swap.js').PartSwapOptions) => import('./swap.js').PartSwapResult} updateConfig
+ *   como setPart, com campos de qualquer grupo de uma vez (corpo incluído: altura, largura, pele…)
  * @property {(options?: { seed?: number, prewarm?: boolean, autoBlink?: boolean }) => import('./faceLife.js').FaceLife} createFaceLife
  *   liga piscar automático e fala ao rosto (uma vez por personagem; chamar de novo devolve a mesma)
  * @property {() => void} dispose tira da cena e libera as geometrias (as do cache voltam a ele; as próprias são descartadas)
  * @property {import('./characterCache.js').CharacterCache | null} cache cache usado (null = sem cache)
  * @property {(clip: THREE.AnimationClip) => THREE.AnimationClip} addClip
- *   acrescenta (ou substitui, pelo nome) um clipe em `clips`. Sobrevive a `equipWeapons`, que refaz os clipes do pacote.
- *   Marque `clip.userData.loop = false` nos clipes que tocam uma vez só. Com saia, um clipe cujas pernas passam do
- *   que cabe nela é copiado com as pernas limitadas (limitLegs): use o clipe devolvido.
+ *   acrescenta (ou substitui, pelo nome) um clipe em `clips`. Sobrevive a `equipWeapons` e a `setPart`, que refazem os
+ *   clipes do pacote. Marque `clip.userData.loop = false` nos clipes que tocam uma vez só. Com saia, um clipe cujas
+ *   pernas passam do que cabe nela é copiado com as pernas limitadas (limitLegs): use o clipe devolvido.
  * @property {(name: string) => boolean} removeClip remove o clipe de `clips` (mesmo um do pacote); devolve se existia
  * @property {(name: string) => boolean} hasClip diz se há um clipe com esse nome em `clips`
  */
@@ -5539,33 +5785,54 @@ function buildPart(desc, parent) {
 function createCharacter(input = {}, { bake = 0, cache = null, sources = null } = {}) {
   const cfg = normalize(input);
   const cc = cache === true ? sharedCharacterCache() : cache || null;
-  const ctx = context(cfg, cc || sources ? { bake, geometries: cachedGeometries(cc, { sources }) } : { bake });
+  // chaves de conteúdo sempre (também sem cache): a troca de peças não refaz uma malha que não mudou
+  const ctx = context(cfg, { bake, geometries: cachedGeometries(cc, { sources, keys: true }) });
   const { m, tL } = ctx;
+
+  // estado guardado para a troca de peças (swap.js): ossos por nome, malhas de cada osso, posições de repouso
+  /** @type {Map<string, THREE.Object3D>} */ const bones = new Map();
+  /** @type {Map<THREE.Object3D, THREE.Mesh[]>} */ const owned = new Map();
+  /** @type {Map<THREE.Object3D, THREE.Vector3>} */ const rest = new Map();
+  const track = (g, meshes) => { bones.set(g.name, g); owned.set(g, meshes.slice()); rest.set(g, g.position.clone()); };
 
   const root = new THREE.Group(); root.name = cfg.name || 'Personagem';
   const hips = bone('Quadril', root, 0, m.leg, 0);
   const torso = bone('Tronco', hips, 0, 0, 0);
+  track(hips, []);
 
   // a ordem abaixo é a mesma da versão original (os testes de instantâneo dependem dela)
-  for (const me of torsoMeshes(ctx)) torso.add(me);
-  buildPart(capePart(ctx), torso);
-  for (const s of [-1, 1]) buildPart(legPart(ctx, s), hips);
+  const torsoList = torsoMeshes(ctx);
+  for (const me of torsoList) torso.add(me);
+  track(torso, torsoList);
+  buildPart(capePart(ctx), torso, track);
+  for (const s of [-1, 1]) buildPart(legPart(ctx, s), hips, track);
   const skirt = skirtPart(ctx);                    // saia em sino (só com saia): as pernas ficam limitadas a ela
-  if (skirt) { buildPart(skirt.part, hips); root.userData.skirt = skirt.info; root.updateMatrixWorld(true); legLimits(root); }
-  for (const s of [-1, 1]) buildPart(armPart(ctx, s), torso);
-  const headBone = buildPart(headPart(ctx), torso);
-  for (const a of wingParts(ctx)) buildPart(a, torso);
-  buildPart(tailPart(ctx), hips);
+  if (skirt) { buildPart(skirt.part, hips, track); root.userData.skirt = skirt.info; root.updateMatrixWorld(true); legLimits(root); }
+  for (const s of [-1, 1]) buildPart(armPart(ctx, s), torso, track);
+  const headBone = buildPart(headPart(ctx), torso, track);
+  for (const a of wingParts(ctx)) buildPart(a, torso, track);
+  buildPart(tailPart(ctx), hips, track);
 
   attachWeapons(root, cfg, { bake });            // ossos ArmaD/ArmaE (precisam existir antes dos clipes)
-  // clipes acrescentados/removidos com addClip/removeClip: valem também quando `clips` é refeito (equipWeapons)
-  const edits = new Map();   // nome → AnimationClip (acrescentado) | null (removido)
-  const applyEdits = (c) => { for (const [n, v] of edits) { if (v) c[n] = v; else delete c[n]; } return c; };
+  // clipes acrescentados/removidos com addClip/removeClip: valem também quando `clips` é refeito (equipWeapons, setPart)
+  /** @type {Map<string, { original: THREE.AnimationClip, clip: THREE.AnimationClip } | null>} */
+  const edits = new Map();   // nome → clipe acrescentado (o do jogo e o usado, limitado à saia) | null (removido)
+  const applyEdits = (c) => { for (const [n, v] of edits) { if (v) c[n] = v.clip; else delete c[n]; } return c; };
+  // com saia, um clipe cujas pernas passam do que cabe nela é copiado com as pernas limitadas
+  const fitSkirt = (clip) => {
+    if (!skirtInfo(root)) return clip;
+    const own = clip.clone(); own.userData = { ...clip.userData };   // o clipe do jogo pode servir a outros personagens
+    const before = own.tracks.slice();
+    limitLegs(own, root);
+    return own.tracks.some((t, i) => t !== before[i]) ? own : clip;   // pernas dentro da saia: fica o original
+  };
+  /** @type {Record<string, THREE.AnimationClip>} */ let baseClips;   // os do pacote (createClips / cache)
   let clips, clipsKey = null;
   if (cc) {   // clipes compartilhados: cópia rasa do registro (addClip/removeClip só mexem na cópia deste personagem)
     const shared = cc.acquireClips(root, m, cfg, () => createClips(root, m, cfg));
-    clipsKey = shared.key; clips = applyEdits({ ...shared.clips });
-  } else clips = applyEdits(createClips(root, m, cfg));
+    clipsKey = shared.key; baseClips = { ...shared.clips };
+  } else baseClips = createClips(root, m, cfg);
+  clips = applyEdits({ ...baseClips });
   const mc = headBone.getObjectByName('Rosto');
   // troca só o rosto (rápido) — use no jogo para emoções e diálogos
   /** @type {import('./faceLife.js').FaceLife | null} */ let life = null;
@@ -5573,7 +5840,7 @@ function createCharacter(input = {}, { bake = 0, cache = null, sources = null } 
     name = legacyValue('expression', name);   // aceita também os nomes antigos ('feliz', 'raiva'…)
     cfg.expression = name;
     if (life) { life.setExpression(name); return; }
-    const g = headGeometry(buildFace(cfg), ctx.skin, bake);
+    const g = headGeometry(buildFace(cfg), st.ctx.skin, bake);
     dropGeometry(mc.geometry); mc.geometry = g;
   };
   // geometria do cache volta a ele; a própria é descartada
@@ -5581,7 +5848,7 @@ function createCharacter(input = {}, { bake = 0, cache = null, sources = null } 
   // criada só quando pedida: NPCs distantes não pagam pelas 12 geometrias do rosto
   const enableFaceLife = (options = {}) => {
     if (!life && cc && mc.geometry.userData.cacheKey) { dropGeometry(mc.geometry); mc.geometry = null; }   // a vida no rosto não descarta a do cache
-    return (life ??= createFaceLife(mc, cfg, { skin: ctx.skin, bake, ...options }));
+    return (life ??= createFaceLife(mc, cfg, { skin: st.ctx.skin, bake, ...options }));
   };
   let disposed = false;
   const dispose = () => {
@@ -5595,27 +5862,50 @@ function createCharacter(input = {}, { bake = 0, cache = null, sources = null } 
       if (cc && o.geometry.userData.cacheKey) cc.geometries.release(o.geometry.userData.cacheKey);   // uma referência por malha
       else if (!seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }
     });
-    if (clipsKey) cc.releaseClips(clipsKey);
+    if (clipsKey) { cc.releaseClips(clipsKey); clipsKey = null; }
   };
   const character = {
     group: root, config: cfg, measurements: m, heightMeters: (m.leg + tL + 2 + 16) * S, setExpression, createFaceLife: enableFaceLife, dispose, cache: cc,
     get clips() { return clips; },
-    set clips(c) { clips = applyEdits(c); },
+    set clips(c) {   // clipes do pacote refeitos por fora (equipWeapons de versões antigas): saem do cache
+      if (clipsKey) { cc.releaseClips(clipsKey); clipsKey = null; }
+      baseClips = { ...c }; clips = applyEdits({ ...c });
+    },
     addClip(clip) {
       if (!clip || !clip.name) throw new TypeError('addClip: o clipe precisa de um nome');
-      if (skirtInfo(root)) {
-        const own = clip.clone(); own.userData = { ...clip.userData };   // o clipe do jogo pode servir a outros personagens
-        const before = own.tracks.slice();
-        limitLegs(own, root);
-        if (own.tracks.some((t, i) => t !== before[i])) clip = own;   // pernas dentro da saia: fica o original
-      }
-      edits.set(clip.name, clip); clips[clip.name] = clip; return clip;
+      const used = fitSkirt(clip);
+      edits.set(clip.name, { original: clip, clip: used }); clips[clip.name] = used; return used;
     },
     removeClip(name) {
       const had = name in clips;
       edits.set(name, null); delete clips[name]; return had;
     },
     hasClip: (name) => Object.prototype.hasOwnProperty.call(clips, name),
+    setPart(group, values, options) {
+      checkPartGroup(group, values);
+      return character.updateConfig(values, options);   // pela propriedade: createCharacterLOD a estende
+    },
+    updateConfig(values, options) {
+      if (disposed) throw new Error('updateConfig: personagem já descartado (dispose)');
+      return updateCharacterConfig(st, values || {}, options);
+    },
+  };
+  // estado interno para swap.js
+  const st = {
+    root, hips, torso, cfg, cc, bake, bones, owned, rest, face: mc, ctx, m,
+    /** @type {Map<string, THREE.Object3D>} */ spare: new Map(),
+    life: () => life,
+    setHeight: (h) => { character.heightMeters = h; },
+    get clips() { return clips; },
+    get baseClips() { return baseClips; },
+    get clipsKey() { return clipsKey; },
+    set clipsKey(k) { clipsKey = k; },
+    setBaseClips(c, { relimit = false } = {}) {
+      baseClips = c;
+      if (relimit) for (const [n, v] of edits) if (v) edits.set(n, { original: v.original, clip: fitSkirt(v.original) });
+      clips = applyEdits({ ...c });
+    },
+    rebuildClips: (o) => swapRebuildClips(st, o),
   };
   return character;
 }
@@ -5895,13 +6185,54 @@ function generateName(s, race) {
 /** Aplica uma preferência sem deixar a lista vazia. */
 const prefer = (list, ok) => { const f = list.filter(([v]) => ok.includes(v)); return f.length ? f : list; };
 
+// ======================================================================================
+// Óculos e brincos: sorteados à parte (sorteador próprio, derivado da semente), para que o resto do NPC
+// continue idêntico ao de antes. Os pesos dependem da raça, do papel e da idade.
+// ======================================================================================
+const GLASSES_BY_ROLE = { mage: 0.22, cleric: 0.1, merchant: 0.1, noble: 0.09, hunter: 0.03, rogue: 0.06, guard: 0.02, peasant: 0.03, barbarian: 0.0 };
+const GLASSES_BY_RACE = { human: 1, elf: 0.8, fairy: 0.6, orc: 0.3, feline: 0.7, dwarf: 1.1, demon: 0.7 };
+const EARRINGS_BY_RACE = { human: 0.14, elf: 0.3, fairy: 0.35, orc: 0.3, feline: 0.2, dwarf: 0.2, demon: 0.25 };
+const EARRINGS_BY_ROLE = { rogue: 1.8, noble: 1.5, barbarian: 1.5, merchant: 1.2, guard: 0.5, cleric: 0.6, peasant: 0.7, mage: 1, hunter: 0.9 };
+/** Escolhe óculos, brincos e as cores deles para o NPC (campos novos; padrão 'none'). */
+function faceWear(seed, { race, role, age, female, accessoryColor, headwear }) {
+  const s = seededPicker(`${seed}:oculos-brincos`);
+  const out = {};
+  // óculos: elmo e capuz os escondem (nem sorteia); os de sol e o tapa-olho são para ladinos, guardas, bárbaros e orcs
+  const glassesChance = (GLASSES_BY_ROLE[role] ?? 0.05) * (GLASSES_BY_RACE[race] ?? 1) * (age === 'elder' ? 2 : age === 'young' ? 0.7 : 1);
+  const hides = headwear === 'helmet' || headwear === 'hood';
+  const rough = ['rogue', 'guard', 'barbarian'].includes(role) || race === 'orc';
+  const pickGlasses = s.weighted(rough
+    ? [['eyepatch', 3], ['sun', 2], ['monocle', 0.4], ['round', 0.6], ['square', 0.6]]
+    : role === 'mage' || age === 'elder' ? [['round', 3], ['halfMoon', 3], ['monocle', 1.5], ['square', 1], ['sun', 0.2]]
+      : role === 'noble' || role === 'merchant' ? [['monocle', 2], ['halfMoon', 2], ['round', 2], ['square', 1.5], ['sun', 0.6]]
+        : [['round', 2], ['square', 2], ['halfMoon', 1.5], ['sun', 1], ['monocle', 0.5], ['eyepatch', 0.4]]);
+  if (s.chance(glassesChance) && !hides && (OPTIONS.glasses.some(([id]) => id === pickGlasses))) {
+    out.glasses = pickGlasses;
+    out.glassesColor = s.pick(pickGlasses === 'eyepatch' || pickGlasses === 'sun' ? ['2B2B33', '1E1E24', '3A2A3A', '4A3B33'] : ['2B2B33', '3A2A3A', '6B4423', 'C9A227', 'B9C1CA', '7A1A1F']);
+  }
+  // brincos: mais em elfos, fadas e orcs (argolas), ladinos, nobres e bárbaros; fileira de argolas só em orelha pontuda
+  const earringChance = (EARRINGS_BY_RACE[race] ?? 0.15) * (EARRINGS_BY_ROLE[role] ?? 1) * (female ? 1.4 : 1) * (age === 'elder' ? 0.6 : 1) * 0.6;
+  const pointy = race === 'elf' || race === 'fairy';
+  const pickEarrings = s.weighted(pointy ? [['hoop', 2], ['stud', 2], ['drop', 3], ['many', 3]]
+    : race === 'orc' || role === 'barbarian' ? [['hoop', 5], ['stud', 2], ['drop', 1]]
+      : female ? [['hoop', 3], ['stud', 3], ['drop', 3]] : [['stud', 4], ['hoop', 3], ['drop', 1]]);
+  if (s.chance(earringChance)) {
+    out.earrings = pickEarrings;
+    const gold = ['C9A227', 'C9A227', 'B9C1CA', 'B87333', 'EFE9DC'];
+    out.earringsColor = race === 'fairy' ? accessoryColor : s.pick(gold);
+  }
+  return out;
+}
+
 /**
  * Gera uma configuração de NPC coerente com a raça (e o papel). Mesma raça + semente + opções → mesma configuração.
  * @param {string} [race] 'human' | 'elf' | 'fairy' | 'orc' | 'feline' | 'dwarf' | 'demon' (se omitida, é sorteada; os ids antigos em português também valem)
  * @param {number | string} [seed] semente do sorteio (se omitida, aleatória)
- * @param {{ role?: string, age?: 'young' | 'adult' | 'elder', gender?: 'female' | 'male', expression?: string }} [options]
+ * @param {{ role?: string, age?: 'young' | 'adult' | 'elder', gender?: 'female' | 'male', expression?: string, faceWear?: boolean }} [options]
  *   role: 'guard' | 'peasant' | 'mage' | 'merchant' | 'noble' | 'rogue' | 'cleric' | 'hunter' | 'barbarian' (os ids antigos também valem);
- *   age e gender forçam o valor (gender 'female' = corpo com seios); expression força a expressão inicial.
+ *   age e gender forçam o valor (gender 'female' = corpo com seios); expression força a expressão inicial;
+ *   faceWear: true acrescenta, de vez em quando e de forma coerente com a raça, o papel e a idade, óculos e brincos
+ *   (campos glasses/earrings e cores). Desligado por padrão: as sementes já usadas continuam dando o mesmo NPC.
  * @returns {Record<string, any>} configuração completa, aceita por createCharacter()
  */
 function randomNpc(race, seed = Math.floor(Math.random() * 4294967296), options = {}) {
@@ -5989,6 +6320,7 @@ function randomNpc(race, seed = Math.floor(Math.random() * 4294967296), options 
     ...outfitFields,
     headwear, headwearColor1: outfitFields.headwearColor1, headwearColor2: outfitFields.headwearColor2,
     accessories: [...acc],
+    ...(options.faceWear ? faceWear(seed, { race: k, role, age, female, accessoryColor, headwear }) : {}),
   };
 }
 
@@ -5996,11 +6328,11 @@ function randomNpc(race, seed = Math.floor(Math.random() * 4294967296), options 
  * Gera uma multidão variada (mesma semente → mesma multidão).
  * @param {number} n quantidade
  * @param {number | string} [seed]
- * @param {{ races?: string[], roles?: string[], raceWeights?: Record<string, number> }} [options]
+ * @param {{ races?: string[], roles?: string[], raceWeights?: Record<string, number>, faceWear?: boolean }} [options]
  *   races: raças permitidas (padrão: todas; humanos entram com peso maior); roles: papéis permitidos (padrão: o mais comum de cada raça).
  * @returns {Record<string, any>[]} lista de configurações
  */
-function crowd(n, seed = Math.floor(Math.random() * 4294967296), { races, roles, raceWeights } = {}) {
+function crowd(n, seed = Math.floor(Math.random() * 4294967296), { races, roles, raceWeights, faceWear } = {}) {
   const s = seededPicker(`multidao:${seed}`);
   const list = (races && races.length ? races : NPC_RACES).map(raceKey);
   for (const r of list) if (!RACE_TABLES[r]) throw new Error(`crowd: raça desconhecida "${r}"`);
@@ -6009,7 +6341,7 @@ function crowd(n, seed = Math.floor(Math.random() * 4294967296), { races, roles,
   for (let i = 0; i < n; i++) {
     const race = s.weighted(weights);
     const sub = Math.floor(s.r() * 4294967296);
-    out.push(randomNpc(race, sub, { role: roles && roles.length ? s.pick(roles) : undefined }));
+    out.push(randomNpc(race, sub, { role: roles && roles.length ? s.pick(roles) : undefined, faceWear }));
   }
   return out;
 }
@@ -6023,6 +6355,7 @@ function crowd(n, seed = Math.floor(Math.random() * 4294967296), { races, roles,
 //   mixer.clipAction(p.clips.Walk).play();
 //   // a cada quadro (ou a cada ~0,1 s):
 //   p.lod.update(camera);                                           // devolve o nível atual (0, 1, 2… ou -1 = escondido)
+//   p.setPart('head', { headwear: 'hood' });                        // troca de peças: os níveis reduzidos são refeitos
 //   p.dispose();                                                    // libera tudo (geometrias do cache voltam a ele)
 //
 // Nível 0 = o personagem completo (as malhas de sempre, uma por parte, rosto incluído).
@@ -6077,8 +6410,27 @@ function createCharacterLOD(input = {}, options = {}) {
   const p = createCharacter(input, { bake: o.bake || 0, cache, sources });
   const lod = buildLOD(p, sources, o);
   sources.clear();   // os voxels não ficam presos ao personagem
+  // troca de peças: refaz todas as partes (o reduzido de cada osso precisa dos voxels de todas; as malhas que não
+  // mudaram vêm do cache ou são reaproveitadas) e, se algo mudou, os níveis reduzidos, no mesmo objeto `lod`
+  const update = p.updateConfig;
+  p.updateConfig = (values, options = {}) => {
+    const src = new Map();
+    const r = update(values, { ...options, all: true, sources: src });
+    if (r.meshes.length) {
+      const level = lod.level;
+      for (const sm of root(p).children.filter((c) => c.isSkinnedMesh && /^LOD\d+$/.test(c.name))) {
+        sm.removeFromParent();
+        const k = sm.geometry.userData.cacheKey;
+        if (cache && k) cache.geometries.release(k); else sm.geometry.dispose();
+      }
+      buildLOD(p, src, { ...o, level: level === -2 ? 0 : level }, lod);
+    }
+    src.clear();
+    return r;
+  };
   return Object.assign(p, { lod });
 }
+const root = (p) => p.group;
 
 // ======================================================================================
 // montagem dos níveis
@@ -6152,9 +6504,10 @@ function reduced(B, f) {
  * @param {import('./character.js').Character} p
  * @param {Map<THREE.BufferGeometry, import('./characterCache.js').GeometrySource>} sources
  * @param {typeof LOD_DEFAULTS & LODOptions} o
+ * @param {object} [target] objeto que recebe o LOD (a troca de peças refaz os níveis no mesmo objeto)
  * @returns {CharacterLOD}
  */
-function buildLOD(p, sources, o) {
+function buildLOD(p, sources, o, target = {}) {
   const root = p.group, cache = p.cache;
   if (o.factors.length < o.distances.length) throw new Error('createCharacterLOD: um fator (factors) por distância');
   // partes com fonte (nível 0) agrupadas por osso; o resto (armas) fica em todos os níveis
@@ -6206,7 +6559,7 @@ function buildLOD(p, sources, o) {
 
   const count = levels.length + 1;
   const pos = new THREE.Vector3(), here = new THREE.Vector3();
-  const lod = {
+  const lod = Object.assign(target, {
     level: -2,
     count,
     distances: o.distances.slice(),
@@ -6235,7 +6588,7 @@ function buildLOD(p, sources, o) {
       lod.setLevel(lod.levelFor(pos.distanceTo(here)));
       return lod.level;
     },
-  };
+  });
   lod.setLevel(o.level ?? 0);
   return lod;
 }

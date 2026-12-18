@@ -54,7 +54,7 @@ export function extraRandomParts(slot: PartSlot, race?: string): Array<{
  * não existe (`fallback`) e o que precisa ser remontado quando a peça muda (`rebuilds`: malhas/ossos),
  * para a futura troca de equipamento.
  * @typedef {'hair' | 'headAccessory' | 'headwear' | 'eyes' | 'eyebrows' | 'mouth' | 'expression' |
- *   'top' | 'bottom' | 'shoes' | 'gloves' | 'wings' | 'tail' | 'cape' | 'bodyAccessory'} PartSlot
+ *   'glasses' | 'earrings' | 'top' | 'bottom' | 'shoes' | 'gloves' | 'wings' | 'tail' | 'cape' | 'bodyAccessory'} PartSlot
  */
 /**
  * @typedef {object} SlotInfo
@@ -76,7 +76,7 @@ export function isPackagePart(slot: any, id: any): boolean;
  * não existe (`fallback`) e o que precisa ser remontado quando a peça muda (`rebuilds`: malhas/ossos),
  * para a futura troca de equipamento.
  */
-export type PartSlot = "hair" | "headAccessory" | "headwear" | "eyes" | "eyebrows" | "mouth" | "expression" | "top" | "bottom" | "shoes" | "gloves" | "wings" | "tail" | "cape" | "bodyAccessory";
+export type PartSlot = "hair" | "headAccessory" | "headwear" | "eyes" | "eyebrows" | "mouth" | "expression" | "glasses" | "earrings" | "top" | "bottom" | "shoes" | "gloves" | "wings" | "tail" | "cape" | "bodyAccessory";
 export type SlotInfo = {
     /**
      * campo da configuração
