@@ -103,127 +103,8 @@ declare namespace POSES {
         export { run_1 as run };
         let swing_1: number;
         export { swing_1 as swing };
-        export namespace attack_1 {
-            let dur_1: number;
-            export { dur_1 as dur };
-            let keys_1: ({
-                t: number;
-                hold: boolean;
-                p?: undefined;
-                shortP?: undefined;
-                D?: undefined;
-                y?: undefined;
-            } | {
-                t: number;
-                p: {
-                    Tronco: number[];
-                    Cabeca: number[];
-                    PernaD?: undefined;
-                    PernaE?: undefined;
-                    Capa?: undefined;
-                };
-                shortP: {
-                    Cabeca: number[];
-                };
-                D: {
-                    hand: number[];
-                    mid: boolean;
-                    chin: number;
-                    tip: number[];
-                    edge: number[];
-                    short: {
-                        chin: number;
-                        hand: number[];
-                        tip: number[];
-                        edge: number[];
-                    };
-                };
-                hold?: undefined;
-                y?: undefined;
-            } | {
-                t: number;
-                p: {
-                    Tronco: number[];
-                    Cabeca: number[];
-                    PernaD: number[];
-                    PernaE: number[];
-                    Capa?: undefined;
-                };
-                shortP: {
-                    Cabeca: number[];
-                };
-                D: {
-                    hand: number[];
-                    mid: boolean;
-                    chin: number;
-                    tip: number[];
-                    edge: number[];
-                    short: {
-                        chin: number;
-                        hand: number[];
-                        tip: number[];
-                        edge: number[];
-                    };
-                };
-                hold?: undefined;
-                y?: undefined;
-            } | {
-                t: number;
-                y: number;
-                p: {
-                    Tronco: number[];
-                    Cabeca: number[];
-                    PernaD: number[];
-                    PernaE: number[];
-                    Capa?: undefined;
-                };
-                shortP: {
-                    Cabeca: number[];
-                };
-                D: {
-                    hand: number[];
-                    mid: boolean;
-                    chin: number;
-                    tip: number[];
-                    edge: number[];
-                    short: {
-                        chin: number;
-                        hand: number[];
-                        tip: number[];
-                        edge: number[];
-                    };
-                };
-                hold?: undefined;
-            } | {
-                t: number;
-                y: number;
-                p: {
-                    Tronco: number[];
-                    Cabeca: number[];
-                    PernaD: number[];
-                    PernaE: number[];
-                    Capa: number[];
-                };
-                shortP: {
-                    Cabeca: number[];
-                };
-                D: {
-                    hand: number[];
-                    mid: boolean;
-                    tip: number[];
-                    edge: number[];
-                    short: {
-                        chin: number;
-                        hand: number[];
-                        tip: number[];
-                        edge: number[];
-                    };
-                };
-                hold?: undefined;
-            })[];
-            export { keys_1 as keys };
-        }
-        export { attack_1 as attack };
+        export { STRIKE_SWORD as attack };
+        export { ACTIONS_2H as actions };
     }
     namespace axe2H {
         export namespace hold_2 {
@@ -240,80 +121,8 @@ declare namespace POSES {
         export { run_2 as run };
         let swing_2: number;
         export { swing_2 as swing };
-        export namespace attack_2 {
-            let dur_2: number;
-            export { dur_2 as dur };
-            let keys_2: ({
-                t: number;
-                hold: boolean;
-                p?: undefined;
-                shortP?: undefined;
-                D?: undefined;
-                y?: undefined;
-            } | {
-                t: number;
-                p: {
-                    Tronco: number[];
-                    Cabeca: number[];
-                    PernaD?: undefined;
-                    PernaE?: undefined;
-                    Capa?: undefined;
-                };
-                shortP: {
-                    Cabeca: number[];
-                };
-                D: any;
-                hold?: undefined;
-                y?: undefined;
-            } | {
-                t: number;
-                p: {
-                    Tronco: number[];
-                    Cabeca: number[];
-                    PernaD: number[];
-                    PernaE: number[];
-                    Capa?: undefined;
-                };
-                shortP: {
-                    Cabeca: number[];
-                };
-                D: any;
-                hold?: undefined;
-                y?: undefined;
-            } | {
-                t: number;
-                y: number;
-                p: {
-                    Tronco: number[];
-                    Cabeca: number[];
-                    PernaD: number[];
-                    PernaE: number[];
-                    Capa?: undefined;
-                };
-                shortP: {
-                    Cabeca: number[];
-                };
-                D: any;
-                hold?: undefined;
-            } | {
-                t: number;
-                y: number;
-                p: {
-                    Tronco: number[];
-                    Cabeca: number[];
-                    PernaD: number[];
-                    PernaE: number[];
-                    Capa: number[];
-                };
-                shortP: {
-                    Cabeca: number[];
-                };
-                D: any;
-                hold?: undefined;
-            })[];
-            export { keys_2 as keys };
-        }
-        export { attack_2 as attack };
+        export { STRIKE_AXE as attack };
+        export { ACTIONS_2H as actions };
     }
     namespace spear {
         export namespace hold_3 {
@@ -338,10 +147,10 @@ declare namespace POSES {
         export { run_3 as run };
         let swing_3: number;
         export { swing_3 as swing };
-        export namespace attack_3 {
-            let dur_3: number;
-            export { dur_3 as dur };
-            let keys_3: ({
+        export namespace attack_1 {
+            let dur_1: number;
+            export { dur_1 as dur };
+            let keys_1: ({
                 t: number;
                 hold: boolean;
                 p: {
@@ -390,9 +199,9 @@ declare namespace POSES {
                 };
                 hold?: undefined;
             })[];
-            export { keys_3 as keys };
+            export { keys_1 as keys };
         }
-        export { attack_3 as attack };
+        export { attack_1 as attack };
     }
     namespace dagger {
         export namespace hold_4 {
@@ -417,10 +226,10 @@ declare namespace POSES {
         export { run_4 as run };
         let swing_4: number;
         export { swing_4 as swing };
-        export namespace attack_4 {
-            let dur_4: number;
-            export { dur_4 as dur };
-            let keys_4: ({
+        export namespace attack_2 {
+            let dur_2: number;
+            export { dur_2 as dur };
+            let keys_2: ({
                 t: number;
                 hold: boolean;
                 p: {
@@ -466,9 +275,9 @@ declare namespace POSES {
                 };
                 hold?: undefined;
             })[];
-            export { keys_4 as keys };
+            export { keys_2 as keys };
         }
-        export { attack_4 as attack };
+        export { attack_2 as attack };
     }
     namespace wand {
         export namespace hold_5 {
@@ -493,10 +302,10 @@ declare namespace POSES {
         export { run_5 as run };
         let swing_5: number;
         export { swing_5 as swing };
-        export namespace attack_5 {
-            let dur_5: number;
-            export { dur_5 as dur };
-            let keys_5: ({
+        export namespace attack_3 {
+            let dur_3: number;
+            export { dur_3 as dur };
+            let keys_3: ({
                 t: number;
                 hold: boolean;
                 p?: undefined;
@@ -545,9 +354,9 @@ declare namespace POSES {
                 };
                 hold?: undefined;
             })[];
-            export { keys_5 as keys };
+            export { keys_3 as keys };
         }
-        export { attack_5 as attack };
+        export { attack_3 as attack };
     }
     namespace staff {
         export namespace hold_6 {
@@ -572,10 +381,10 @@ declare namespace POSES {
         export { run_6 as run };
         let swing_6: number;
         export { swing_6 as swing };
-        export namespace attack_6 {
-            let dur_6: number;
-            export { dur_6 as dur };
-            let keys_6: ({
+        export namespace attack_4 {
+            let dur_4: number;
+            export { dur_4 as dur };
+            let keys_4: ({
                 t: number;
                 hold: boolean;
                 y?: undefined;
@@ -616,9 +425,9 @@ declare namespace POSES {
                 };
                 hold?: undefined;
             })[];
-            export { keys_6 as keys };
+            export { keys_4 as keys };
         }
-        export { attack_6 as attack };
+        export { attack_4 as attack };
     }
     namespace crossbow {
         export namespace hold_7 {
@@ -726,10 +535,10 @@ declare namespace POSES {
         }
         let swing_7: number;
         export { swing_7 as swing };
-        export namespace attack_7 {
-            let dur_7: number;
-            export { dur_7 as dur };
-            let keys_7: ({
+        export namespace attack_5 {
+            let dur_5: number;
+            export { dur_5 as dur };
+            let keys_5: ({
                 t: number;
                 hold: boolean;
                 aim?: undefined;
@@ -759,9 +568,9 @@ declare namespace POSES {
                 hold?: undefined;
                 aim?: undefined;
             })[];
-            export { keys_7 as keys };
+            export { keys_5 as keys };
         }
-        export { attack_7 as attack };
+        export { attack_5 as attack };
     }
     namespace shield {
         export namespace hold_8 {
@@ -816,10 +625,10 @@ declare namespace POSES {
         }
         let swing_8: number;
         export { swing_8 as swing };
-        export namespace attack_8 {
-            let dur_8: number;
-            export { dur_8 as dur };
-            let keys_8: ({
+        export namespace attack_6 {
+            let dur_6: number;
+            export { dur_6 as dur };
+            let keys_6: ({
                 t: number;
                 hold: boolean;
                 p: {
@@ -874,9 +683,9 @@ declare namespace POSES {
                 };
                 hold?: undefined;
             })[];
-            export { keys_8 as keys };
+            export { keys_6 as keys };
         }
-        export { attack_8 as attack };
+        export { attack_6 as attack };
     }
     namespace bow {
         export namespace hold_9 {
@@ -999,4 +808,74 @@ declare namespace GUARD_2H_RUN {
         export { edge_18 as edge };
     }
     export { short_6 as short };
+}
+declare namespace STRIKE_SWORD {
+    let dur_7: number;
+    export { dur_7 as dur };
+    export let impact: number;
+    export namespace arc {
+        export let from: number[];
+        export let to: number[];
+        export namespace short_7 {
+            let from_1: number[];
+            export { from_1 as from };
+            let to_1: number[];
+            export { to_1 as to };
+        }
+        export { short_7 as short };
+    }
+    let keys_7: any[];
+    export { keys_7 as keys };
+}
+declare namespace ACTIONS_2H {
+    namespace Roll {
+        let ground: boolean;
+    }
+    namespace Death {
+        let ground_1: boolean;
+        export { ground_1 as ground };
+    }
+    namespace Sit {
+        export namespace D_15 {
+            let hand_30: number[];
+            export { hand_30 as hand };
+            let mid_5: boolean;
+            export { mid_5 as mid };
+            let tip_30: number[];
+            export { tip_30 as tip };
+            let edge_19: number[];
+            export { edge_19 as edge };
+            export namespace short_8 {
+                let hand_31: number[];
+                export { hand_31 as hand };
+                let tip_31: number[];
+                export { tip_31 as tip };
+            }
+            export { short_8 as short };
+        }
+        export { D_15 as D };
+        export let until: number;
+    }
+}
+declare namespace STRIKE_AXE {
+    let dur_8: number;
+    export { dur_8 as dur };
+    let impact_1: number;
+    export { impact_1 as impact };
+    export namespace arc_1 {
+        let from_2: number[];
+        export { from_2 as from };
+        let to_2: number[];
+        export { to_2 as to };
+        export namespace short_9 {
+            let from_3: number[];
+            export { from_3 as from };
+            let to_3: number[];
+            export { to_3 as to };
+        }
+        export { short_9 as short };
+    }
+    export { arc_1 as arc };
+    let keys_8: any[];
+    export { keys_8 as keys };
 }

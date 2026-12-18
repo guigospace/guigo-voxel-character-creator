@@ -204,5 +204,24 @@ ok('fábricas do pacote têm nome e prioridade (base 0, actions 10, weapons 100)
   ok('rig estranho: trilhas descartadas, clipe vazio ignorado, ambos com aviso');
 }
 
+// ---- suavização por chave (ease) em clip() ----
+{
+  P.registerClips(({ clip }) => ({
+    Lin: clip('Lin', 1, [{ t: 0, p: { Tronco: [0, 0, 0] } }, { t: 1, y: -0.1, p: { Tronco: [90, 0, 0] } }], false),
+    Out: clip('Out', 1, [{ t: 0, p: { Tronco: [0, 0, 0] } }, { t: 1, ease: 'out', y: -0.1, p: { Tronco: [90, 0, 0] } }], false),
+  }), { name: 'teste-ease' });
+  const c = P.createCharacter(P.DEFAULT_CONFIG);
+  const trilha = (nome, osso) => c.clips[nome].tracks.find((t) => t.name === osso);
+  const ang = (nome, t) => 2 * Math.asin(trilha(nome, 'Tronco.quaternion').createInterpolant().evaluate(t)[0]) * 180 / Math.PI;
+  assert.equal(trilha('Lin', 'Tronco.quaternion').times.length, 2);            // sem ease: as chaves como estão
+  assert.ok(Math.abs(ang('Lin', 0.5) - 45) < 1e-3);
+  assert.ok(trilha('Out', 'Tronco.quaternion').times.length > 2);              // com ease: chaves intermediárias
+  assert.ok(Math.abs(ang('Out', 0.5) - 67.5) < 1e-3 && Math.abs(ang('Out', 1) - 90) < 1e-3);   // 'out' = 1 − (1 − u)²
+  const y = (nome, t) => trilha(nome, 'Quadril.position').createInterpolant().evaluate(t)[1];
+  assert.ok(Math.abs((y('Out', 0.5) - y('Out', 0)) / (y('Out', 1) - y('Out', 0)) - 0.75) < 1e-4);
+  P.unregisterClips('teste-ease');
+  ok('clip(): ease por chave suaviza o trecho (ângulos e quadril); sem ease, nada muda');
+}
+
 soltar();
 console.log(`\n${n} verificações ok`);
