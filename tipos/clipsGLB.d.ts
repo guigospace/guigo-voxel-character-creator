@@ -1,7 +1,7 @@
 /**
  * @typedef {object} LoadClipsOptions
  * @property {{ group: import('three').Object3D }} [character] Personagem de destino: as trilhas de ossos que ele não tem são descartadas (com aviso). Sem ele, vale a lista de ossos do pacote.
- *   Com saia em painéis, os clipes que não animam os painéis (SaiaF/T/D/E) ganham as trilhas derivadas das pernas (addSkirtTracks).
+ *   Com saia, as pernas dos clipes são limitadas ao que cabe nela (limitLegs).
  * @property {(message: string) => void} [onWarning] Recebe cada aviso (padrão: `console.warn`).
  * @property {boolean} [loop=true] Valor de `clip.userData.loop` dos clipes lidos que não o definem (`false` = toca uma vez).
  */
@@ -19,7 +19,7 @@ export function loadClipsFromGLB(source: ArrayBuffer | ArrayBufferView | string,
 export type LoadClipsOptions = {
     /**
      * Personagem de destino: as trilhas de ossos que ele não tem são descartadas (com aviso). Sem ele, vale a lista de ossos do pacote.
-     * Com saia em painéis, os clipes que não animam os painéis (SaiaF/T/D/E) ganham as trilhas derivadas das pernas (addSkirtTracks).
+     * Com saia, as pernas dos clipes são limitadas ao que cabe nela (limitLegs).
      */
     character?: {
         group: import("three").Object3D;

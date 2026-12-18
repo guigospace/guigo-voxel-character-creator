@@ -72,14 +72,16 @@ export type ClipContext = {
      */
     isFairy: boolean;
     /**
-     * Saia em painéis (comprimento, forma), ou null. As trilhas
-     * dos painéis (SaiaF/T/D/E) são acrescentadas depois, a partir das pernas: a fábrica não precisa animá-los.
+     * Saia (comprimento, forma e `limits`), ou null. As pernas de
+     * todos os clipes são limitadas depois ao que cabe na saia (limitLegs): a fábrica pode usar `skirt.limits` para
+     * já nascer com o passo certo, como Walk e Run.
      */
     skirt: import("../skirt.js").SkirtInfo | null;
     /**
-     * Fator do passo (ângulo das pernas) em Walk e Run: 1, ou `SKIRT_SETTINGS.longStep` nos vestidos longos.
+     * Balanço de pernas (graus) que cabe na saia: `stride(28)` é 28 sem saia,
+     * ou o menor entre 28 e os limites para a frente e para trás.
      */
-    stride: number;
+    stride: (deg: number) => number;
 };
 /**
  * Chave de animação passada a `ctx.clip`.

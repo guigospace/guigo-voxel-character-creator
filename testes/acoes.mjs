@@ -8,11 +8,11 @@
 //    (y < -1 voxel falha);
 //  - Death e Sit terminam com o corpo apoiado no chão (ponto mais baixo entre -0,5 e +1 voxel);
 //  - Jump, Roll, Hit e Interact terminam de pé (ponto mais baixo no chão e Quadril na altura do repouso).
-// Saias (painéis SaiaF/T/D/E, src/skirt.js): para as 5 saias × humano, anão, fada e orc × 3 alturas, em todos os
-// clipes (os de base e os de ação), a 60 quadros/s:
-//  - perna × saia: a coxa não sai da saia acima da barra mais que 1 voxel (createSkirtMeter);
-//  - os painéis não atravessam o chão mais que 1,1 voxel (o encosto é amostrado a 60 quadros/s e, num quadro
-//    isolado entre duas amostras, o painel que gira para longe do chão ainda raspa um pouco: babados no Sit e no Roll).
+// Saias (uma peça em sino no Quadril, src/skirt.js; as pernas são limitadas ao que cabe nela): para as 5 saias ×
+// humano, anão, fada e orc × 3 alturas, em todos os clipes (os de base e os de ação), a 60 quadros/s:
+//  - perna × saia: a perna não sai da saia entre a barra e a cintura (createSkirtMeter; tolerância de 1/4 de voxel,
+//    entre duas chaves limitadas a perna pode passar um pouco do limite);
+//  - a saia não atravessa o chão mais que 1 voxel.
 //   node testes/acoes.mjs [--saia shortSkirt,longSkirt] [--sem-saias]
 // O módulo é carregado por este teste; quem integra o liga em src/index.js.
 
@@ -92,8 +92,8 @@ if (!args['sem-saias']) {
     const medidor = createSkirtMeter(p);
     if (!medidor) { falhas.push(`${id}: sem saia`); continue; }
     const paineis = [];
-    p.group.traverse((o) => { if (o.isMesh && /^Saia[FTDE]$/.test(o.parent?.name)) paineis.push(o); });
-    if (paineis.length !== 4) falhas.push(`${id}: ${paineis.length} painéis (esperado 4)`);
+    p.group.traverse((o) => { if (o.isMesh && o.parent?.name === 'Saia') paineis.push(o); });
+    if (paineis.length !== 1) falhas.push(`${id}: ${paineis.length} malhas na saia (esperado 1)`);
     const pior = { saia: -Infinity, chao: Infinity };
     for (const [nome, c] of Object.entries(p.clips)) {
       if (args.clipe && !clipes.includes(nome)) continue;
@@ -114,8 +114,8 @@ if (!args['sem-saias']) {
       mixer.stopAllAction(); mixer.uncacheRoot(p.group);
       p.group.traverse((o) => { if (o.name && o.name !== p.group.name) o.quaternion.identity(); });
       p.group.getObjectByName('Quadril').position.set(0, p.measurements.leg * VOXEL, 0);
-      if (saiaMax > VOXEL + 1e-6) falhas.push(`${id} ${nome}: a perna sai da saia ${(saiaMax / VOXEL).toFixed(2)} voxel (quadro ${fSaia})`);
-      if (chao < -1.1 * VOXEL) falhas.push(`${id} ${nome}: painel da saia atravessa o chão ${(chao / VOXEL).toFixed(2)} voxel (quadro ${fChao})`);
+      if (saiaMax > 0.25 * VOXEL + 1e-6) falhas.push(`${id} ${nome}: a perna sai da saia ${(saiaMax / VOXEL).toFixed(2)} voxel (quadro ${fSaia})`);
+      if (chao < -VOXEL) falhas.push(`${id} ${nome}: a saia atravessa o chão ${(chao / VOXEL).toFixed(2)} voxel (quadro ${fChao})`);
       pior.saia = Math.max(pior.saia, saiaMax); pior.chao = Math.min(pior.chao, chao);
     }
     linhasSaia.push(`${id.padEnd(28)} perna×saia ${(pior.saia / VOXEL).toFixed(2)}  chão ${(pior.chao / VOXEL).toFixed(2)}`);

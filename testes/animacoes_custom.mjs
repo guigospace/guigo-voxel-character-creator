@@ -178,24 +178,32 @@ ok('fábricas do pacote têm nome e prioridade (base 0, actions 10, weapons 100)
   assert.ok(Math.abs(comAsas.Walk.duration - 1) < 1e-6);
   assert.equal(comAsas.Walk.userData.loop, true);
   ok('GLB exportado pelo pacote: lê Walk e Jump com todas as trilhas');
-  // saia em painéis: SaiaF/T/D/E saem no GLB e voltam iguais; um GLB só com as pernas ganha os painéis ao ler
+  // saia: as pernas de um GLB (ou de addClip) ficam limitadas ao que cabe nela; as do pacote já vêm limitadas
   {
     const saia = P.createCharacter({ ...P.DEFAULT_CONFIG, bottom: 'longSkirt' });
-    const paineis = (c) => c.tracks.filter((t) => /^Saia[FTDE]\.quaternion$/.test(t.name)).map((t) => t.name).sort();
-    assert.deepEqual(paineis(saia.clips.Walk), ['SaiaD.quaternion', 'SaiaE.quaternion', 'SaiaF.quaternion', 'SaiaT.quaternion']);
-    const lidos = await P.loadClipsFromGLB(await exportar(saia, ['Walk', 'Sit']), { character: saia });
-    for (const nm of ['Walk', 'Sit']) {
-      assert.deepEqual(paineis(lidos[nm]), paineis(saia.clips[nm]), nm);
-      const a = lidos[nm].tracks.find((t) => t.name === 'SaiaF.quaternion'), b = saia.clips[nm].tracks.find((t) => t.name === 'SaiaF.quaternion');
-      assert.equal(a.times.length, b.times.length);
-      assert.ok(a.values.every((v, i) => Math.abs(v - b.values[i]) < 1e-5), nm + ': SaiaF difere');
-    }
-    const soPernas = saia.clips.Walk.clone(); soPernas.tracks = soPernas.tracks.filter((t) => !t.name.startsWith('Saia'));
-    const semSaia = { group: saia.group, clips: { Walk: soPernas } };
-    const relidos = await P.loadClipsFromGLB(await exportar(semSaia, ['Walk']), { character: saia });
-    assert.equal(paineis(relidos.Walk).length, 4);
+    const lim = saia.group.userData.skirt.limits;
+    assert.ok(lim && lim.forward > 0 && lim.forward < 20, JSON.stringify(lim));
+    const balanco = (c) => {
+      let max = 0;
+      for (const [n, side] of [['PernaD', -1], ['PernaE', 1]]) {
+        const t = c.tracks.find((x) => x.name === n + '.quaternion');
+        for (let i = 0; t && i < t.values.length; i += 4) {
+          const a = P.legAngles(new THREE.Quaternion().fromArray(t.values, i), side);
+          max = Math.max(max, a.swing / (a.swing >= 0 ? lim.forward : lim.back));
+        }
+      }
+      return max;
+    };
+    assert.ok(balanco(saia.clips.Walk) <= 1 + 1e-3 && balanco(saia.clips.Sit) <= 1 + 1e-3);
+    const largo = new THREE.AnimationClip('Passo', 1, [new THREE.QuaternionKeyframeTrack('PernaD.quaternion', [0, 1],
+      [...new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.8, 0, 0)).toArray(), 0, 0, 0, 1])]);
+    const semSaia = P.createCharacter(P.DEFAULT_CONFIG);
+    const lidos = await P.loadClipsFromGLB(await exportar({ group: semSaia.group, clips: { Passo: largo } }, ['Passo']), { character: saia });
+    assert.ok(balanco(lidos.Passo) <= 1 + 1e-3, String(balanco(lidos.Passo)));
+    const meu = saia.addClip(largo);
+    assert.ok(meu !== largo && balanco(meu) <= 1 + 1e-3 && balanco(largo) > 2);   // o original não muda
     assert.equal(avisos.length, 0);
-    ok('saia em painéis: as trilhas SaiaF/T/D/E vão e voltam no GLB; um GLB sem elas as ganha das pernas');
+    ok(`saia: pernas limitadas ao sino (vestido longo: ${lim.forward}° à frente) nos clipes do pacote, no GLB e em addClip`);
   }
   // para um personagem sem asas: trilhas AsaD/AsaE descartadas com aviso
   const semAsas = P.createCharacter(P.DEFAULT_CONFIG);

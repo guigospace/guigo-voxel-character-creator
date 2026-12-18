@@ -1,5 +1,4 @@
 export { createCharacter } from "./character.js";
-export { validateAnimation } from "./validation.js";
 export { loadClipsFromGLB } from "./clipsGLB.js";
 export * from "./weapons/index.js";
 export { createCharacterLOD } from "./lod.js";
@@ -23,7 +22,8 @@ export type HeadDrawContext = import("./parts/registry.js").HeadDrawContext;
 export type BodyDrawContext = import("./parts/registry.js").BodyDrawContext;
 export { OPTIONS, PALETTES, OUTFITS, outfit, DEFAULT_CONFIG, RACES, CHARACTERS, normalize, randomConfig } from "./options.js";
 export { registerClips, unregisterClips, listClipFactories, createClips } from "./animations/base.js";
-export { addSkirtTracks, skirtInfo, skirtRotations, SKIRT_SETTINGS, SKIRT_BONES } from "./skirt.js";
+export { validateAnimation, createSkirtMeter } from "./validation.js";
+export { limitLegs, legLimits, limitLegQuaternion, legAngles, skirtInfo, SKIRT_SETTINGS, SKIRT_BONES } from "./skirt.js";
 export { createFaceLife, mouthShapesFromText } from "./faceLife.js";
 export { randomNpc, crowd, NPC_RACES, NPC_ROLES } from "./npc.js";
 export { LEGACY_KEYS, LEGACY_VALUES, fromLegacy, legacyValue } from "./legacyConfig.js";

@@ -10,7 +10,7 @@
 
 import * as THREE from 'three';
 import { S } from '../common.js';
-import { addSkirtTracks, skirtInfo, SKIRT_SETTINGS } from '../skirt.js';
+import { limitLegs, skirtInfo } from '../skirt.js';
 
 const CLIP_BONES = ['Quadril', 'Tronco', 'Cabeca', 'BracoD', 'BracoE', 'AntebracoD', 'AntebracoE', 'PernaD', 'PernaE', 'Capa', 'AsaD', 'AsaE', 'Rabo'];
 /** Ossos que a fábrica pode animar (existem conforme o personagem: Capa, Asa*, Rabo e Arma* são opcionais). */
@@ -33,9 +33,11 @@ const ALL_BONES = [...CLIP_BONES, 'ArmaD', 'ArmaE'];
  * @property {(t: number, fast?: boolean) => Record<string, number[]>} wings Pose de bater de asas (`AsaD`/`AsaE`) na fase `t` (0..1); `fast` bate rápido (fadas). Inclua com `...wings(f)` em `p`.
  * @property {(t: number, f?: number) => Record<string, number[]>} tail Pose de balanço do rabo na fase `t` (0..1) com frequência `f`. Inclua com `...tail(f)` em `p`.
  * @property {boolean} isFairy Verdadeiro se as asas são de fada (batem rápido).
- * @property {import('../skirt.js').SkirtInfo | null} skirt Saia em painéis (comprimento, forma), ou null. As trilhas
- *   dos painéis (SaiaF/T/D/E) são acrescentadas depois, a partir das pernas: a fábrica não precisa animá-los.
- * @property {number} stride Fator do passo (ângulo das pernas) em Walk e Run: 1, ou `SKIRT_SETTINGS.longStep` nos vestidos longos.
+ * @property {import('../skirt.js').SkirtInfo | null} skirt Saia (comprimento, forma e `limits`), ou null. As pernas de
+ *   todos os clipes são limitadas depois ao que cabe na saia (limitLegs): a fábrica pode usar `skirt.limits` para
+ *   já nascer com o passo certo, como Walk e Run.
+ * @property {(deg: number) => number} stride Balanço de pernas (graus) que cabe na saia: `stride(28)` é 28 sem saia,
+ *   ou o menor entre 28 e os limites para a frente e para trás.
  */
 
 /**
@@ -154,7 +156,8 @@ export function createClips(root, m, cfg = {}) {
   const isFairy = has('AsaD') && root.getObjectByName('AsaD').children[0]?.geometry.groups.length > 1;
   const bones = ALL_BONES.filter(has);
   const skirt = skirtInfo(root);
-  const stride = skirt && skirt.length >= SKIRT_SETTINGS.longLength ? SKIRT_SETTINGS.longStep : 1;
+  const lim = skirt && skirt.limits;
+  const stride = (deg) => (lim ? Math.min(deg, lim.forward, lim.back) : deg);
   const ctx = { root, m, cfg, has, bones, baseY, clip, wings, tail, isFairy, skirt, stride };
   const out = {}, owner = {};
   for (const f of FACTORIES) {
@@ -169,7 +172,7 @@ export function createClips(root, m, cfg = {}) {
       out[n] = c; owner[n] = f;
     }
   }
-  if (skirt) for (const c of Object.values(out)) addSkirtTracks(c, root);   // painéis da saia, derivados das pernas
+  if (skirt) for (const c of Object.values(out)) limitLegs(c, root);   // pernas dentro da saia
   return out;
 }
 
@@ -206,9 +209,10 @@ registerClips(({ clip, wings, tail, isFairy, stride }) => {
   ];
   return {
     Idle: clip('Idle', 2, idle),
-    // vestidos longos (stride < 1): passo mais curto, para a frente da saia não precisar abrir demais
-    Walk: clip('Walk', 1, step(1, 28 * stride, 17, 12, 0.02, 0, 14)),
-    Run: clip('Run', 0.66, step(0.66, 45 * stride, 40, 70, 0.035, 10, 34)),
+    // com saia, o passo é o que cabe nela (vestido longo: passo curto)
+    // (o sobe e desce do corpo acompanha o tamanho do passo)
+    Walk: clip('Walk', 1, step(1, stride(28), 17, 12, 0.02 * stride(28) / 28, 0, 14)),
+    Run: clip('Run', 0.66, step(0.66, stride(45), 40, 70, 0.035 * stride(45) / 45, 10, 34)),
     Attack: clip('Attack', 0.92, atk, false),
   };
 }, { name: 'base', priority: 0 });

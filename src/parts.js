@@ -64,26 +64,23 @@ function lazyColors(o, cfg, key1, key2) {
  * Contexto de desenho das peças do corpo (BodyDrawContext, ver parts/registry.js).
  * @param {ReturnType<typeof context>} ctx
  * @param {Voxels} voxels
- * @param {{ side?: -1 | 1, region?: 'torso' | 'arm' | 'forearm' | 'leg' | 'skirt', colorKeys?: [string, string],
- *   skirt?: { panel: 'F' | 'T' | 'D' | 'E', panelIndex: number, origin: number[], skirtOwner: (x: number, y: number, z: number) => string | null } }} [extra]
- *   colorKeys: campos da configuração de color1 / color2 (padrão accessoryColor / accessoryColor2);
- *   skirt: só na região 'skirt' (painel da saia, pivô no espaço do Quadril e dono de cada célula da casca)
+ * @param {{ side?: -1 | 1, region?: 'torso' | 'arm' | 'forearm' | 'leg' | 'skirt', colorKeys?: [string, string] }} [extra]
+ *   colorKeys: campos da configuração de color1 / color2 (padrão accessoryColor / accessoryColor2)
  * @returns {import('./parts/registry.js').BodyDrawContext}
  */
-export function bodyDrawContext(ctx, voxels, { side, region, colorKeys = ['accessoryColor', 'accessoryColor2'], skirt } = {}) {
+export function bodyDrawContext(ctx, voxels, { side, region, colorKeys = ['accessoryColor', 'accessoryColor2'] } = {}) {
   const { cfg, m, skin, hc, acc, rr, tx0, tx1, tz0, tz1, tL } = ctx;
   const o = { voxels, cfg, m, skin, hairColor: hc, accessories: acc, torso: { tx0, tx1, tz0, tz1, tL }, recipeColor: rr };
   if (side) o.side = side;
   if (region) o.region = region;
-  if (skirt) Object.assign(o, skirt);
   return /** @type {any} */ (lazyColors(o, cfg, colorKeys[0], colorKeys[1]));
 }
 const CLOTHING_COLORS = { top: ['topColor1', 'topColor2'], bottom: ['bottomColor1', 'bottomColor2'], shoes: ['shoeColor', 'shoeColor'], gloves: ['gloveColor', 'gloveColor'] };
 /** Desenha os `draw` das roupas (top, bottom, shoes, gloves) numa região, depois das receitas. */
-function clothingDraws(ctx, voxels, region, side, skirt) {
+function clothingDraws(ctx, voxels, region, side) {
   for (const slot of ['top', 'bottom', 'shoes', 'gloves']) {
     const d = ctx.clothing[slot];
-    if (d.draw) d.draw(bodyDrawContext(ctx, voxels, { region, side, colorKeys: CLOTHING_COLORS[slot], skirt }));
+    if (d.draw) d.draw(bodyDrawContext(ctx, voxels, { region, side, colorKeys: CLOTHING_COLORS[slot] }));
   }
 }
 
@@ -204,19 +201,19 @@ export function legPart(ctx, s) {
       (x, y, z) => (style === 'fur' ? mix(cb, 'FFFFFF', 0.25 * hash(x, y, z, 2) + 0.1) : mix(cb, 'FFFFFF', style === 'metal' ? 0.3 : 0.12)));
   } else if (R.barefoot) V.box(lx0, -H, lz1, lx1, -H + 1, lz1 + 1, skin);
   if (R.heels) { const xc = Math.floor((lx0 + lx1) / 2); V.box(xc, -H, lz0 - 1, xc + 1, -H + 2, lz0, darken(cb, 0.7)); }
-  // (a saia não fica mais nas pernas: painéis próprios presos ao Quadril, veja skirtPart / skirt.js)
+  // (a saia não fica nas pernas: é uma peça só presa ao Quadril, veja skirtPart / skirt.js)
   clothingDraws(ctx, V, 'leg', s);
   return { name, pos: [px, 0, 0], meshes: [meshOf(V)] };
 }
 
-// ---------------- saia: painéis SaiaF / SaiaT / SaiaD / SaiaE presos ao Quadril (skirt.js) ----------------
+// ---------------- saia: uma peça em sino, osso Saia preso ao Quadril (skirt.js) ----------------
 /**
- * Partes da saia (uma por painel, pivô na cintura) e as informações dela; null sem saia.
+ * Parte da saia (osso Saia, origem no Quadril) e as informações dela; null sem saia.
  * @param {ReturnType<typeof context>} ctx
- * @returns {{ parts: { name: string, pos: number[], meshes: THREE.Mesh[] }[], info: import('./skirt.js').SkirtInfo } | null}
+ * @returns {{ part: { name: string, pos: number[], meshes: THREE.Mesh[] }, info: import('./skirt.js').SkirtInfo } | null}
  */
 export function skirtPart(ctx) {
-  return skirtParts(ctx, (c, V, region, side, extra) => clothingDraws(c, V, region, side, extra));
+  return skirtParts(ctx, (c, V, region, side) => clothingDraws(c, V, region, side));
 }
 
 // ---------------- braço (s = -1 direito, +1 esquerdo) com antebraço, luvas e punhos ----------------

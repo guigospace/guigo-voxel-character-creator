@@ -50,22 +50,14 @@ export function context(cfg: object, { bake, geometries }?: {
  * Contexto de desenho das peças do corpo (BodyDrawContext, ver parts/registry.js).
  * @param {ReturnType<typeof context>} ctx
  * @param {Voxels} voxels
- * @param {{ side?: -1 | 1, region?: 'torso' | 'arm' | 'forearm' | 'leg' | 'skirt', colorKeys?: [string, string],
- *   skirt?: { panel: 'F' | 'T' | 'D' | 'E', panelIndex: number, origin: number[], skirtOwner: (x: number, y: number, z: number) => string | null } }} [extra]
- *   colorKeys: campos da configuração de color1 / color2 (padrão accessoryColor / accessoryColor2);
- *   skirt: só na região 'skirt' (painel da saia, pivô no espaço do Quadril e dono de cada célula da casca)
+ * @param {{ side?: -1 | 1, region?: 'torso' | 'arm' | 'forearm' | 'leg' | 'skirt', colorKeys?: [string, string] }} [extra]
+ *   colorKeys: campos da configuração de color1 / color2 (padrão accessoryColor / accessoryColor2)
  * @returns {import('./parts/registry.js').BodyDrawContext}
  */
-export function bodyDrawContext(ctx: ReturnType<typeof context>, voxels: Voxels, { side, region, colorKeys, skirt }?: {
+export function bodyDrawContext(ctx: ReturnType<typeof context>, voxels: Voxels, { side, region, colorKeys }?: {
     side?: -1 | 1;
     region?: "torso" | "arm" | "forearm" | "leg" | "skirt";
     colorKeys?: [string, string];
-    skirt?: {
-        panel: "F" | "T" | "D" | "E";
-        panelIndex: number;
-        origin: number[];
-        skirtOwner: (x: number, y: number, z: number) => string | null;
-    };
 }): import("./parts/registry.js").BodyDrawContext;
 export function torsoMeshes(ctx: any): any[];
 export function capePart(ctx: any): {
@@ -79,16 +71,16 @@ export function legPart(ctx: any, s: any): {
     meshes: any[];
 };
 /**
- * Partes da saia (uma por painel, pivô na cintura) e as informações dela; null sem saia.
+ * Parte da saia (osso Saia, origem no Quadril) e as informações dela; null sem saia.
  * @param {ReturnType<typeof context>} ctx
- * @returns {{ parts: { name: string, pos: number[], meshes: THREE.Mesh[] }[], info: import('./skirt.js').SkirtInfo } | null}
+ * @returns {{ part: { name: string, pos: number[], meshes: THREE.Mesh[] }, info: import('./skirt.js').SkirtInfo } | null}
  */
 export function skirtPart(ctx: ReturnType<typeof context>): {
-    parts: {
+    part: {
         name: string;
         pos: number[];
         meshes: THREE.Mesh[];
-    }[];
+    };
     info: import("./skirt.js").SkirtInfo;
 } | null;
 export function armPart(ctx: any, s: any): {

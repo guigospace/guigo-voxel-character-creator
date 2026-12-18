@@ -1,4 +1,4 @@
-// previa_saias.mjs — prévias das saias em painéis (tarefa 2k), renderizadas por software
+// previa_saias.mjs — prévias das saias (peça só em sino, pernas limitadas a ela), renderizadas por software
 // (projeção ortográfica + z-buffer), sem WebGL nem Blender.
 //
 //   node ferramentas/previa_saias.mjs [--saias shortSkirt,longSkirt] [--clipes Walk,Run] [--racas human,dwarf,fairy]

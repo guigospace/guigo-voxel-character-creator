@@ -16,11 +16,10 @@ export function createMeasurer(character: {
     pose(cotas?: {}, reach?: number): {};
 };
 /**
- * Medidor de quanto a coxa sai do contorno da saia acima da barra (perna × saia). Devolve null se o personagem
- * não tem saia. `pose()` mede a pose atual: a maior distância (m) de um ponto da superfície das pernas para fora
- * da face de fora de um painel, contando só os pontos acima da fileira da barra e dentro da largura do painel
- * (a perna aparecendo por baixo da barra não conta). Negativo = a perna fica toda por dentro.
- * Saia sem painéis (`panels: false`) é medida como uma peça só, presa ao Quadril.
+ * Medidor de quanto a perna sai da saia acima da barra (perna × saia). Devolve null se o personagem não tem saia.
+ * `pose()` mede a pose atual: a maior distância (m) de um ponto da superfície das pernas para fora da face de fora
+ * do sino, contando só os pontos entre a barra e a cintura (a perna aparecendo por baixo da barra não conta).
+ * Negativo = a perna fica toda por dentro.
  * @param {{ group: THREE.Object3D }} character
  */
 export function createSkirtMeter(character: {
@@ -29,7 +28,6 @@ export function createSkirtMeter(character: {
     pose(): {
         protrusion: number;
         at: {
-            panel: any;
             point: number[];
         };
     };
@@ -73,8 +71,8 @@ export function sweepClip(character: {
  * @property {number} finalGroundDistance Altura (m) do ponto mais baixo no último quadro (0 = apoiado no chão).
  * @property {{ distance: number, pair: string, frame: number, time: number } | null} minPartDistance A menor distância (m) entre duas partes do corpo (e a arma, se houver) em todo o clipe, com o par e o quadro; `null` se nenhum par pôde ser medido.
  * @property {Record<string, { distance: number, frame: number, time: number }>} pairs Menor distância (m) de cada par de partes, limitada a `reach`.
- * @property {{ protrusion: number, frame: number, time: number, panel: string | null } | null} skirt Perna × saia: o quanto (m) a perna
- *   mais sai do contorno da saia acima da barra em todo o clipe (negativo = sempre por dentro), com o quadro e o painel; `null` sem saia.
+ * @property {{ protrusion: number, frame: number, time: number } | null} skirt Perna × saia: o quanto (m) a perna
+ *   mais sai do contorno da saia acima da barra em todo o clipe (negativo = sempre por dentro), com o quadro; `null` sem saia.
  * @property {ValidationProblem[]} problems Quadros problemáticos (chão, partes, NaN), em ordem de quadro.
  * @property {boolean} ok `problems` está vazio.
  */
@@ -198,13 +196,12 @@ export type ValidationResult = {
     }>;
     /**
      * Perna × saia: o quanto (m) a perna
-     * mais sai do contorno da saia acima da barra em todo o clipe (negativo = sempre por dentro), com o quadro e o painel; `null` sem saia.
+     * mais sai do contorno da saia acima da barra em todo o clipe (negativo = sempre por dentro), com o quadro; `null` sem saia.
      */
     skirt: {
         protrusion: number;
         frame: number;
         time: number;
-        panel: string | null;
     } | null;
     /**
      * Quadros problemáticos (chão, partes, NaN), em ordem de quadro.

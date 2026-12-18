@@ -303,24 +303,6 @@ export type BodyDrawContext = {
      * só nas roupas: qual parte está sendo desenhada
      */
     region?: "torso" | "arm" | "forearm" | "leg" | "skirt";
-    /**
-     * só na região 'skirt': painel da saia (frente, trás, direita, esquerda)
-     */
-    panel?: "F" | "T" | "D" | "E";
-    /**
-     * só na região 'skirt': 0..3 (F, T, D, E)
-     */
-    panelIndex?: number;
-    /**
-     * só na região 'skirt': pivô do painel no espaço do Quadril (voxels); o modelo usa
-     * coordenadas locais do painel: desenhe em (x - origin[0], y - origin[1], z - origin[2]) para usar as do Quadril
-     */
-    origin?: number[];
-    /**
-     * só na região 'skirt': painel dono de
-     * uma célula da casca (coordenadas do Quadril), ou null fora da saia
-     */
-    skirtOwner?: (x: number, y: number, z: number) => string | null;
 };
 /**
  * Cabelo. Desenha no modelo do cabelo; deve cobrir trás e laterais da cabeça (use `head.touchesHead`,
@@ -406,9 +388,9 @@ export type ClothingStyle = Record<string, any>;
 /**
  * Roupa (top, bottom, shoes, gloves): a receita `style` vai para os pintores do pacote; `draw` (opcional)
  * desenha voxels a mais em cada parte, depois da receita: ctx.region diz qual ('torso': origem no quadril;
- * 'arm' / 'forearm': origem no ombro / cotovelo; 'leg': origem no quadril da perna; 'skirt': um painel da saia,
- * com ctx.panel, ctx.origin e ctx.skirtOwner — só nas roupas com `skirt` na receita).
- * A saia (`skirt` na receita) não fica nas pernas: vira 4 painéis presos ao Quadril (SaiaF/T/D/E, ver skirt.js).
+ * 'arm' / 'forearm': origem no ombro / cotovelo; 'leg': origem no quadril da perna; 'skirt': a saia, origem no
+ * Quadril — só nas roupas com `skirt` na receita). A saia (`skirt` na receita) não fica nas pernas: é uma peça só
+ * em sino presa ao Quadril (osso Saia, ver skirt.js), e as pernas dos clipes ficam limitadas ao que cabe nela.
  */
 export type ClothingPart = PartBase & {
     style: ClothingStyle;

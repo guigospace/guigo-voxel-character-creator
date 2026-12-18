@@ -9,6 +9,7 @@
 
 import * as THREE from 'three';
 import { S } from './common.js';
+import { skirtProtrusion } from './skirt.js';
 
 const VOXEL = S;
 const SAMPLE_STEP = VOXEL / 2;
@@ -166,13 +167,11 @@ export function createMeasurer(character) {
 }
 
 // ---------- perna × saia ----------
-const SKIRT_PANEL_BONES = { F: 'SaiaF', T: 'SaiaT', D: 'SaiaD', E: 'SaiaE' };
 /**
- * Medidor de quanto a coxa sai do contorno da saia acima da barra (perna × saia). Devolve null se o personagem
- * não tem saia. `pose()` mede a pose atual: a maior distância (m) de um ponto da superfície das pernas para fora
- * da face de fora de um painel, contando só os pontos acima da fileira da barra e dentro da largura do painel
- * (a perna aparecendo por baixo da barra não conta). Negativo = a perna fica toda por dentro.
- * Saia sem painéis (`panels: false`) é medida como uma peça só, presa ao Quadril.
+ * Medidor de quanto a perna sai da saia acima da barra (perna × saia). Devolve null se o personagem não tem saia.
+ * `pose()` mede a pose atual: a maior distância (m) de um ponto da superfície das pernas para fora da face de fora
+ * do sino, contando só os pontos entre a barra e a cintura (a perna aparecendo por baixo da barra não conta).
+ * Negativo = a perna fica toda por dentro.
  * @param {{ group: THREE.Object3D }} character
  */
 export function createSkirtMeter(character) {
@@ -184,35 +183,21 @@ export function createSkirtMeter(character) {
     const segs = pathOf(m, root).split('/');
     if (has(segs, 'PernaD', 'PernaE')) { if (!m._amostras) m._amostras = sampleGeometry(m.geometry); legs.push(m); }
   }
-  const len = info.len, rows = info.rows, first = rows[0][0];
-  const rowAt = (y) => rows[Math.floor(y) - first];
-  const frames = [];
-  for (const k of ['F', 'T', 'D', 'E']) {
-    const bone = root.getObjectByName(info.panels ? SKIRT_PANEL_BONES[k] : 'Quadril');
-    if (bone) frames.push({ k, bone, pivot: info.panels ? info.pivots[k] : [0, 0, 0] });
-  }
+  const frame = root.getObjectByName('Saia') || root.getObjectByName('Quadril');
   const inv = new THREE.Matrix4();
   return {
     pose() {
       root.updateMatrixWorld(true);
       const P = worldPoints(legs);
+      const e = inv.copy(frame.matrixWorld).invert().elements;
       let best = -Infinity, at = null;
-      for (const { k, bone, pivot } of frames) {
-        const e = inv.copy(bone.matrixWorld).invert().elements;
-        for (let i = 0; i < P.length; i += 3) {
-          const wx = P[i], wy = P[i + 1], wz = P[i + 2];
-          const y = (e[1] * wx + e[5] * wy + e[9] * wz + e[13]) / VOXEL + pivot[1];
-          if (y < 2 - len || y >= 1) continue;                      // abaixo da barra ou acima da cintura
-          const r = rowAt(y);
-          if (!r) continue;
-          const x = (e[0] * wx + e[4] * wy + e[8] * wz + e[12]) / VOXEL + pivot[0];
-          const z = (e[2] * wx + e[6] * wy + e[10] * wz + e[14]) / VOXEL + pivot[2];
-          const [, x0, x1, z0, z1] = r;
-          let d;
-          if (k === 'F' || k === 'T') { if (x < x0 || x > x1) continue; d = k === 'F' ? z - z1 : z0 - z; }
-          else { if (z < z0 || z > z1) continue; d = k === 'D' ? x0 - x : x - x1; }
-          if (d > best) { best = d; at = { panel: SKIRT_PANEL_BONES[k], point: [wx, wy, wz].map(round4) }; }
-        }
+      for (let i = 0; i < P.length; i += 3) {
+        const wx = P[i], wy = P[i + 1], wz = P[i + 2];
+        const x = (e[0] * wx + e[4] * wy + e[8] * wz + e[12]) / VOXEL;
+        const y = (e[1] * wx + e[5] * wy + e[9] * wz + e[13]) / VOXEL;
+        const z = (e[2] * wx + e[6] * wy + e[10] * wz + e[14]) / VOXEL;
+        const d = skirtProtrusion(info.rows, x, y, z);
+        if (d !== null && d > best) { best = d; at = { point: [wx, wy, wz].map(round4) }; }
       }
       return { protrusion: best * VOXEL, at };
     },
@@ -285,8 +270,8 @@ export function sweepClip(character, clip, times, onFrame) {
  * @property {number} finalGroundDistance Altura (m) do ponto mais baixo no último quadro (0 = apoiado no chão).
  * @property {{ distance: number, pair: string, frame: number, time: number } | null} minPartDistance A menor distância (m) entre duas partes do corpo (e a arma, se houver) em todo o clipe, com o par e o quadro; `null` se nenhum par pôde ser medido.
  * @property {Record<string, { distance: number, frame: number, time: number }>} pairs Menor distância (m) de cada par de partes, limitada a `reach`.
- * @property {{ protrusion: number, frame: number, time: number, panel: string | null } | null} skirt Perna × saia: o quanto (m) a perna
- *   mais sai do contorno da saia acima da barra em todo o clipe (negativo = sempre por dentro), com o quadro e o painel; `null` sem saia.
+ * @property {{ protrusion: number, frame: number, time: number } | null} skirt Perna × saia: o quanto (m) a perna
+ *   mais sai do contorno da saia acima da barra em todo o clipe (negativo = sempre por dentro), com o quadro; `null` sem saia.
  * @property {ValidationProblem[]} problems Quadros problemáticos (chão, partes, NaN), em ordem de quadro.
  * @property {boolean} ok `problems` está vazio.
  */
@@ -332,7 +317,7 @@ export function validateAnimation(character, clip, { step = 1 / 60, groundTolera
     }
     if (skirtMeter) {
       const s = skirtMeter.pose();
-      if (!skirt || s.protrusion > skirt.protrusion) skirt = { protrusion: round4(s.protrusion), frame: f, time: round4(t), panel: s.at ? s.at.panel : null };
+      if (!skirt || s.protrusion > skirt.protrusion) skirt = { protrusion: round4(s.protrusion), frame: f, time: round4(t) };
       if (s.protrusion > skirtTolerance) problems.push({ kind: 'skirt', frame: f, time: t, value: round4(s.protrusion), pair: 'perna×saia' });
     }
   });

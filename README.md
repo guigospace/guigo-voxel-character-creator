@@ -128,7 +128,7 @@ const r = validateAnimation(p, p.clips.Wave, { step: 1 / 30 });
 r.minGroundDistance;        // menor altura (m) do ponto mais baixo do corpo; negativo = atravessa o chão
 r.minPartDistance;          // { distance, pair, frame, time }: partes do corpo (e a arma) mais próximas
 r.problems;                 // [{ kind: 'ground' | 'parts' | 'skirt' | 'nan', frame, time, value, pair? }]
-r.skirt;                    // com saia: { protrusion, frame, time, panel }: quanto a coxa sai da saia acima da barra (m)
+r.skirt;                    // com saia: { protrusion, frame, time }: quanto a perna sai da saia acima da barra (m)
 r.ok;                       // sem quadros problemáticos
 
 // 4. Clipes feitos em outra ferramenta: GLB com os mesmos nomes de osso (ex.: um personagem exportado com GLTFExporter)
@@ -144,14 +144,14 @@ Object.values(clipes).forEach((c) => p.addClip(c));
 ### Saias e vestidos
 
 A saia (`skirt` na receita da parte de baixo: `shortSkirt`, `loincloth`, `armor`, `ruffledSkirt`, `longSkirt` ou peça registrada)
-não fica nas pernas: são 4 painéis rígidos presos ao Quadril, com pivô na cintura — `SaiaF` (frente), `SaiaT` (trás), `SaiaD` e
-`SaiaE` (lados). Parados, formam uma peça só (estampa, barra e avental alinhados; abas da frente e de trás cobrem os cantos e um
-forro por dentro fecha as frestas). Em cada clipe, os ângulos dos painéis vêm das trilhas das pernas, quadro a quadro
-(`addSkirtTracks(clip, personagem)`, `src/skirt.js`): a frente acompanha a perna que vai à frente (sentada, desce sobre as coxas),
-as costas a que vai atrás, os lados abrem com a perna; nenhum painel atravessa o chão (abre o mínimo; deitados, os lados se
-espalham). Isso vale para os clipes do pacote, para `addClip` e para `loadClipsFromGLB` (com `character`): clipes feitos fora não
-precisam animar a saia. Vestidos longos (comprimento ≥ 0,8) dão passos mais curtos em Walk e Run (fator 0,75). Os parâmetros
-ficam em `SKIRT_SETTINGS`; prévias em `previas/saias/` (`node ferramentas/previa_saias.mjs`).
+não fica nas pernas: é uma peça só em forma de sino, no osso `Saia` (filho do Quadril, nunca animado), e a silhueta fica sempre
+fechada. Ao montar o personagem, `legLimits` mede o maior ângulo da perna (para a frente, para trás e para fora) que cabe dentro do
+sino entre a barra e a cintura, com meio voxel de folga, e guarda em `p.group.userData.skirt.limits`. Todos os clipes têm as pernas
+limitadas a isso (`limitLegs(clip, personagem)`, `src/skirt.js`): os do pacote (Walk e Run já nascem com o passo desse tamanho;
+as ações medem o chão com as pernas limitadas), os de `addClip` e os de `loadClipsFromGLB` (com `character`). Abaixo da barra a
+perna aparece normalmente (saia curta). Limites típicos: saias curtas 17° a 30°, babados 25° a 36°, vestido longo 3° a 8° — com
+vestido longo o passo é curtinho e, ao sentar, o corpo só se inclina e desce até a barra encostar no chão.
+Prévias em `previas/saias/` (`node ferramentas/previa_saias.mjs`).
 Um GLB usa a posição do Quadril em metros absolutos: faça-o para um corpo da mesma altura.
 
 ## Peças personalizadas
@@ -193,7 +193,7 @@ registrado sai da lista, com aviso (`normalize(cfg, avisos)`).
 | `eyebrows` | `brows` | `pixels: [coluna 0..3, linha 0..2][]` |
 | `mouth` | `mouth` | `pixels: [x -4..3, y 0..3, 'm'/'e'/'l'/'d'/'g'][]`, `keep?` (expressões que não trocam a boca), `upperLip?`, `drawHead?(ctx)` (voxels fora do rosto, como as presas) |
 | `expression` | `expression` | `mouth?(id, def)`, `eyes?`, `eyesOverride?`, `brow?(coluna)`, `lid?`, `flush?`, `blush?` |
-| `top`, `bottom`, `shoes`, `gloves` | `top`, `bottom`, `shoes`, `gloves` | `style` (receita para os pintores do pacote: `RECIPE_KEYS`) e `draw?(ctx: BodyDrawContext)` por região (`torso`, `arm`, `forearm`, `leg` e, com saia, `skirt`: um painel por chamada, com `ctx.panel` e `ctx.origin`) |
+| `top`, `bottom`, `shoes`, `gloves` | `top`, `bottom`, `shoes`, `gloves` | `style` (receita para os pintores do pacote: `RECIPE_KEYS`) e `draw?(ctx: BodyDrawContext)` por região (`torso`, `arm`, `forearm`, `leg` e, com saia, `skirt`: origem no Quadril) |
 | `wings` | `accessories` | `draw(ctx)` para cada lado (ossos `AsaD` / `AsaE`) |
 | `tail` | `accessories` | `draw(ctx)` (osso `Rabo`; só o primeiro rabo escolhido) |
 | `cape` | `accessories` | `draw(ctx)` (osso `Capa`) |
@@ -219,7 +219,7 @@ Exemplo completo em `exemplos/pecas_personalizadas.js`; prévias em `previas/pec
 - `app/`: `criador.src.html`; `npm run montar` gera o `criador.html`, que abre direto do disco.
 - `exemplos/`: arma personalizada, grade de retratos, rosto vivo e multidão (`multidao.src.html` → `npm run montar:multidao`).
 
-  `portrait.js` (retratos), `animations/` (`base.js` com `clip()`, `registerClips` e os clipes básicos; `actions.js`; `weapons.js`), `validation.js` (`validateAnimation`), `clipsGLB.js` (`loadClipsFromGLB`), `skirt.js` (painéis da saia)
+  `portrait.js` (retratos), `animations/` (`base.js` com `clip()`, `registerClips` e os clipes básicos; `actions.js`; `weapons.js`), `validation.js` (`validateAnimation`), `clipsGLB.js` (`loadClipsFromGLB`), `skirt.js` (saia e limite das pernas)
   e `weapons/` (arquétipos, registro e as 10 armas básicas).
 - `tipos/`: `.d.ts` gerados por `npm run tipos` (versionados).
 - `app/`: `criador.src.html`; `npm run montar` gera o `criador.html`, que abre direto do disco.

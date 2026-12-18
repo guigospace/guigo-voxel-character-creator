@@ -12,8 +12,8 @@
  * @property {import('./characterCache.js').CharacterCache | null} cache cache usado (null = sem cache)
  * @property {(clip: THREE.AnimationClip) => THREE.AnimationClip} addClip
  *   acrescenta (ou substitui, pelo nome) um clipe em `clips`. Sobrevive a `equipWeapons`, que refaz os clipes do pacote.
- *   Marque `clip.userData.loop = false` nos clipes que tocam uma vez só. Com saia em painéis, um clipe sem trilhas
- *   dos painéis que anima as pernas é copiado e recebe as trilhas derivadas delas (addSkirtTracks): use o clipe devolvido.
+ *   Marque `clip.userData.loop = false` nos clipes que tocam uma vez só. Com saia, um clipe cujas pernas passam do
+ *   que cabe nela é copiado com as pernas limitadas (limitLegs): use o clipe devolvido.
  * @property {(name: string) => boolean} removeClip remove o clipe de `clips` (mesmo um do pacote); devolve se existia
  * @property {(name: string) => boolean} hasClip diz se há um clipe com esse nome em `clips`
  */
@@ -76,8 +76,8 @@ export type Character = {
     cache: import("./characterCache.js").CharacterCache | null;
     /**
      *   acrescenta (ou substitui, pelo nome) um clipe em `clips`. Sobrevive a `equipWeapons`, que refaz os clipes do pacote.
-     *   Marque `clip.userData.loop = false` nos clipes que tocam uma vez só. Com saia em painéis, um clipe sem trilhas
-     *   dos painéis que anima as pernas é copiado e recebe as trilhas derivadas delas (addSkirtTracks): use o clipe devolvido.
+     *   Marque `clip.userData.loop = false` nos clipes que tocam uma vez só. Com saia, um clipe cujas pernas passam do
+     *   que cabe nela é copiado com as pernas limitadas (limitLegs): use o clipe devolvido.
      */
     addClip: (clip: THREE.AnimationClip) => THREE.AnimationClip;
     /**

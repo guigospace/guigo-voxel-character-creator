@@ -16,7 +16,8 @@ export { OPTIONS, PALETTES, OUTFITS, outfit, DEFAULT_CONFIG, RACES, CHARACTERS, 
 export { createCharacter } from './character.js';
 export { registerClips, unregisterClips, listClipFactories, createClips } from './animations/base.js';
 export { validateAnimation } from './validation.js';
-export { addSkirtTracks, skirtInfo, skirtRotations, SKIRT_SETTINGS, SKIRT_BONES } from './skirt.js';
+export { limitLegs, legLimits, limitLegQuaternion, legAngles, skirtInfo, SKIRT_SETTINGS, SKIRT_BONES } from './skirt.js';
+export { createSkirtMeter } from './validation.js';
 /** @typedef {import('./skirt.js').SkirtInfo} SkirtInfo */
 export { loadClipsFromGLB } from './clipsGLB.js';
 export { createFaceLife, mouthShapesFromText } from './faceLife.js';

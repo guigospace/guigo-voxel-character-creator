@@ -13,7 +13,7 @@
 //
 // O personagem olha para +Z, mede ~1,2 m (baixa), ~1,5 m (média) ou ~1,7 m (alta) e é montado em ossos:
 // Quadril > Tronco > Cabeca / BracoD > AntebracoD / BracoE > AntebracoE, Quadril > PernaD / PernaE,
-// e, quando existirem, Capa, AsaD, AsaE, Rabo e os painéis da saia (Quadril > SaiaF / SaiaT / SaiaD / SaiaE).
+// e, quando existirem, Capa, AsaD, AsaE, Rabo e a saia (Quadril > Saia, uma peça só, sem animação).
 
 import * as THREE from 'three';
 import { S } from './common.js';
@@ -21,7 +21,7 @@ import { normalize } from './options.js';
 import { legacyValue } from './legacyConfig.js';
 import { headGeometry, buildFace } from './face.js';
 import { context, torsoMeshes, capePart, legPart, armPart, headPart, wingParts, tailPart, skirtPart } from './parts.js';
-import { addSkirtTracks, skirtInfo, SKIRT_BONES } from './skirt.js';
+import { limitLegs, legLimits, skirtInfo } from './skirt.js';
 import { createClips } from './animations/base.js';
 import './animations/actions.js';   // registra Jump, Roll, Hit, Death, Interact e Sit
 import { attachWeapons } from './weapons/index.js';   // registra as armas básicas e as animações de arma
@@ -56,8 +56,8 @@ function buildPart(desc, parent) {
  * @property {import('./characterCache.js').CharacterCache | null} cache cache usado (null = sem cache)
  * @property {(clip: THREE.AnimationClip) => THREE.AnimationClip} addClip
  *   acrescenta (ou substitui, pelo nome) um clipe em `clips`. Sobrevive a `equipWeapons`, que refaz os clipes do pacote.
- *   Marque `clip.userData.loop = false` nos clipes que tocam uma vez só. Com saia em painéis, um clipe sem trilhas
- *   dos painéis que anima as pernas é copiado e recebe as trilhas derivadas delas (addSkirtTracks): use o clipe devolvido.
+ *   Marque `clip.userData.loop = false` nos clipes que tocam uma vez só. Com saia, um clipe cujas pernas passam do
+ *   que cabe nela é copiado com as pernas limitadas (limitLegs): use o clipe devolvido.
  * @property {(name: string) => boolean} removeClip remove o clipe de `clips` (mesmo um do pacote); devolve se existia
  * @property {(name: string) => boolean} hasClip diz se há um clipe com esse nome em `clips`
  */
@@ -92,8 +92,8 @@ export function createCharacter(input = {}, { bake = 0, cache = null, sources = 
   for (const me of torsoMeshes(ctx)) torso.add(me);
   buildPart(capePart(ctx), torso);
   for (const s of [-1, 1]) buildPart(legPart(ctx, s), hips);
-  const skirt = skirtPart(ctx);                    // painéis SaiaF/T/D/E (só com saia)
-  if (skirt) { for (const d of skirt.parts) buildPart(d, hips); root.userData.skirt = skirt.info; }
+  const skirt = skirtPart(ctx);                    // saia em sino (só com saia): as pernas ficam limitadas a ela
+  if (skirt) { buildPart(skirt.part, hips); root.userData.skirt = skirt.info; root.updateMatrixWorld(true); legLimits(root); }
   for (const s of [-1, 1]) buildPart(armPart(ctx, s), torso);
   const headBone = buildPart(headPart(ctx), torso);
   for (const a of wingParts(ctx)) buildPart(a, torso);
@@ -145,11 +145,11 @@ export function createCharacter(input = {}, { bake = 0, cache = null, sources = 
     set clips(c) { clips = applyEdits(c); },
     addClip(clip) {
       if (!clip || !clip.name) throw new TypeError('addClip: o clipe precisa de um nome');
-      if (skirtInfo(root) && SKIRT_BONES.some((n) => root.getObjectByName(n) && !clip.tracks.some((t) => t.name.startsWith(n + '.')))) {
+      if (skirtInfo(root)) {
         const own = clip.clone(); own.userData = { ...clip.userData };   // o clipe do jogo pode servir a outros personagens
-        const n = own.tracks.length;
-        addSkirtTracks(own, root);
-        if (own.tracks.length !== n) clip = own;   // sem pernas no clipe: nada a derivar, fica o original
+        const before = own.tracks.slice();
+        limitLegs(own, root);
+        if (own.tracks.some((t, i) => t !== before[i])) clip = own;   // pernas dentro da saia: fica o original
       }
       edits.set(clip.name, clip); clips[clip.name] = clip; return clip;
     },
