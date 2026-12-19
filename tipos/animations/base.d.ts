@@ -4,7 +4,7 @@
  * @param {ClipFactory} factory
  * @param {ClipFactoryOptions} [options]
  */
-export function registerClips(factory: ClipFactory, { name, when, priority }?: ClipFactoryOptions): void;
+export function registerClips(factory: ClipFactory, options?: ClipFactoryOptions): void;
 /**
  * Remove uma fábrica registrada. Os personagens já criados não mudam (use `character.removeClip`).
  * @param {string} name
@@ -84,39 +84,14 @@ export type ClipContext = {
     stride: (deg: number) => number;
 };
 /**
- * Chave de animação passada a `ctx.clip`.
+ * Chave de animação passada a `ctx.clip` (no humanoide, o osso raiz é o Quadril).
  */
-export type ClipKey = {
-    /**
-     * Tempo da chave em segundos (crescente, de 0 até a duração).
-     */
-    t: number;
-    /**
-     * Deslocamento lateral do Quadril em metros (somado a 0).
-     */
-    x?: number;
-    /**
-     * Deslocamento vertical do Quadril em metros (somado a `baseY`; negativo agacha).
-     */
-    y?: number;
-    /**
-     * Deslocamento do Quadril para a frente em metros.
-     */
-    z?: number;
-    /**
-     * Pose: `{ Osso: [rx, ry, rz] }` em graus (Euler XYZ local). Ossos omitidos voltam a [0, 0, 0] nesta chave.
-     */
-    p: Record<string, number[]>;
-    /**
-     * Curva do trecho que chega a esta chave (opcional; padrão: linear, como antes). 'in' acelera, 'out' desacelera, 'inOut' as duas; o trecho ganha chaves intermediárias (30 por segundo).
-     */
-    ease?: "linear" | "in" | "out" | "inOut";
-};
+export type ClipKey = import("guigo-voxel-rig").ClipKey;
 /**
  * `ctx.clip(nome, duração, chaves, repete = true)`: `repete = false` marca um clipe de uma vez só
  * (`clip.userData.loop === false`: o jogo deve usar `LoopOnce` + `clampWhenFinished`).
  */
-export type ClipBuilder = (name: string, duration: number, keys: ClipKey[], loop?: boolean) => THREE.AnimationClip;
+export type ClipBuilder = import("guigo-voxel-rig").ClipBuilder;
 export type ClipFactory = (ctx: ClipContext) => Record<string, THREE.AnimationClip>;
 export type ClipFactoryOptions = {
     /**
@@ -132,12 +107,5 @@ export type ClipFactoryOptions = {
      */
     priority?: number;
 };
-export type ClipFactoryInfo = {
-    name: string;
-    priority: number;
-    /**
-     * Tem `when`.
-     */
-    conditional: boolean;
-};
+export type ClipFactoryInfo = import("guigo-voxel-rig").ClipFactoryInfo;
 import * as THREE from 'three';

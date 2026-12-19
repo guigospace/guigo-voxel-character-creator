@@ -53,7 +53,53 @@ Fases (s): espada — antecipação 0–0,36, golpe 0,36–0,46, segue 0,46–0,
 (mais pesado) — 0–0,46, 0,46–0,58, 0,58–0,74, 0,74–0,81, 0,81–1,18. Com essas armas, Jump, Roll, Hit, Death, Interact e Sit
 também ficam com as duas mãos na arma (sentado, a arma fica de pé ao lado direito).
 
-`three` (`>=0.170.0 <0.188.0`; testado na r170 e na r187) e `guigo-voxel-engine` são **peerDependencies**: o projeto que usa instala os dois, e assim existe uma só cópia de cada.
+`three` (`>=0.170.0 <0.188.0`; testado na r170 e na r187) `guigo-voxel-engine` e `guigo-voxel-rig` são **peerDependencies**: o projeto que usa instala os três, e assim existe uma só cópia de cada.
+
+## Instalação e o pacote-base (guigo-voxel-rig)
+
+O que é comum a personagens e a futuras criaturas não humanoides (base das animações e registro de clipes, encaixes
+nomeados, arquétipos e registro de armas, validação de colisão, cache por parte, LOD, troca de peças e leitura de
+clipes de GLB) fica no pacote [`guigo-voxel-rig`](https://github.com/guigospace/guigo-voxel-rig), que depende só do
+motor e de three. Este pacote depende do rig e **continua exportando toda a API de antes com os mesmos nomes**
+(`registerClips`, `validateAnimation`, `characterCache`, `createCharacterLOD`, `swapClipActions`, `registerWeapon`,
+`ARCHETYPES`…): quem já usa não muda nada.
+
+```json
+"dependencies": {
+  "three": "0.187.0",
+  "guigo-voxel-engine": "github:guigospace/guigo-voxel-engine#v0.3.0",
+  "guigo-voxel-rig": "github:guigospace/guigo-voxel-rig#v0.1.0",
+  "guigo-voxel-character-creator": "github:guigospace/guigo-voxel-character-creator#…"
+}
+```
+
+**Durante o desenvolvimento** (enquanto o repositório `guigospace/guigo-voxel-rig` não existe no GitHub), o
+`package.json` deste repositório aponta para o repositório local, pela tag:
+`"guigo-voxel-rig": "git+file:///C:/Users/guilh/Projetos/guigo-voxel-rig#v0.1.0"` (em `devDependencies`; em
+`peerDependencies` fica `^0.1.0`). Para trocar para o GitHub depois de publicar o rig (com a tag `v0.1.0` enviada):
+
+```
+npm install --save-dev "guigo-voxel-rig@github:guigospace/guigo-voxel-rig#v0.1.0"
+npm ls three guigo-voxel-engine guigo-voxel-rig    # confere: uma cópia de cada ("deduped")
+```
+
+(ou troque a linha em `devDependencies` por `"guigo-voxel-rig": "github:guigospace/guigo-voxel-rig#v0.1.0"` e rode
+`npm install`). `ferramentas/montar-criador.mjs` e `montar-multidao.mjs` colam os módulos do rig a partir de
+`node_modules/guigo-voxel-rig/src/`, então nada muda neles.
+
+### Encaixes nomeados
+
+Cada personagem tem `character.sockets` (`HUMANOID_SOCKETS`): `maoD` e `maoE` (tipo `hand`, no centro do punho; os
+nós são os ossos `ArmaD`/`ArmaE` de sempre), `costas` (`back`) e `cintura` (`belt`), estes dois ainda sem armas
+guardadas. `rightWeapon`/`leftWeapon`, `attachWeapons`, `equipWeapons` e `setPart('weapons', …)` prendem as armas
+nos encaixes das mãos; os arquétipos dizem em quais tipos de encaixe podem ir (`ARCHETYPES.sword1H.sockets` — os
+básicos só têm a pose `hand`). Para prender algo nas costas pelo rig:
+
+```js
+import { setArchetypePose, mountWeapons } from 'guigo-voxel-rig';
+setArchetypePose('sword1H', 'back', { mount: { x: [1, 0, 0], y: [0, -1, 0], z: [0, 0, -1] } });   // ponta para baixo
+mountWeapons(p.group, p.sockets, { costas: { id: 'sword1H' } });   // só o encaixe pedido muda; as mãos ficam
+```
 
 ## Trocar peças durante a partida
 

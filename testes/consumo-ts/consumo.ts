@@ -1,9 +1,11 @@
-// Confere que um projeto em TypeScript enxerga os tipos do criador e do motor.
+// Confere que um projeto em TypeScript enxerga os tipos do criador, do rig e do motor.
 import * as THREE from 'three';
 import { characterCache, createCharacterLOD, crowd, type CharacterCache, type CharacterWithLOD } from 'guigo-voxel-character-creator';
 import { createCharacter, DEFAULT_CONFIG, RACES, normalize, randomNpc, portrait, equipWeapons, WEAPON_KEYS, registerClips, unregisterClips, listClipFactories, validateAnimation, loadClipsFromGLB, type Character, type ClipContext, type ClipFactoryInfo, type ValidationResult } from 'guigo-voxel-character-creator';
 import { registerPart, validatePart, listParts, type HeadDrawContext, type PartSlot } from 'guigo-voxel-character-creator';
 import { PART_GROUPS, swapClipActions, type PartSwapResult } from 'guigo-voxel-character-creator';
+import { HUMANOID_SOCKETS, HAND_SOCKETS, type SocketDefinition } from 'guigo-voxel-character-creator';
+import { mountWeapons, setArchetypePose, collisionRules, boneGroup, validateAnimation as validarNoRig, characterCache as cacheDoRig, type CollisionRules, type ValidationResult as ResultadoRig } from 'guigo-voxel-rig';
 import { Voxels, PIXEL, defineObject } from 'guigo-voxel-engine';
 
 const p: Character = createCharacter({ ...DEFAULT_CONFIG, ...RACES.elf.config, hair: 'ponytail', rightWeapon: 'sword1H' });
@@ -47,3 +49,14 @@ const troca: PartSwapResult = p.setPart('head', { headwear: 'wizardHat' }, { mix
 const troca2: PartSwapResult = p.updateConfig({ top: 'robe', height: 'tall' });
 const acoes = swapClipActions(mixerTroca, troca2.previousClips, p.clips);
 console.log(troca.clipsChanged, troca.changedClips, troca2.parts, acoes.size, PART_GROUPS.head);
+// encaixes nomeados (rig): uma espada nas costas do humanoide, com a pose 'back' acrescentada ao arquétipo
+const encaixes: readonly SocketDefinition[] = p.sockets;
+setArchetypePose('sword1H', 'back', { mount: { x: [1, 0, 0], y: [0, -1, 0], z: [0, 0, -1] } });
+const nasCostas: Record<string, THREE.Mesh | null> = mountWeapons(p.group, encaixes, { costas: { id: 'sword1H' } });
+const regras: CollisionRules = collisionRules();
+regras.registerGroup('costas', boneGroup('ArmaCostas'));
+regras.registerGroup('cabeca', boneGroup('Cabeca'));
+regras.registerPair('costas', 'cabeca');
+const peloRig: ResultadoRig = validarNoRig(p, andar, { rules: regras });
+const mesmoCache: boolean = cacheDoRig === characterCache;
+console.log(nasCostas.costas, peloRig.ok, mesmoCache, HUMANOID_SOCKETS.length, HAND_SOCKETS.D);

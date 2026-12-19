@@ -13,17 +13,6 @@ export function partsToRebuild(prev: object, next: object): {
     clips: boolean;
 };
 /**
- * Troca, num AnimationMixer, as ações dos clipes que mudaram (mesmo nome, outro AnimationClip) por ações dos clipes
- * novos, mantendo tempo (proporcional, se a duração mudou), peso, velocidade, laço, pausa e um fade em curso. As ações
- * velhas param e saem do cache do mixer. Clipes que sumiram têm a ação parada.
- * @param {THREE.AnimationMixer} mixer
- * @param {Record<string, THREE.AnimationClip>} before clipes antes da troca (resultado.previousClips)
- * @param {Record<string, THREE.AnimationClip>} after clipes depois (character.clips)
- * @param {THREE.Object3D} [root] raiz das ações (padrão: a do mixer)
- * @returns {Map<THREE.AnimationAction, THREE.AnimationAction | null>} ação velha → ação nova (null = o clipe sumiu)
- */
-export function swapClipActions(mixer: THREE.AnimationMixer, before: Record<string, THREE.AnimationClip>, after: Record<string, THREE.AnimationClip>, root?: THREE.Object3D): Map<THREE.AnimationAction, THREE.AnimationAction | null>;
-/**
  * Aplica valores da configuração a um personagem já criado (uso interno de createCharacter: veja
  * character.updateConfig / character.setPart).
  * @param {any} st estado interno do personagem (character.js)
@@ -35,8 +24,8 @@ export function updateCharacterConfig(st: any, values: object, options?: PartSwa
 /**
  * Roda `fn` com o personagem como recém-criado: ossos em repouso (posição de montagem, sem rotação), grupo raiz na
  * origem e sem pai, e só as peças do personagem (o que o jogo pendurou nos ossos e os níveis de LOD saem por um
- * instante). É assim que createClips, legLimits e a chave dos clipes no cache veem o personagem em createCharacter.
- * Tudo volta como estava ao fim (a pose do mixer inclusive).
+ * instante; as armas nos encaixes ficam, na pose do encaixe). É assim que createClips, legLimits e a chave dos
+ * clipes no cache veem o personagem em createCharacter. Tudo volta como estava ao fim (a pose do mixer inclusive).
  * @param {any} st estado interno do personagem
  * @param {() => any} fn
  */
@@ -62,6 +51,7 @@ export function checkPartGroup(group: string, values: object): void;
 export const PART_GROUPS: Record<"body" | "head" | "face" | "top" | "bottom" | "shoes" | "gloves" | "accessories" | "weapons", string[]>;
 /** Partes que a troca sabe refazer, na ordem da montagem (a mesma de createCharacter). */
 export const SWAP_PARTS: string[];
+export { swapClipActions } from "guigo-voxel-rig/swap";
 export type PartSwapResult = {
     /**
      * campos da configuração que mudaram

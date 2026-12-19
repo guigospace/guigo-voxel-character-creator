@@ -15,7 +15,7 @@
  * @param {LoadClipsOptions} [options]
  * @returns {Promise<Record<string, import('three').AnimationClip>>} clipes por nome (use `character.addClip` para cada um)
  */
-export function loadClipsFromGLB(source: ArrayBuffer | ArrayBufferView | string, { character, onWarning, loop }?: LoadClipsOptions): Promise<Record<string, import("three").AnimationClip>>;
+export function loadClipsFromGLB(source: ArrayBuffer | ArrayBufferView | string, options?: LoadClipsOptions): Promise<Record<string, import("three").AnimationClip>>;
 export type LoadClipsOptions = {
     /**
      * Personagem de destino: as trilhas de ossos que ele não tem são descartadas (com aviso). Sem ele, vale a lista de ossos do pacote.

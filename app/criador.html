@@ -715,63 +715,44 @@ function geometryCache() {
 /** @deprecated Use geometryCache. @returns {GeometryCache} */
 const cacheGeometria = () => geometryCache();
 
-// common.js — constantes compartilhadas pelos módulos do personagem.
+// common.js — constantes compartilhadas pelos módulos do rig.
 
+/** Tamanho de 1 voxel em metros (0,025 = 2,5 cm; o PIXEL do motor). */
 const S = PIXEL;
-const span = (w) => [-Math.floor(w / 2), -Math.floor(w / 2) + w];
 
-// animations/base.js — construção de clipes, registro de animações e os clipes básicos
-// (mesmos nomes da aventureira: Idle, Walk, Run, Attack).
+/** É um vetor [x, y, z] de números finitos? */
+const isVec3 = (v) => Array.isArray(v) && v.length === 3 && v.every((x) => Number.isFinite(x));
+
+// animations.js — base das animações: construção de clipes a partir de chaves (com suavização opcional) e o
+// registro de fábricas de clipes (nome, condição e prioridade).
 //
-// Convenções de rotação (graus, Euler XYZ local de cada osso):
-//  - X negativo leva pernas e braços para a frente; o tronco inclina para a frente com X positivo;
-//  - braço direito para fora = Z negativo.
+// O rig não conhece nenhum esqueleto: cada criador (personagens, criaturas…) cria o SEU registro com
+// createClipRegistry({ context, finish }), onde `context` monta o que as fábricas recebem (ossos, medidas, o
+// construtor `clip` ligado aos ossos e ao osso raiz) e `finish` ajusta os clipes prontos (ex.: limitar pernas).
 //
-// Outros módulos acrescentam clipes com registerClips(fabrica): a fábrica recebe o contexto
-// (veja createClips) e devolve { Nome: AnimationClip, ... }. Um clipe com o mesmo nome substitui o anterior.
+//   const registro = createClipRegistry({
+//     context: (root, m, cfg) => {
+//       const has = (n) => !!root.getObjectByName(n);
+//       return { root, m, cfg, has, clip: clipBuilder({ has, tracked: ['Corpo', 'Cauda'], rootBone: 'Corpo', rootPosition: [0, 0.3, 0] }) };
+//     },
+//   });
+//   registro.register(({ clip }) => ({ Idle: clip('Idle', 1, [{ t: 0, p: {} }, { t: 1, p: { Cauda: [0, 20, 0] } }]) }), { name: 'base' });
+//   const clipes = registro.create(grupo, medidas, cfg);
 
-
-const CLIP_BONES = ['Quadril', 'Tronco', 'Cabeca', 'BracoD', 'BracoE', 'AntebracoD', 'AntebracoE', 'PernaD', 'PernaE', 'Capa', 'AsaD', 'AsaE', 'Rabo'];
-/** Ossos que a fábrica pode animar (existem conforme o personagem: Capa, Asa*, Rabo e Arma* são opcionais). */
-const ALL_BONES = [...CLIP_BONES, 'ArmaD', 'ArmaE'];
 
 /**
- * Contexto recebido por toda fábrica de clipes (e pela condição `when`), uma vez por personagem criado.
- *
- * Convenções de rotação (graus, Euler XYZ local de cada osso): X negativo leva braços e pernas para a
- * frente; o tronco inclina para a frente com X positivo; braço direito para fora = Z negativo.
- *
- * @typedef {object} ClipContext
- * @property {THREE.Object3D} root Grupo do personagem (a raiz; os ossos são filhos dele, procure com `root.getObjectByName`).
- * @property {object} m Medidas do corpo em voxels (ex.: `m.leg` = comprimento da perna; 1 voxel = 0,025 m). Mesmo objeto de `character.measurements`.
- * @property {object} cfg Configuração normalizada do personagem (raça, corpo, armas, asas…). Só leitura.
- * @property {(boneName: string) => boolean} has Diz se o osso existe neste personagem (ex.: `has('AsaD')`, `has('Capa')`, `has('ArmaD')`).
- * @property {string[]} bones Nomes dos ossos animáveis que existem neste personagem (Quadril, Tronco, Cabeca, BracoD/E, AntebracoD/E, PernaD/E e, se houver, Capa, AsaD/E, Rabo, ArmaD/E).
- * @property {number} baseY Altura do Quadril em repouso, em metros (`m.leg * 0.025`). A trilha `Quadril.position` do clipe é `baseY + y`.
- * @property {ClipBuilder} clip Monta um `THREE.AnimationClip` a partir de chaves (veja `ClipKey`). Ossos que existem e não aparecem nas chaves ficam em repouso (rotação 0).
- * @property {(t: number, fast?: boolean) => Record<string, number[]>} wings Pose de bater de asas (`AsaD`/`AsaE`) na fase `t` (0..1); `fast` bate rápido (fadas). Inclua com `...wings(f)` em `p`.
- * @property {(t: number, f?: number) => Record<string, number[]>} tail Pose de balanço do rabo na fase `t` (0..1) com frequência `f`. Inclua com `...tail(f)` em `p`.
- * @property {boolean} isFairy Verdadeiro se as asas são de fada (batem rápido).
- * @property {import('../skirt.js').SkirtInfo | null} skirt Saia (comprimento, forma e `limits`), ou null. As pernas de
- *   todos os clipes são limitadas depois ao que cabe na saia (limitLegs): a fábrica pode usar `skirt.limits` para
- *   já nascer com o passo certo, como Walk e Run.
- * @property {(deg: number) => number} stride Balanço de pernas (graus) que cabe na saia: `stride(28)` é 28 sem saia,
- *   ou o menor entre 28 e os limites para a frente e para trás.
- */
-
-/**
- * Chave de animação passada a `ctx.clip`.
+ * Chave de animação passada a um construtor de clipes (`clipBuilder`).
  * @typedef {object} ClipKey
  * @property {number} t Tempo da chave em segundos (crescente, de 0 até a duração).
- * @property {number} [x] Deslocamento lateral do Quadril em metros (somado a 0).
- * @property {number} [y] Deslocamento vertical do Quadril em metros (somado a `baseY`; negativo agacha).
- * @property {number} [z] Deslocamento do Quadril para a frente em metros.
+ * @property {number} [x] Deslocamento lateral do osso raiz em metros (somado à posição de repouso).
+ * @property {number} [y] Deslocamento vertical do osso raiz em metros (somado à posição de repouso; negativo agacha).
+ * @property {number} [z] Deslocamento do osso raiz para a frente em metros.
  * @property {Record<string, number[]>} p Pose: `{ Osso: [rx, ry, rz] }` em graus (Euler XYZ local). Ossos omitidos voltam a [0, 0, 0] nesta chave.
- * @property {'linear' | 'in' | 'out' | 'inOut'} [ease] Curva do trecho que chega a esta chave (opcional; padrão: linear, como antes). 'in' acelera, 'out' desacelera, 'inOut' as duas; o trecho ganha chaves intermediárias (30 por segundo).
+ * @property {'linear' | 'in' | 'out' | 'inOut'} [ease] Curva do trecho que chega a esta chave (opcional; padrão: linear). 'in' acelera, 'out' desacelera, 'inOut' as duas; o trecho ganha chaves intermediárias (30 por segundo).
  */
 
 /**
- * `ctx.clip(nome, duração, chaves, repete = true)`: `repete = false` marca um clipe de uma vez só
+ * `clip(nome, duração, chaves, repete = true)`: `repete = false` marca um clipe de uma vez só
  * (`clip.userData.loop === false`: o jogo deve usar `LoopOnce` + `clampWhenFinished`).
  * @callback ClipBuilder
  * @param {string} name
@@ -781,15 +762,15 @@ const ALL_BONES = [...CLIP_BONES, 'ArmaD', 'ArmaE'];
  * @returns {THREE.AnimationClip}
  */
 
-/** @typedef {(ctx: ClipContext) => Record<string, THREE.AnimationClip>} ClipFactory */
-
 /** Curvas de `ClipKey.ease` (u ∈ [0, 1] → [0, 1]). */
 const EASINGS = { linear: (u) => u, in: (u) => u * u, out: (u) => 1 - (1 - u) * (1 - u), inOut: (u) => u * u * (3 - 2 * u) };
-const EASE_RATE = 30;   // quadros intermediários por segundo num trecho suavizado
+/** Quadros intermediários por segundo num trecho suavizado. */
+const EASE_RATE = 30;
+
 /**
  * Suavização opcional por chave: o trecho que CHEGA a uma chave com `ease` ('in' | 'out' | 'inOut') ganha chaves
- * intermediárias (EASE_RATE por segundo) com os ângulos (graus, Euler) e o quadril seguindo a curva. Chaves sem
- * `ease` (ou 'linear') ficam como estão: o three.js interpola linearmente entre elas, como antes.
+ * intermediárias (EASE_RATE por segundo) com os ângulos (graus, Euler) e o osso raiz seguindo a curva. Chaves sem
+ * `ease` (ou 'linear') ficam como estão: o three.js interpola linearmente entre elas.
  * @param {ClipKey[]} keys
  * @returns {ClipKey[]}
  */
@@ -813,78 +794,29 @@ function easeKeys(keys) {
 }
 
 /**
- * @typedef {object} ClipFactoryOptions
- * @property {string} [name] Nome da fábrica (identifica-a em `unregisterClips`/`listClipFactories`; registrar o mesmo nome de novo a substitui). Padrão: `factory-N`.
- * @property {(ctx: ClipContext) => boolean} [when] Condição: a fábrica só vale para o personagem quando devolve verdadeiro (ex.: `ctx.has('AsaD')`). Padrão: sempre.
- * @property {number} [priority] Quem vence quando duas fábricas devolvem o mesmo clipe: a de maior prioridade. Padrão 0. Pacote: base 0, ações 10, armas 100. Empate: vence a registrada por último, com aviso no console.
+ * @typedef {object} ClipBuilderOptions
+ * @property {(boneName: string) => boolean} has Diz se o osso existe no personagem (trilhas de ossos ausentes são omitidas).
+ * @property {string[]} [tracked] Ossos que sempre ganham trilha de rotação (em repouso, rotação 0, quando a chave não os
+ *   cita), depois dos citados nas chaves. Assim um clipe novo "zera" os ossos que o anterior deixou girados.
+ * @property {string} [rootBone] Osso cuja posição é animada por `x`, `y`, `z` das chaves (trilha `<rootBone>.position`,
+ *   sempre a última). Sem ele, o clipe só tem rotações.
+ * @property {[number, number, number]} [rootPosition] Posição de repouso do osso raiz, em metros (padrão 0, 0, 0).
  */
 
 /**
- * @typedef {object} ClipFactoryInfo
- * @property {string} name
- * @property {number} priority
- * @property {boolean} conditional Tem `when`.
+ * Cria um construtor de clipes ligado a um esqueleto: `clip(nome, duração, chaves, repete)`.
+ * Cada osso citado vira uma `QuaternionKeyframeTrack` (`Osso.quaternion`); a posição do osso raiz vira uma
+ * `VectorKeyframeTrack` com `rootPosition + (x, y, z)` de cada chave.
+ * @param {ClipBuilderOptions} options
+ * @returns {ClipBuilder}
  */
-
-/** @type {{ name: string, factory: ClipFactory, when: ((ctx: ClipContext) => boolean) | null, priority: number, order: number }[]} */
-const FACTORIES = [];
-let registrationOrder = 0;
-const warnedTies = new Set();
-
-/**
- * Registra uma fábrica de clipes, chamada a cada personagem criado (e em `equipWeapons`).
- * Sem opções, comporta-se como antes: vale para todos e o último registrado vence um nome repetido.
- * @param {ClipFactory} factory
- * @param {ClipFactoryOptions} [options]
- */
-function registerClips(factory, { name, when, priority = 0 } = {}) {
-  if (typeof factory !== 'function') throw new TypeError('registerClips: a fábrica deve ser uma função');
-  const order = registrationOrder++;
-  name = name ?? `factory-${order}`;
-  const entry = { name, factory, when: when || null, priority, order };
-  const i = FACTORIES.findIndex((f) => f.name === name);
-  if (i >= 0) FACTORIES.splice(i, 1);          // mesmo nome: substitui (útil em recarga a quente)
-  FACTORIES.push(entry);
-  FACTORIES.sort((a, b) => a.priority - b.priority || a.order - b.order);
-}
-
-/**
- * Remove uma fábrica registrada. Os personagens já criados não mudam (use `character.removeClip`).
- * @param {string} name
- * @returns {boolean} se havia uma fábrica com esse nome
- */
-function unregisterClips(name) {
-  const i = FACTORIES.findIndex((f) => f.name === name);
-  if (i < 0) return false;
-  FACTORIES.splice(i, 1);
-  return true;
-}
-
-/**
- * Lista as fábricas registradas, da menor para a maior prioridade (a última vence).
- * @returns {ClipFactoryInfo[]}
- */
-function listClipFactories() {
-  return FACTORIES.map((f) => ({ name: f.name, priority: f.priority, conditional: !!f.when }));
-}
-
-/**
- * Cria todos os clipes registrados para um personagem.
- * @param {THREE.Object3D} root grupo do personagem (para saber quais ossos existem)
- * @param {object} m medidas do corpo
- * @param {object} [cfg] configuração (ex.: para variar o Attack conforme a arma)
- * @returns {Record<string, THREE.AnimationClip>}
- */
-function createClips(root, m, cfg = {}) {
-  const has = (n) => !!root.getObjectByName(n);
-  const baseY = m.leg * S;
+function clipBuilder({ has, tracked = [], rootBone, rootPosition = [0, 0, 0] }) {
   const q = new THREE.Quaternion(), e = new THREE.Euler();
-  // chaves: [{ t, x?, y?, z? (deslocamento do quadril em metros), p: { Osso: [rx, ry, rz] graus } }]
-  // loop: false = toca uma vez (o jogo deve usar LoopOnce + clampWhenFinished); fica em clip.userData.loop
-  function clip(name, dur, keys, loop = true) {
+  const [rx, ry, rz] = rootPosition;
+  return function clip(name, dur, keys, loop = true) {
     if (keys.some((k) => k.ease && k.ease !== 'linear')) keys = easeKeys(keys);
     const nodes = new Set(); keys.forEach(k => Object.keys(k.p).forEach(n => nodes.add(n)));
-    CLIP_BONES.forEach(n => nodes.add(n));
+    tracked.forEach(n => nodes.add(n));
     const tracks = [];
     for (const n of nodes) {
       if (!has(n)) continue;
@@ -896,78 +828,171 @@ function createClips(root, m, cfg = {}) {
       }
       tracks.push(new THREE.QuaternionKeyframeTrack(n + '.quaternion', t, v));
     }
-    tracks.push(new THREE.VectorKeyframeTrack('Quadril.position', keys.map(k => k.t), keys.flatMap(k => [k.x || 0, baseY + (k.y || 0), k.z || 0])));
+    if (rootBone) tracks.push(new THREE.VectorKeyframeTrack(rootBone + '.position', keys.map(k => k.t), keys.flatMap(k => [rx + (k.x || 0), ry + (k.y || 0), rz + (k.z || 0)])));
     const c = new THREE.AnimationClip(name, dur, tracks);
     c.userData = { loop };
     return c;
-  }
-  const wings = (t, fast) => { const a = Math.sin(t * Math.PI * 2 * (fast ? 4 : 1.5)) * (fast ? 28 : 18); return { AsaD: [0, -12 - a, 0], AsaE: [0, 12 + a, 0] }; };
-  const tail = (t, f = 1) => ({ Rabo: [8 * Math.sin(t * Math.PI * 2 * f) + 5, 15 * Math.sin(t * Math.PI * 2 * f + 1), 0] });
-  const isFairy = has('AsaD') && root.getObjectByName('AsaD').children[0]?.geometry.groups.length > 1;
-  const bones = ALL_BONES.filter(has);
-  const skirt = skirtInfo(root);
-  const lim = skirt && skirt.limits;
-  const stride = (deg) => (lim ? Math.min(deg, lim.forward, lim.back) : deg);
-  const ctx = { root, m, cfg, has, bones, baseY, clip, wings, tail, isFairy, skirt, stride };
-  const out = {}, owner = {};
-  for (const f of FACTORIES) {
-    if (f.when && !f.when(ctx)) continue;
-    const made = f.factory(ctx) || {};
-    for (const [n, c] of Object.entries(made)) {
-      const prev = owner[n];
-      if (prev && prev.priority === f.priority && prev.name !== f.name) {
-        const key = `${n}|${prev.name}|${f.name}`;
-        if (!warnedTies.has(key)) { warnedTies.add(key); console.warn(`[clips] "${n}" registrado por "${prev.name}" e "${f.name}" com a mesma prioridade (${f.priority}); vence "${f.name}", o último. Dê prioridades diferentes.`); }
-      }
-      out[n] = c; owner[n] = f;
-    }
-  }
-  if (skirt) for (const c of Object.values(out)) limitLegs(c, root);   // pernas dentro da saia
-  return out;
+  };
 }
 
-// ---------------- clipes básicos ----------------
-registerClips(({ clip, wings, tail, isFairy, stride }) => {
-  // Parado
-  const idle = [];
-  for (let i = 0; i <= 8; i++) {
-    const t = i / 8 * 2, b = Math.sin(i / 8 * Math.PI * 2);
-    idle.push({ t, y: -0.006 * (1 - Math.cos(i / 8 * Math.PI * 2)) / 2, p: {
-      Tronco: [1.5 * (1 - Math.cos(i / 8 * Math.PI * 2)) / 2, 0, 0], Cabeca: [-1.5 * b, 0, 0],
-      BracoD: [-2 * b, 0, -3], BracoE: [2 * b, 0, 3], AntebracoD: [-8, 0, 0], AntebracoE: [-8, 0, 0], Capa: [3 + 2 * b, 0, 0],
-      ...wings(t / 2, isFairy), ...tail(t / 2) } });
-  }
-  // Andar e correr
-  function step(dur, leg, arm, fore, rise, lean, cape, n = 8) {
-    const out = [];
-    for (let i = 0; i <= n; i++) {
-      const f = i / n, ph = Math.cos(f * Math.PI * 2), up = Math.abs(Math.sin(f * Math.PI * 2));
-      out.push({ t: f * dur, y: rise * up, p: {
-        PernaD: [-leg * ph, 0, 0], PernaE: [leg * ph, 0, 0], BracoD: [arm * ph, 0, -4], BracoE: [-arm * ph, 0, 4],
-        AntebracoD: [-fore, 0, 0], AntebracoE: [-fore, 0, 0], Tronco: [lean, 3 * ph, 0], Cabeca: [-lean * 0.5, -3 * ph, 0],
-        Capa: [cape + 4 * up, 0, 3 * ph], ...wings(f, isFairy), ...tail(f, 1) } });
-    }
-    return out;
-  }
-  // Atacar
-  const atk = [
-    { t: 0, p: { AntebracoD: [-8, 0, 0], AntebracoE: [-8, 0, 0] } },
-    { t: 0.25, p: { BracoD: [-140, 0, -35], AntebracoD: [-15, 0, 0], AntebracoE: [-20, 0, 0], Tronco: [-4, 14, 0], Cabeca: [0, -8, 0], Capa: [6, 0, 0] } },
-    { t: 0.42, y: -0.02, p: { BracoD: [-45, 0, 0], AntebracoD: [-5, 0, 0], AntebracoE: [-20, 0, 0], Tronco: [8, -14, 0], PernaD: [-18, 0, 0], PernaE: [10, 0, 0], Capa: [16, 0, 0] } },
-    { t: 0.58, y: -0.015, p: { BracoD: [-35, 0, 0], AntebracoD: [-10, 0, 0], AntebracoE: [-15, 0, 0], Tronco: [6, -10, 0], PernaD: [-15, 0, 0], PernaE: [8, 0, 0], Capa: [12, 0, 0] } },
-    { t: 0.92, p: { AntebracoD: [-8, 0, 0], AntebracoE: [-8, 0, 0] } },
-  ];
-  return {
-    Idle: clip('Idle', 2, idle),
-    // com saia, o passo é o que cabe nela (vestido longo: passo curto)
-    // (o sobe e desce do corpo acompanha o tamanho do passo)
-    Walk: clip('Walk', 1, step(1, stride(28), 17, 12, 0.02 * stride(28) / 28, 0, 14)),
-    Run: clip('Run', 0.66, step(0.66, stride(45), 40, 70, 0.035 * stride(45) / 45, 10, 34)),
-    Attack: clip('Attack', 0.92, atk, false),
-  };
-}, { name: 'base', priority: 0 });
+/**
+ * Contexto mínimo que toda fábrica recebe (o `context` do registro acrescenta o que o esqueleto oferece).
+ * @typedef {object} BaseClipContext
+ * @property {THREE.Object3D} root Grupo do personagem (os ossos são descendentes dele).
+ * @property {object} m Medidas do personagem.
+ * @property {object} cfg Configuração normalizada. Só leitura.
+ * @property {(boneName: string) => boolean} has Diz se o osso existe neste personagem.
+ * @property {ClipBuilder} clip Monta um `THREE.AnimationClip` a partir de chaves.
+ */
 
-// weapons/archetypes.js — os 10 arquétipos de arma (o "molde" que toda arma de um tipo segue).
+/**
+ * @template [C=BaseClipContext]
+ * @typedef {(ctx: C) => Record<string, THREE.AnimationClip>} ClipFactory
+ */
+
+/**
+ * @template [C=BaseClipContext]
+ * @typedef {object} ClipFactoryOptions
+ * @property {string} [name] Nome da fábrica (identifica-a em `unregister`/`list`; registrar o mesmo nome de novo a substitui). Padrão: `factory-N`.
+ * @property {(ctx: C) => boolean} [when] Condição: a fábrica só vale para o personagem quando devolve verdadeiro. Padrão: sempre.
+ * @property {number} [priority] Quem vence quando duas fábricas devolvem o mesmo clipe: a de maior prioridade. Padrão 0. Empate: vence a registrada por último, com aviso no console.
+ */
+
+/**
+ * @typedef {object} ClipFactoryInfo
+ * @property {string} name
+ * @property {number} priority
+ * @property {boolean} conditional Tem `when`.
+ */
+
+/**
+ * @template [C=BaseClipContext]
+ * @typedef {object} ClipRegistry
+ * @property {(factory: ClipFactory<C>, options?: ClipFactoryOptions<C>) => void} register Registra uma fábrica de clipes.
+ * @property {(name: string) => boolean} unregister Remove uma fábrica pelo nome; devolve se existia.
+ * @property {() => ClipFactoryInfo[]} list Fábricas registradas, da menor para a maior prioridade (a última vence).
+ * @property {(root: THREE.Object3D, m: object, cfg?: object) => Record<string, THREE.AnimationClip>} create Cria todos os clipes registrados para um personagem.
+ */
+
+/**
+ * @template [C=BaseClipContext]
+ * @typedef {object} ClipRegistryOptions
+ * @property {(root: THREE.Object3D, m: object, cfg: object) => C} [context] Monta o contexto das fábricas (uma vez por
+ *   `create`). Padrão: `{ root, m, cfg, has, bones, clip }`, com `clip` sem osso raiz e `bones` = nomes de todos os nós.
+ * @property {(clips: Record<string, THREE.AnimationClip>, ctx: C) => void} [finish] Ajusta os clipes prontos (no lugar).
+ * @property {string} [registerName] Nome usado nas mensagens de erro de `register` (padrão 'registerClips').
+ */
+
+/**
+ * Cria um registro de fábricas de clipes. Cada criador tem o seu (um esqueleto humanoide não usa as fábricas de um
+ * cachorro). Sem opções em `register`, uma fábrica vale para todos e a última registrada vence um nome repetido.
+ * @template [C=BaseClipContext]
+ * @param {ClipRegistryOptions<C>} [options]
+ * @returns {ClipRegistry<C>}
+ */
+function createClipRegistry({ context = defaultClipContext, finish = null, registerName = 'registerClips' } = {}) {
+  /** @type {{ name: string, factory: Function, when: Function | null, priority: number, order: number }[]} */
+  const factories = [];
+  let registrationOrder = 0;
+  const warnedTies = new Set();
+  return {
+    register(factory, { name, when, priority = 0 } = {}) {
+      if (typeof factory !== 'function') throw new TypeError(`${registerName}: a fábrica deve ser uma função`);
+      const order = registrationOrder++;
+      name = name ?? `factory-${order}`;
+      const entry = { name, factory, when: when || null, priority, order };
+      const i = factories.findIndex((f) => f.name === name);
+      if (i >= 0) factories.splice(i, 1);          // mesmo nome: substitui (útil em recarga a quente)
+      factories.push(entry);
+      factories.sort((a, b) => a.priority - b.priority || a.order - b.order);
+    },
+    unregister(name) {
+      const i = factories.findIndex((f) => f.name === name);
+      if (i < 0) return false;
+      factories.splice(i, 1);
+      return true;
+    },
+    list() {
+      return factories.map((f) => ({ name: f.name, priority: f.priority, conditional: !!f.when }));
+    },
+    create(root, m, cfg = {}) {
+      const ctx = context(root, m, cfg);
+      const out = {}, owner = {};
+      for (const f of factories) {
+        if (f.when && !f.when(ctx)) continue;
+        const made = f.factory(ctx) || {};
+        for (const [n, c] of Object.entries(made)) {
+          const prev = owner[n];
+          if (prev && prev.priority === f.priority && prev.name !== f.name) {
+            const key = `${n}|${prev.name}|${f.name}`;
+            if (!warnedTies.has(key)) { warnedTies.add(key); console.warn(`[clips] "${n}" registrado por "${prev.name}" e "${f.name}" com a mesma prioridade (${f.priority}); vence "${f.name}", o último. Dê prioridades diferentes.`); }
+          }
+          out[n] = c; owner[n] = f;
+        }
+      }
+      if (finish) finish(out, ctx);
+      return out;
+    },
+  };
+}
+
+/** Contexto padrão de um registro: ossos = todos os nós com nome; `clip` sem osso raiz. */
+function defaultClipContext(root, m, cfg) {
+  const has = (n) => !!root.getObjectByName(n);
+  const bones = [];
+  root.traverse((o) => { if (o !== root && o.name && !o.isMesh) bones.push(o.name); });
+  return /** @type {any} */ ({ root, m, cfg, has, bones, clip: clipBuilder({ has }) });
+}
+
+// weaponMesh.js — malha de voxels das armas e as peças extras do arco (corda e flecha).
+
+
+/**
+ * Malha de um modelo de voxels no sistema de encaixe da arma (sem deslocar a origem).
+ * @param {Voxels} v
+ * @param {number} [bake]
+ * @returns {THREE.Mesh}
+ */
+function weaponVoxelMesh(v, bake) {
+  const g = v.geometry({ size: S, origin: 'none', bakeNoise: bake || 0 });
+  const me = new THREE.Mesh(g, materials(S, bake ? 0 : 0.04));
+  me.castShadow = true; me.receiveShadow = true;
+  return me;
+}
+
+/**
+ * Corda do arco: duas metades, cada uma um osso na ponta do arco (girar + esticar em Y as leva até a
+ * mão que puxa). A flecha é outro osso, que anda ao longo de -Z (fica escondida fora do Aim/Attack).
+ * É o `decorate` do arquétipo 'bow'.
+ * @param {THREE.Mesh} mesh
+ * @param {{ archetype: { bowstring?: Record<string, number[]> }, points: Record<string, number[]>, options: { bake?: number } }} info
+ */
+function bowStringAndArrow(mesh, { archetype: a, points: p, options }) {
+  const top = p.bowstringTop || a.bowstring.bowstringTop, bottom = p.bowstringBottom || a.bowstring.bowstringBottom;
+  const stringColor = 'E8E2D0';
+  for (const [name, tip, sign] of [['CordaSup', top, -1], ['CordaInf', bottom, 1]]) {
+    const len = Math.round(Math.abs(tip[1]));
+    const v = new Voxels();
+    // a metade vai da ponta (origem) até o meio do arco (y = 0 do arco); 1 voxel de espessura
+    for (let i = 0; i < len; i++) v.set(0, sign < 0 ? -1 - i : i, 0, stringColor);
+    const g = new THREE.Group(); g.name = name;
+    g.position.set(tip[0] * S, tip[1] * S, tip[2] * S);
+    const me = weaponVoxelMesh(v, options.bake); me.position.set(-0.5 * S, 0, -0.5 * S);
+    g.add(me); mesh.add(g);
+  }
+  // flecha: deitada ao longo de +Z, com o entalhe na origem do osso
+  const F = new Voxels(), shaft = '8B5A2B', feather = 'C0392B', tip = '9AA3AD';
+  for (let z = 0; z < 22; z++) F.set(0, 0, z, z < 4 ? darkenHex(shaft) : shaft);
+  for (const [x, y] of [[-1, 0], [1, 0], [0, 1], [0, -1]]) for (let z = 1; z < 4; z++) F.set(x, y, z, feather);
+  F.box(-1, -1, 22, 2, 2, 23, tip); F.set(0, 0, 23, tip);
+  const fl = new THREE.Group(); fl.name = 'Flecha'; fl.visible = false;
+  fl.position.set(0, p.fire[1] * S, top[2] * S);
+  const mf = weaponVoxelMesh(F, options.bake); mf.position.set(-0.5 * S, -0.5 * S, 0);
+  fl.add(mf); mesh.add(fl);
+}
+const darkenHex = (h) => { const n = parseInt(h, 16); const f = (c) => Math.round(((n >> c) & 255) * 0.7); return ((f(16) << 16) | (f(8) << 8) | f(0)).toString(16).padStart(6, '0'); };
+
+// archetypes.js — arquétipos de arma (o "molde" que toda arma de um tipo segue) e as poses de encaixe.
 //
 // Sistema de encaixe de uma arma (em voxels de 2,5 cm, coordenadas inteiras):
 //  - origem = centro da GRIP PRINCIPAL (onde a mão fecha). Uma pegada de 2×2 voxels ocupa
@@ -975,23 +1000,37 @@ registerClips(({ clip, wings, tail, isFairy, stride }) => {
 //  - +Y ao longo do cabo, rumo à ponta;
 //  - +Z = para onde aponta o fio / a frente (no escudo, a face; no arco, a direção da flecha;
 //    na besta, o lado de cima, porque o +Y dela já aponta para o alvo). Nas lâminas o plano da lâmina é YZ e X é a
-//    espessura: para cortar, o movimento tem de ficar no plano YZ (o pulso é girado para isso nos golpes de duas
-//    mãos, animations/weapons.js: o fio do machado, +Z, vai à frente; a espada corta com qualquer um dos dois fios).
+//    espessura: para cortar, o movimento tem de ficar no plano YZ.
 //
-// Na mão, a origem fica no centro do punho (meio voxel além de userData.hand do antebraço, nos três
-// eixos: assim nenhuma face da arma fica no mesmo plano de uma face do braço) e os eixos da arma
-// seguem `mount` (eixos da arma escritos no sistema do antebraço do lado indicado em `hands`):
+// Num encaixe (sockets.js), a origem da arma fica na posição do encaixe e os eixos da arma seguem a POSE do
+// arquétipo para o TIPO do encaixe (`sockets[tipo].mount`: eixos da arma escritos no sistema do encaixe, para o
+// lado `side` da pose; no outro lado, a pose é espelhada em X). Um arquétipo só vai nos tipos de encaixe que
+// declara. Os 10 arquétipos básicos valem para o tipo 'hand' (o encaixe 'maoD'/'maoE' do humanoide fica no centro
+// do punho, filho do antebraço):
 //  - punho fechado (padrão): o cabo atravessa o punho de trás para a frente (+Z do antebraço) e o fio
 //    aponta para onde os dedos apontam (-Y do antebraço). Com o braço caído, a lâmina fica para a frente.
 //  - escudo: a pegada atravessa o punho, a face fica para fora do braço (+X do antebraço esquerdo).
 //  - besta: a coronha segue o antebraço (+Y da arma = -Y do antebraço) e o lado de cima fica na frente.
-// Na outra mão, o encaixe é espelhado (X → -X).
+// Para pôr uma arma num encaixe de outro tipo (ex.: espada na boca de um cachorro), acrescente a pose com
+// setArchetypePose('sword1H', 'mouth', { mount: … }).
 //
-// O `envelope` é a caixa máxima (min incluso, max excluso) que a arma pode ocupar. As animações do
-// arquétipo são testadas (testes/colisao_armas.mjs) com a arma básica desenhada, que deve ficar a
-// ≥ 1 voxel de cabeça, cabelo, chapéu, tronco e pernas; o envelope inteiro é medido só como aviso.
+// O `envelope` é a caixa máxima (min incluso, max excluso) que a arma pode ocupar.
+//
+// Campos de mão (`hands`, `allowedHands`, `secondaryGrip`, `mount`) ficam no nível de cima por compatibilidade:
+// `mount` é o mesmo objeto de `sockets.hand.mount`, e as regras de mão (duas mãos, arco) são do criador de
+// personagens.
+
 
 /** @typedef {[number, number, number]} Vec3 */
+/** @typedef {{ x: Vec3, y: Vec3, z: Vec3 }} MountAxes */
+
+/**
+ * Pose de um arquétipo num tipo de encaixe.
+ * @typedef {object} SocketPose
+ * @property {MountAxes} mount eixos da arma no sistema do encaixe (do lado `side`)
+ * @property {'right' | 'left'} [side] lado para o qual `mount` foi escrito (no outro, espelha em X). Padrão: o lado
+ *   de `hands` do arquétipo ('left' se hands = 'left', senão 'right')
+ */
 
 /**
  * @typedef {object} Archetype
@@ -999,95 +1038,101 @@ registerClips(({ clip, wings, tail, isFairy, stride }) => {
  * @property {string} name texto da interface
  * @property {'right' | 'left' | 'both'} hands mão padrão; 'both' = presa na direita, a esquerda segura a secondaryGrip
  * @property {Array<'right' | 'left'>} allowedHands em quais mãos a arma pode ir (arma de duas mãos: só 'right')
- * @property {{ x: Vec3, y: Vec3, z: Vec3 }} mount eixos da arma no sistema do antebraço (do lado de `maos`)
+ * @property {MountAxes} mount eixos da arma no encaixe de mão (= sockets.hand.mount)
+ * @property {Record<string, SocketPose>} sockets poses por tipo de encaixe (os básicos: só 'hand')
  * @property {{ min: Vec3, max: Vec3 }} grip região (voxels) onde a mão fecha: precisa ter ao menos um voxel
  * @property {Vec3 | null} secondaryGrip onde a outra mão segura (voxels, posição fixa: as poses dependem dela)
  * @property {{ min: Vec3, max: Vec3 }} envelope caixa máxima em voxels (min incluso, max excluso)
- * @property {Record<string, Vec3>} points pontos nomeados padrão (voxels): ponta, laminaInicio, laminaFim, disparo, efeito, centro…
- * @property {string[]} clips clipes que o arquétipo substitui ou acrescenta (veja animations/weapons.js)
- * @property {Record<string, Vec3>} [bowstring] só no arco: pontas da corda (voxels); a corda e a flecha são montadas pelo registro
+ * @property {Record<string, Vec3>} points pontos nomeados padrão (voxels): tip, bladeStart, bladeEnd, fire, effect, center…
+ * @property {string[]} clips clipes que o arquétipo substitui ou acrescenta
+ * @property {Record<string, Vec3>} [bowstring] só no arco: pontas da corda (voxels)
+ * @property {(mesh: import('three').Mesh, info: { def: object, archetype: Archetype, points: Record<string, Vec3>, options: object }) => void} [decorate]
+ *   acrescenta peças à malha criada (o arco monta a corda e a flecha)
  */
 
 const FIST = { x: [1, 0, 0], y: [0, 0, 1], z: [0, -1, 0] };
 const GRIP = { min: [-1, -2, -1], max: [1, 2, 1] };
 const BASIC_CLIPS = ['Idle', 'Walk', 'Run', 'Attack'];
+const SHIELD_MOUNT = { x: [0, 1, 0], y: [0, 0, 1], z: [1, 0, 0] };
+const CROSSBOW_MOUNT = { x: [-1, 0, 0], y: [0, -1, 0], z: [0, 0, 1] };
 
 /** @type {Record<string, Archetype>} */
 const ARCHETYPES = {
   sword1H: {
     id: 'sword1H', name: 'Espada de uma mão', hands: 'right', allowedHands: ['right'],
-    mount: FIST, grip: GRIP, secondaryGrip: null,
+    mount: FIST, sockets: { hand: { mount: FIST } }, grip: GRIP, secondaryGrip: null,
     envelope: { min: [-2, -5, -3], max: [2, 26, 3] },
     points: { tip: [0, 25, 0], bladeStart: [0, 3, 0], bladeEnd: [0, 25, 0] },
     clips: BASIC_CLIPS,
   },
   sword2H: {
     id: 'sword2H', name: 'Espada de duas mãos', hands: 'both', allowedHands: ['right'],
-    mount: FIST, grip: GRIP, secondaryGrip: [0, -4, 0],
+    mount: FIST, sockets: { hand: { mount: FIST } }, grip: GRIP, secondaryGrip: [0, -4, 0],
     envelope: { min: [-1, -7, -4], max: [1, 40, 4] },
     points: { tip: [0, 39, 0], bladeStart: [0, 3, 0], bladeEnd: [0, 39, 0] },
     clips: BASIC_CLIPS,
   },
   shield: {
     id: 'shield', name: 'Escudo', hands: 'left', allowedHands: ['left'],
-    mount: { x: [0, 1, 0], y: [0, 0, 1], z: [1, 0, 0] }, grip: GRIP, secondaryGrip: null,
+    mount: SHIELD_MOUNT, sockets: { hand: { mount: SHIELD_MOUNT } }, grip: GRIP, secondaryGrip: null,
     envelope: { min: [-9, -9, -1], max: [9, 9, 7] },
     points: { center: [0, 0, 6] },
     clips: [...BASIC_CLIPS, 'Block'],
   },
   spear: {
     id: 'spear', name: 'Lança', hands: 'right', allowedHands: ['right'],
-    mount: FIST, grip: GRIP, secondaryGrip: null,
+    mount: FIST, sockets: { hand: { mount: FIST } }, grip: GRIP, secondaryGrip: null,
     envelope: { min: [-2, -14, -3], max: [2, 40, 3] },
     points: { tip: [0, 39, 0], bladeStart: [0, 31, 0], bladeEnd: [0, 39, 0] },
     clips: BASIC_CLIPS,
   },
   axe2H: {
     id: 'axe2H', name: 'Machado de duas mãos', hands: 'both', allowedHands: ['right'],
-    mount: FIST, grip: GRIP, secondaryGrip: [0, -4, 0],
+    mount: FIST, sockets: { hand: { mount: FIST } }, grip: GRIP, secondaryGrip: [0, -4, 0],
     envelope: { min: [-1, -6, -4], max: [1, 24, 9] },
     points: { tip: [0, 23, 0], bladeStart: [0, 14, 8], bladeEnd: [0, 22, 8] },
     clips: BASIC_CLIPS,
   },
   bow: {
     id: 'bow', name: 'Arco', hands: 'left', allowedHands: ['left'],
-    mount: FIST, grip: GRIP, secondaryGrip: [0, 0, -5],
+    mount: FIST, sockets: { hand: { mount: FIST } }, grip: GRIP, secondaryGrip: [0, 0, -5],
     envelope: { min: [-2, -19, -6], max: [2, 19, 3] },
     points: { fire: [0, 3.5, 1], tip: [0, 18, -4] },
     bowstring: { bowstringTop: [0, 17, -5], bowstringBottom: [0, -17, -5] },
     clips: [...BASIC_CLIPS, 'Aim'],
+    decorate: bowStringAndArrow,
   },
   crossbow: {
     id: 'crossbow', name: 'Besta', hands: 'both', allowedHands: ['right'],
-    mount: { x: [-1, 0, 0], y: [0, -1, 0], z: [0, 0, 1] }, grip: GRIP, secondaryGrip: [0, 4, -1],
+    mount: CROSSBOW_MOUNT, sockets: { hand: { mount: CROSSBOW_MOUNT } }, grip: GRIP, secondaryGrip: [0, 4, -1],
     envelope: { min: [-6, -2, -3], max: [6, 18, 4] },
     points: { fire: [0, 17, 2] },
     clips: [...BASIC_CLIPS, 'Aim'],
   },
   staff: {
     id: 'staff', name: 'Cajado', hands: 'right', allowedHands: ['right'],
-    mount: FIST, grip: GRIP, secondaryGrip: null,
+    mount: FIST, sockets: { hand: { mount: FIST } }, grip: GRIP, secondaryGrip: null,
     envelope: { min: [-3, -16, -3], max: [3, 30, 3] },
     points: { effect: [0, 27, 0], tip: [0, 29, 0] },
     clips: BASIC_CLIPS,
   },
   dagger: {
     id: 'dagger', name: 'Adaga', hands: 'right', allowedHands: ['right', 'left'],
-    mount: FIST, grip: GRIP, secondaryGrip: null,
+    mount: FIST, sockets: { hand: { mount: FIST } }, grip: GRIP, secondaryGrip: null,
     envelope: { min: [-2, -4, -3], max: [2, 14, 3] },
     points: { tip: [0, 13, 0], bladeStart: [0, 3, 0], bladeEnd: [0, 13, 0] },
     clips: BASIC_CLIPS,
   },
   wand: {
     id: 'wand', name: 'Varinha', hands: 'right', allowedHands: ['right'],
-    mount: FIST, grip: GRIP, secondaryGrip: null,
+    mount: FIST, sockets: { hand: { mount: FIST } }, grip: GRIP, secondaryGrip: null,
     envelope: { min: [-2, -4, -2], max: [2, 16, 2] },
     points: { effect: [0, 15, 0], tip: [0, 15, 0] },
     clips: BASIC_CLIPS,
   },
 };
 
-/** Lista dos ids de arquétipo, na ordem da interface. */
+/** Lista dos ids de arquétipo, na ordem da interface (registerArchetype acrescenta no fim). */
 const ARCHETYPE_IDS = Object.keys(ARCHETYPES);
 
 /**
@@ -1097,37 +1142,261 @@ const ARCHETYPE_IDS = Object.keys(ARCHETYPES);
  */
 function archetype(id) { return ARCHETYPES[id]; }
 
+const isBox = (b) => b && isVec3(b.min) && isVec3(b.max);
+/** Eixos válidos: três vetores unitários, perpendiculares, com z = x × y (uma rotação, sem espelho). */
+const isMount = (m) => {
+  if (!m || !isVec3(m.x) || !isVec3(m.y) || !isVec3(m.z)) return false;
+  const { x, y, z } = m, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], e = 1e-6;
+  const c = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
+  return Math.abs(dot(x, x) - 1) < e && Math.abs(dot(y, y) - 1) < e && Math.abs(dot(x, y)) < e && Math.abs(c[0] - z[0]) < e && Math.abs(c[1] - z[1]) < e && Math.abs(c[2] - z[2]) < e;
+};
+
 /**
- * Eixos de encaixe para um lado: no lado oposto ao padrão do arquétipo, espelha em X.
+ * Confere um arquétipo. Devolve a lista de erros (vazia = válido).
+ * @param {Partial<Archetype>} a
+ * @returns {string[]}
+ */
+function validateArchetype(a) {
+  const errors = [];
+  if (!a || typeof a !== 'object') return ['definição ausente'];
+  if (!a.id || typeof a.id !== 'string') errors.push('id ausente');
+  if (!a.name) errors.push('nome ausente');
+  if (!a.sockets || typeof a.sockets !== 'object' || !Object.keys(a.sockets).length) errors.push('sem poses de encaixe (sockets: { tipo: { mount } })');
+  else for (const [type, pose] of Object.entries(a.sockets)) {
+    if (!pose || !isMount(pose.mount)) errors.push(`pose "${type}": mount inválido (eixos x, y, z unitários e perpendiculares, z = x × y)`);
+    if (pose && pose.side !== undefined && pose.side !== 'right' && pose.side !== 'left') errors.push(`pose "${type}": lado deve ser 'right' ou 'left'`);
+  }
+  if (!isBox(a.grip)) errors.push('pegada (grip) inválida');
+  if (!isBox(a.envelope)) errors.push('envelope inválido');
+  if (a.secondaryGrip != null && !isVec3(a.secondaryGrip)) errors.push('pegada secundária inválida');
+  if (a.hands !== undefined && !['right', 'left', 'both'].includes(a.hands)) errors.push(`mãos inválidas: "${a.hands}"`);
+  for (const [n, p] of Object.entries(a.points || {})) if (!isVec3(p)) errors.push(`ponto "${n}" inválido`);
+  return errors;
+}
+
+/**
+ * Registra (ou substitui) um arquétipo. Campos que faltam: `hands` 'right', `allowedHands` [hands] (só se o arquétipo
+ * tem pose de mão), `secondaryGrip` null, `points` {}, `clips` [], e `mount` = sockets.hand.mount, se houver.
+ * Lança um erro com a lista de problemas se for inválido.
+ * @param {Partial<Archetype> & { id: string, name: string, sockets: Record<string, SocketPose>, grip: Archetype['grip'], envelope: Archetype['envelope'] }} def
+ * @returns {Archetype}
+ */
+function registerArchetype(def) {
+  const errors = validateArchetype(def);
+  if (errors.length) throw new Error(`arquétipo "${def && def.id}" inválido:\n - ` + errors.join('\n - '));
+  const hands = def.hands || 'right';
+  const a = /** @type {Archetype} */ ({
+    allowedHands: def.sockets.hand ? [hands === 'both' ? 'right' : hands] : [], secondaryGrip: null, points: {}, clips: [],
+    ...def, hands, mount: def.sockets.hand ? def.sockets.hand.mount : def.mount,
+  });
+  if (!ARCHETYPES[a.id]) ARCHETYPE_IDS.push(a.id);
+  ARCHETYPES[a.id] = a;
+  return a;
+}
+
+/**
+ * Acrescenta (ou troca) a pose de um arquétipo num tipo de encaixe. Ex.: espada na boca de um cachorro:
+ * `setArchetypePose('sword1H', 'mouth', { mount: { x: [1, 0, 0], y: [0, 0, 1], z: [0, -1, 0] } })`.
+ * @param {string} id
+ * @param {string} type tipo de encaixe
+ * @param {SocketPose | null} pose null tira a pose (o arquétipo deixa de ir nesse tipo)
+ */
+function setArchetypePose(id, type, pose) {
+  const a = ARCHETYPES[id];
+  if (!a) throw new Error(`arquétipo inexistente: "${id}"`);
+  if (pose && !isMount(pose.mount)) throw new Error(`pose "${type}" de ${id}: mount inválido (eixos x, y, z unitários e perpendiculares, z = x × y)`);
+  a.sockets = { ...a.sockets };
+  if (pose) a.sockets[type] = pose; else delete a.sockets[type];
+  if (type === 'hand') a.mount = pose ? pose.mount : undefined;
+}
+
+/**
+ * Tipos de encaixe em que o arquétipo pode ir.
+ * @param {Archetype} a
+ * @returns {string[]}
+ */
+function archetypeSocketTypes(a) { return Object.keys(a.sockets || {}); }
+
+/**
+ * O arquétipo tem pose para esse tipo de encaixe?
+ * @param {Archetype} a
+ * @param {string} type
+ */
+function canMount(a, type) { return !!(a && a.sockets && a.sockets[type]); }
+
+/**
+ * Eixos de encaixe para um lado: no lado oposto ao da pose, espelha em X.
  * @param {Archetype} a
  * @param {'right' | 'left'} side
- * @returns {{ x: Vec3, y: Vec3, z: Vec3 }}
+ * @param {string} [type] tipo de encaixe (padrão 'hand')
+ * @returns {MountAxes}
  */
-function mountForSide(a, side) {
-  const fallback = a.hands === 'left' ? 'left' : 'right';
-  const { x, y, z } = a.mount;
+function mountForSide(a, side, type = 'hand') {
+  const pose = a.sockets && a.sockets[type];
+  if (!pose) throw new Error(`arquétipo ${a.id} não tem pose para o encaixe "${type}"`);
+  const fallback = pose.side || (a.hands === 'left' ? 'left' : 'right');
+  const { x, y, z } = pose.mount;
   if (side === fallback) return { x, y, z };
   const S = (v) => /** @type {Vec3} */ ([-v[0], v[1], v[2]]);
   const nx = S(x);
   return { x: /** @type {Vec3} */ ([-nx[0], -nx[1], -nx[2]]), y: S(y), z: S(z) };
 }
 
-// weapons/registry.js — registro de armas (básicas e personalizadas), validação, criação da malha
-// e encaixe nas mãos de um personagem já criado.
+// sockets.js — encaixes nomeados: lugares de um esqueleto onde se prende algo (arma, carga, enfeite).
 //
-//   import { registerWeapon, createWeapon, equipWeapons } from './weapons/index.js';
+// Um personagem (ou criatura) declara os seus encaixes: cada um fica num osso, numa posição e orientação dentro
+// dele, e tem um TIPO que diz que poses servem ali. O humanoide declara 'maoD' e 'maoE' (tipo 'hand'), 'costas'
+// ('back') e 'cintura' ('belt'); um cachorro declararia 'boca' ('mouth'), um dragão 'cauda' ('tail').
+//
+//   const ENCAIXES = defineSockets([
+//     { name: 'boca', type: 'mouth', bone: 'Cabeca', position: [0, 3, 6] },
+//     { name: 'cauda', type: 'tail', bone: 'Cauda3', position: [0, 0, -4], rotation: [90, 0, 0] },
+//   ]);
+//
+// O que é preso a um encaixe fica num nó próprio (`node`, um THREE.Group filho do osso, na posição e orientação do
+// encaixe). As animações podem girar esse nó (o "pulso"); a malha da arma é filha dele, girada pela pose do
+// arquétipo para o tipo do encaixe (archetypes.js).
+
+
+/** @typedef {[number, number, number]} Vec3 */
+
+/**
+ * Tipos de encaixe conhecidos (outros nomes também valem: o tipo só precisa bater com a pose do arquétipo).
+ * @type {readonly string[]}
+ */
+const SOCKET_TYPES = Object.freeze(['hand', 'mouth', 'tail', 'tentacle', 'back', 'belt', 'head']);
+
+/**
+ * @typedef {object} SocketDefinition
+ * @property {string} name nome do encaixe (único no personagem), ex.: 'maoD', 'boca'
+ * @property {string} type tipo do encaixe: 'hand', 'mouth', 'tail', 'tentacle', 'back', 'belt'… (veja SOCKET_TYPES)
+ * @property {string} bone osso onde o encaixe fica, ex.: 'AntebracoD'
+ * @property {Vec3 | ((bone: THREE.Object3D) => THREE.Vector3)} [position] posição no sistema do osso: em voxels
+ *   (padrão 0, 0, 0), ou uma função que recebe o osso e devolve a posição em metros (para encaixes que dependem do
+ *   corpo montado, como o punho do humanoide)
+ * @property {Vec3} [rotation] orientação do encaixe dentro do osso, em graus (Euler XYZ). Padrão: a do osso.
+ * @property {'right' | 'left'} [side] lado do corpo (as poses de arquétipo são escritas para um lado e espelhadas
+ *   em X para o outro). Padrão 'right'.
+ * @property {string} [node] nome do nó criado para o que for preso (padrão 'Encaixe_' + name). O humanoide usa
+ *   'ArmaD' / 'ArmaE', os nomes que as animações giram.
+ */
+
+/**
+ * Confere e completa uma lista de encaixes (nome, tipo e osso obrigatórios; nomes e nós únicos). Lança um erro com
+ * a lista de problemas. Devolve uma cópia congelada, com `side` e `node` preenchidos.
+ * @param {SocketDefinition[]} list
+ * @returns {readonly Required<Pick<SocketDefinition, 'name' | 'type' | 'bone' | 'side' | 'node'>>[] & SocketDefinition[]}
+ */
+function defineSockets(list) {
+  const errors = [], names = new Set(), nodes = new Set();
+  const out = (list || []).map((s, i) => {
+    const id = s && s.name ? `"${s.name}"` : `#${i}`;
+    if (!s || typeof s !== 'object') { errors.push(`encaixe ${id}: definição ausente`); return s; }
+    if (!s.name || typeof s.name !== 'string') errors.push(`encaixe ${id}: nome ausente`);
+    if (!s.type || typeof s.type !== 'string') errors.push(`encaixe ${id}: tipo ausente`);
+    if (!s.bone || typeof s.bone !== 'string') errors.push(`encaixe ${id}: osso ausente`);
+    if (s.position !== undefined && typeof s.position !== 'function' && !isVec3(s.position)) errors.push(`encaixe ${id}: posição inválida`);
+    if (s.rotation !== undefined && !isVec3(s.rotation)) errors.push(`encaixe ${id}: rotação inválida`);
+    if (s.side !== undefined && s.side !== 'right' && s.side !== 'left') errors.push(`encaixe ${id}: lado deve ser 'right' ou 'left'`);
+    const node = s.node || 'Encaixe_' + s.name;
+    if (names.has(s.name)) errors.push(`encaixe ${id}: nome repetido`);
+    if (nodes.has(node)) errors.push(`encaixe ${id}: nó "${node}" repetido`);
+    names.add(s.name); nodes.add(node);
+    return Object.freeze({ ...s, side: s.side || 'right', node });
+  });
+  if (errors.length) throw new Error('encaixes inválidos:\n - ' + errors.join('\n - '));
+  return /** @type {any} */ (Object.freeze(out));
+}
+
+/**
+ * Encaixe pelo nome (ou undefined).
+ * @param {readonly SocketDefinition[]} sockets
+ * @param {string} name
+ * @returns {SocketDefinition | undefined}
+ */
+function findSocket(sockets, name) { return sockets.find((s) => s.name === name); }
+
+/**
+ * Encaixes de um tipo, na ordem declarada.
+ * @param {readonly SocketDefinition[]} sockets
+ * @param {string} type
+ * @returns {SocketDefinition[]}
+ */
+function socketsOfType(sockets, type) { return sockets.filter((s) => s.type === type); }
+
+/** Nome do nó de um encaixe (o grupo criado no osso para o que for preso). */
+const socketNode = (socket) => socket.node || 'Encaixe_' + socket.name;
+
+/**
+ * Posição do encaixe no sistema do osso, em metros.
+ * @param {SocketDefinition} socket
+ * @param {THREE.Object3D} bone o osso do encaixe
+ * @returns {THREE.Vector3}
+ */
+function socketPosition(socket, bone) {
+  const p = socket.position;
+  if (typeof p === 'function') return p(bone);
+  return p ? new THREE.Vector3(p[0] * S, p[1] * S, p[2] * S) : new THREE.Vector3();
+}
+
+/**
+ * Orientação de repouso do nó do encaixe dentro do osso.
+ * @param {SocketDefinition} socket
+ * @returns {THREE.Quaternion}
+ */
+function socketQuaternion(socket) {
+  const q = new THREE.Quaternion();
+  const r = socket.rotation;
+  if (r && (r[0] || r[1] || r[2])) q.setFromEuler(new THREE.Euler(r[0] * Math.PI / 180, r[1] * Math.PI / 180, r[2] * Math.PI / 180));
+  return q;
+}
+
+/**
+ * Põe o nó de um encaixe na pose de repouso (posição e orientação do encaixe, escala 1). O nó já deve estar no osso.
+ * @param {THREE.Object3D} node
+ * @param {SocketDefinition} socket
+ */
+function restSocketNode(node, socket) {
+  node.position.copy(socketPosition(socket, node.parent));
+  node.quaternion.copy(socketQuaternion(socket));
+  node.scale.set(1, 1, 1);
+}
+
+/**
+ * Nós de encaixe presentes num personagem (os grupos criados por `mountWeapons`, ou pelo jogo com o mesmo nome),
+ * na ordem dos encaixes. Procura só entre os filhos diretos do osso de cada encaixe.
+ * @param {THREE.Object3D | Map<string, THREE.Object3D>} bones raiz do personagem ou mapa nome → osso
+ * @param {readonly SocketDefinition[]} sockets
+ * @returns {{ socket: SocketDefinition, node: THREE.Object3D }[]}
+ */
+function socketNodes(bones, sockets) {
+  const get = bones instanceof Map ? (n) => bones.get(n) : (n) => bones.getObjectByName(n);
+  const out = [];
+  for (const socket of sockets) {
+    const b = get(socket.bone), name = socketNode(socket);
+    const node = b && b.children.find((c) => c.name === name);
+    if (node) out.push({ socket, node });
+  }
+  return out;
+}
+
+// weapons.js — registro de armas (básicas e personalizadas), validação, criação da malha e encaixe em encaixes
+// nomeados de um personagem já montado.
+//
+//   import { registerWeapon, createWeapon, mountWeapons, defineSockets } from 'guigo-voxel-rig';
 //   registerWeapon({ id: 'minhaEspada', archetype: 'sword1H', name: 'Minha espada',
 //                   build: ({ color1, color2 }) => ({ voxels }) });
-//   const p = equipWeapons(createCharacter(cfg), { ...cfg, rightWeapon: 'minhaEspada' });
+//   mountWeapons(grupo, ENCAIXES, { boca: { id: 'minhaEspada' } });
 //
-// Na mão, a arma fica num osso próprio ('ArmaD' / 'ArmaE', filho do antebraço, no centro do punho).
-// As animações de arma giram esse osso (o "pulso"); com a rotação zero, a arma segue o encaixe do
-// arquétipo. A malha da arma é filha desse osso e leva em userData:
+// No encaixe, a arma fica num nó próprio (o `node` do encaixe, ex.: 'ArmaD' no humanoide, filho do osso, na
+// posição do encaixe). As animações giram esse nó (o "pulso"); com a rotação zero, a arma segue a pose do
+// arquétipo para o tipo do encaixe. A malha da arma é filha desse nó e leva em userData:
 //   { weapon, archetype, side, points: { nome: THREE.Vector3 (metros, local à malha) }, envelope }
-// O arco tem ainda a corda ('CordaSup', 'CordaInf') e a flecha ('Flecha'), animadas pelos clipes.
+// O arco tem ainda a corda ('CordaSup', 'CordaInf') e a flecha ('Flecha'), montadas pelo `decorate` do arquétipo.
 
 
 /** @typedef {import('./archetypes.js').Archetype} Archetype */
+/** @typedef {import('./sockets.js').SocketDefinition} SocketDefinition */
 /** @typedef {[number, number, number]} Vec3 */
 
 /**
@@ -1143,7 +1412,7 @@ function mountForSide(a, side) {
  * @property {string} id ex.: 'espadaFlamejante'
  * @property {string} archetype ex.: 'sword2H' (define encaixe, mãos, envelope e animações)
  * @property {string} name texto da interface
- * @property {(options: { color1: string, color2: string, seed: number }) => { voxels: Voxels }} build voxels no sistema de encaixe
+ * @property {(options: { color1: string, color2: string, seed: number }) => { voxels: import('guigo-voxel-engine').Voxels }} build voxels no sistema de encaixe
  * @property {[string, string]} [colors] cores padrão [cor1, cor2]
  * @property {Record<string, Vec3>} [points] sobrescreve/acrescenta pontos do arquétipo (voxels)
  * @property {(mesh: THREE.Mesh) => void} [onCreate] ex.: userData para efeitos do jogo
@@ -1205,7 +1474,7 @@ function validateWeapon(def) {
 }
 
 /**
- * Valida e registra uma arma; ela passa a aparecer em listWeapons() (e nas opções do criador).
+ * Valida e registra uma arma; ela passa a aparecer em listWeapons() (e nas opções dos criadores).
  * Uma arma com o mesmo id substitui a anterior. Lança um erro com a lista de problemas se for inválida.
  * @param {WeaponDefinition} def
  * @returns {WeaponDefinition}
@@ -1234,46 +1503,29 @@ function listWeapons(archetypeId) {
  */
 function weaponDefinition(id) { return WEAPONS.get(id); }
 
+/**
+ * Definições registradas, na ordem de registro (as próprias definições, não cópias).
+ * @returns {WeaponDefinition[]}
+ */
+function weaponDefinitions() { return [...WEAPONS.values()]; }
+
+/**
+ * A arma "básica" de um arquétipo: a registrada com o id igual ao do arquétipo, senão a primeira registrada dele.
+ * @param {string} archetypeId
+ * @returns {WeaponDefinition | undefined}
+ */
+function basicWeapon(archetypeId) {
+  if (!archetypeId) return undefined;
+  const same = WEAPONS.get(archetypeId);
+  if (same && same.archetype === archetypeId) return same;
+  return [...WEAPONS.values()].find((d) => d.archetype === archetypeId);
+}
+
 // ---------------------------------------------------------------------------------------
 // malha da arma
 // ---------------------------------------------------------------------------------------
-function voxelMesh(v, bake) {
-  const g = v.geometry({ size: S, origin: 'none', bakeNoise: bake || 0 });
-  const me = new THREE.Mesh(g, materials(S, bake ? 0 : 0.04));
-  me.castShadow = true; me.receiveShadow = true;
-  return me;
-}
-
-// Corda do arco: duas metades, cada uma um osso na ponta do arco (girar + esticar em Y as leva até a
-// mão que puxa). A flecha é outro osso, que anda ao longo de -Z (fica escondida fora do Aim/Attack).
-function buildStringAndArrow(mesh, def, options) {
-  const a = ARCHETYPES.bow, p = weaponPoints(def);
-  const top = p.bowstringTop || a.bowstring.bowstringTop, bottom = p.bowstringBottom || a.bowstring.bowstringBottom;
-  const stringColor = 'E8E2D0';
-  for (const [name, tip, sign] of [['CordaSup', top, -1], ['CordaInf', bottom, 1]]) {
-    const len = Math.round(Math.abs(tip[1]));
-    const v = new Voxels();
-    // a metade vai da ponta (origem) até o meio do arco (y = 0 do arco); 1 voxel de espessura
-    for (let i = 0; i < len; i++) v.set(0, sign < 0 ? -1 - i : i, 0, stringColor);
-    const g = new THREE.Group(); g.name = name;
-    g.position.set(tip[0] * S, tip[1] * S, tip[2] * S);
-    const me = voxelMesh(v, options.bake); me.position.set(-0.5 * S, 0, -0.5 * S);
-    g.add(me); mesh.add(g);
-  }
-  // flecha: deitada ao longo de +Z, com o entalhe na origem do osso
-  const F = new Voxels(), shaft = '8B5A2B', feather = 'C0392B', tip = '9AA3AD';
-  for (let z = 0; z < 22; z++) F.set(0, 0, z, z < 4 ? darkenHex(shaft) : shaft);
-  for (const [x, y] of [[-1, 0], [1, 0], [0, 1], [0, -1]]) for (let z = 1; z < 4; z++) F.set(x, y, z, feather);
-  F.box(-1, -1, 22, 2, 2, 23, tip); F.set(0, 0, 23, tip);
-  const fl = new THREE.Group(); fl.name = 'Flecha'; fl.visible = false;
-  fl.position.set(0, p.fire[1] * S, top[2] * S);
-  const mf = voxelMesh(F, options.bake); mf.position.set(-0.5 * S, -0.5 * S, 0);
-  fl.add(mf); mesh.add(fl);
-}
-const darkenHex = (h) => { const n = parseInt(h, 16); const f = (c) => Math.round(((n >> c) & 255) * 0.7); return ((f(16) << 16) | (f(8) << 8) | f(0)).toString(16).padStart(6, '0'); };
-
 /**
- * Cria a malha de uma arma registrada, sozinha (para mostrar no chão, "pegar item", ou prender numa mão).
+ * Cria a malha de uma arma registrada, sozinha (para mostrar no chão, "pegar item", ou prender num encaixe).
  * A malha está no sistema de encaixe (origem no centro da pegada, 1 voxel = 2,5 cm).
  * @param {string} id
  * @param {WeaponBuildOptions} [options]
@@ -1286,7 +1538,7 @@ function createWeapon(id, options = {}) {
   const colors = def.colors || DEFAULT_COLORS;
   const color1 = options.color1 || colors[0], color2 = options.color2 || colors[1];
   const { voxels } = def.build({ color1, color2, seed: options.seed ?? 1 });
-  const mesh = voxelMesh(voxels, options.bake);
+  const mesh = weaponVoxelMesh(voxels, options.bake);
   mesh.name = 'Arma_' + def.id;
   const points = {};
   for (const [n, p] of Object.entries(weaponPoints(def))) points[n] = new THREE.Vector3(p[0] * S, p[1] * S, p[2] * S);
@@ -1294,13 +1546,786 @@ function createWeapon(id, options = {}) {
     weapon: def.id, archetype: a.id, points,
     envelope: { min: a.envelope.min.map((v) => v * S), max: a.envelope.max.map((v) => v * S) },
   };
-  if (a.id === 'bow') buildStringAndArrow(mesh, def, options);
+  if (a.decorate) a.decorate(mesh, { def, archetype: a, points: weaponPoints(def), options });
   if (def.onCreate) def.onCreate(mesh);
   return { mesh, points };
 }
 
 // ---------------------------------------------------------------------------------------
+// encaixe
+// ---------------------------------------------------------------------------------------
+/**
+ * Rotação fixa da malha da arma dentro do nó do encaixe (eixos da pose do arquétipo para o tipo de encaixe).
+ * @param {Archetype} a
+ * @param {'right' | 'left'} side
+ * @param {string} [type] tipo de encaixe (padrão 'hand')
+ * @returns {THREE.Quaternion}
+ */
+function mountQuaternion(a, side, type = 'hand') {
+  const e = mountForSide(a, side, type);
+  const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(...e.x), new THREE.Vector3(...e.y), new THREE.Vector3(...e.z));
+  return new THREE.Quaternion().setFromRotationMatrix(m);
+}
+
+/** @type {WeakMap<THREE.Object3D, Record<string, THREE.Object3D>>} nós de encaixe guardados, por personagem */
+const SPARE_NODES = new WeakMap();
+
+/**
+ * O que prender num encaixe.
+ * @typedef {object} SocketItem
+ * @property {string} id arma registrada
+ * @property {string} [color1]
+ * @property {string} [color2]
+ * @property {number} [seed]
+ */
+
+/**
+ * Prende armas em encaixes nomeados de um personagem já montado (sem refazer os clipes). Só os encaixes citados em
+ * `items` mudam: para cada um (na ordem da lista de encaixes), tira o que estava preso nele (o nó sai do osso e a
+ * geometria é descartada) e prende a arma de `items[nome]` (`null` = só esvazia). Os encaixes não citados ficam como
+ * estão. O nó que sai é guardado e volta como o MESMO objeto: as ações de um AnimationMixer guardam a ligação das
+ * trilhas pelo nome, e um nó novo deixaria a ligação antiga presa ao que saiu.
+ * Uma arma cujo arquétipo não tem pose para o tipo do encaixe é ignorada, com aviso.
+ * @param {THREE.Object3D} group raiz do personagem
+ * @param {readonly SocketDefinition[]} sockets encaixes do personagem
+ * @param {Record<string, SocketItem | null>} items o que vai em cada encaixe citado (pelo nome; null = vazio)
+ * @param {{ bake?: number, warnings?: string[] }} [options]
+ * @returns {Record<string, THREE.Mesh | null>} malha presa em cada encaixe citado (null = vazio)
+ */
+function mountWeapons(group, sockets, items = {}, { bake = 0, warnings } = {}) {
+  const warn = (m) => (warnings ? warnings.push(m) : console.warn('[armas] ' + m));
+  const out = {};
+  const spare = SPARE_NODES.get(group) || {};
+  SPARE_NODES.set(group, spare);
+  const unknown = Object.keys(items).filter((n) => !sockets.some((s) => s.name === n));
+  if (unknown.length) warn(`encaixe inexistente: ${unknown.join(', ')}`);
+  for (const socket of sockets) {
+    if (!(socket.name in items)) continue;
+    const nodeName = socketNode(socket);
+    out[socket.name] = null;
+    const old = group.getObjectByName(nodeName);
+    if (old) {
+      old.parent.remove(old);
+      old.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+      for (const ch of [...old.children]) old.remove(ch);
+      spare[nodeName] = old;
+    }
+    const it = items[socket.name];
+    if (!it) continue;
+    const bone = group.getObjectByName(socket.bone);
+    if (!bone) continue;
+    const def = WEAPONS.get(it.id);
+    if (!def) { warn(`arma não registrada: "${it.id}" (encaixe ${socket.name})`); continue; }
+    const a = ARCHETYPES[def.archetype];
+    if (!canMount(a, socket.type)) { warn(`${def.id} (${a.id}) não tem pose para o encaixe ${socket.name} (${socket.type}): ignorada`); continue; }
+    const side = socket.side || 'right';
+    const { mesh } = createWeapon(def.id, { color1: it.color1, color2: it.color2, seed: it.seed, bake });
+    const node = spare[nodeName] || new THREE.Group(); node.name = nodeName;
+    delete spare[nodeName];
+    node.quaternion.copy(socketQuaternion(socket)); node.scale.set(1, 1, 1);
+    node.position.copy(socketPosition(socket, bone));
+    mesh.quaternion.copy(mountQuaternion(a, side, socket.type));
+    mesh.userData.side = side;
+    node.add(mesh); bone.add(node);
+    out[socket.name] = mesh;
+  }
+  return out;
+}
+
+// cache.js — cache por parte (geometrias com contagem de referências) e clipes compartilhados.
+//
+//   import { characterCache } from 'guigo-voxel-rig';
+//   const cache = characterCache();
+//   // partes iguais (mesmos voxels) usam a mesma BufferGeometry; corpos iguais usam os mesmos AnimationClip
+//   const g = cache.geometries.get(chave, () => criarGeometria());
+//   const { key, clips } = cache.acquireClips(grupo, medidas, cfg, () => registro.create(grupo, medidas, cfg));
+//   cache.releaseClips(key);
+//   cache.stats();   // { geometries: { entries, references, hits, misses, disposed }, clips: {…} }
+//
+// Chave de cada parte = hash do conteúdo (voxels, cores, brilho, bake) e não dos parâmetros da configuração:
+// duas configurações que geram os mesmos voxels compartilham a malha, e a geometria de cada personagem é a mesma
+// de sempre (o cache só evita gerar de novo).
+//
+// Clipes, em dois níveis:
+//  1. conjunto: a chave é tudo o que as fábricas de clipes leem do personagem (veja clipSetKey: medidas, nós e
+//     posição de repouso, a FORMA de cada malha, os campos de CLIP_CONFIG_FIELDS). Mesma chave → as fábricas nem
+//     rodam. Um criador pode passar a sua própria chave em acquireClips.
+//  2. clipe a clipe: cada AnimationClip criado é trocado por um idêntico já existente (mesmo nome, duração,
+//     faixas e valores).
+
+
+// ======================================================================================
+// Hash de 64 bits (duas faixas de 32) — por item, com soma dos itens (independe da ordem)
+// ======================================================================================
+const CC_F64 = new Float64Array(1), CC_U32 = new Uint32Array(CC_F64.buffer);
+const ccFinal = (h) => {
+  h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
+  return h >>> 0;
+};
+
+/**
+ * Acumulador de hash de conteúdo.
+ * @typedef {object} ContentHasher
+ * @property {(w: number) => ContentHasher} int acrescenta um inteiro de 32 bits ao item atual
+ * @property {(v: number) => ContentHasher} num acrescenta um número (os 64 bits do double; -0 = 0)
+ * @property {(s: any) => ContentHasher} str acrescenta um texto
+ * @property {() => ContentHasher} item fecha o item atual e o soma ao total
+ * @property {() => string} key chave final (texto curto)
+ */
+
+/**
+ * Acumulador de hash: palavras viram um item (ordem importa dentro do item); itens somam (ordem não importa).
+ * @returns {ContentHasher}
+ */
+function contentHasher() {
+  let a = 0x811c9dc5, b = 0x27d4eb2f, sa = 0, sb = 0, items = 0;
+  const h = {
+    int(w) {
+      a = Math.imul((a ^ w) >>> 0, 0x9e3779b1); a = (a << 13) | (a >>> 19);
+      b = Math.imul((b ^ w) >>> 0, 0x85ebca77); b = (b << 17) | (b >>> 15);
+      return h;
+    },
+    num(v) { CC_F64[0] = v === 0 ? 0 : v; return h.int(CC_U32[0]).int(CC_U32[1]); },
+    str(s) { s = String(s); h.int(s.length); for (let i = 0; i < s.length; i++) h.int(s.charCodeAt(i)); return h; },
+    /** Fecha o item atual e o soma ao total. */
+    item() {
+      sa = (sa + ccFinal(a)) >>> 0; sb = (sb + ccFinal(b ^ 0x5bd1e995)) >>> 0; items++;
+      a = 0x811c9dc5; b = 0x27d4eb2f;
+      return h;
+    },
+    /** Chave final (texto curto). */
+    key() { return items.toString(36) + '.' + sa.toString(36) + '.' + sb.toString(36); },
+  };
+  return h;
+}
+
+/** Chave do conteúdo de um AnimationClip (nome, duração, userData, faixas com tempos e valores). */
+function animationClipKey(clip) {
+  const h = contentHasher().str(clip.name).num(clip.duration).str(JSON.stringify(clip.userData || {})).int(clip.tracks.length);
+  for (const t of clip.tracks) {
+    h.str(t.name).str(t.ValueTypeName).int(t.getInterpolation()).int(t.times.length).int(t.values.length);
+    for (let i = 0; i < t.times.length; i++) h.num(t.times[i]);
+    for (let i = 0; i < t.values.length; i++) h.num(t.values[i]);
+  }
+  return h.item().key();
+}
+
+/**
+ * Chave do conteúdo de um modelo de voxels (posições, cores e brilho; independe da ordem dos voxels).
+ * @param {import('guigo-voxel-engine').Voxels} v
+ * @param {boolean} [shapeOnly] só a ocupação e o brilho (sem cores): a "forma"
+ */
+function voxelKey(v, shapeOnly = false) {
+  return voxelKeys(v, !shapeOnly)[shapeOnly ? 1 : 0];
+}
+
+/**
+ * [conteúdo, forma] de um modelo de voxels numa passada só (a de conteúdo é pulada com content = false: fica '').
+ * @param {import('guigo-voxel-engine').Voxels} v
+ * @param {boolean} [content]
+ * @returns {[string, string]}
+ */
+function voxelKeys(v, content = true) {
+  const h = contentHasher(), f = contentHasher();
+  for (const { x, y, z, color: c, glow } of v.cells.values()) {
+    const g = glow ? 1 : 0;
+    f.int(x).int(y).int(z).int(g).item();
+    if (content) h.int(x).int(y).int(z).int(g).num(c[0]).num(c[1]).num(c[2]).item();
+  }
+  return [content ? h.key() : '', f.key()];
+}
+
+/** Chave das posições (e grupos) de uma geometria qualquer: a forma de malhas que não passam pelo cache. */
+function positionKey(geometry) {
+  const h = contentHasher(), p = geometry.getAttribute('position');
+  h.int(geometry.groups.length);
+  if (p) { const a = p.array; h.int(a.length); for (let i = 0; i < a.length; i++) h.num(a[i]); }
+  if (geometry.index) { const a = geometry.index.array; for (let i = 0; i < a.length; i++) h.int(a[i]); }
+  return h.item().key();
+}
+
+// ======================================================================================
+// Cache
+// ======================================================================================
+/**
+ * Função que dá a chave do conjunto de clipes de um personagem (personagens com a mesma chave recebem clipes idênticos).
+ * @typedef {(root: import('three').Object3D, m: object, cfg: object) => string} ClipKeyFunction
+ */
+
+/**
+ * @typedef {object} CharacterCache
+ * @property {import('guigo-voxel-engine').GeometryCache} geometries geometrias por parte (contagem de referências)
+ * @property {(root: import('three').Object3D, m: object, cfg: object, create: () => Record<string, import('three').AnimationClip>, key?: string | ClipKeyFunction) => { key: string, clips: Record<string, import('three').AnimationClip> }} acquireClips
+ *   clipes compartilhados (cria com create() na primeira vez); devolva com releaseClips(key). `key`: a chave do
+ *   conjunto, ou a função que a calcula (padrão: clipSetKey)
+ * @property {(key: string) => boolean} releaseClips
+ * @property {() => { geometries: { entries: number, references: number, hits: number, misses: number, disposed: number }, clips: { sets: number, references: number, hits: number, misses: number, unique: number, created: number } }} stats
+ *   clips.sets/hits/misses: conjuntos (chave do corpo); clips.unique: AnimationClip distintos guardados; clips.created: clipes criados antes da troca por um idêntico
+ */
+
+/**
+ * Cria um cache de partes e clipes. Passe o mesmo cache para vários personagens.
+ * Cada personagem segura uma referência por malha e por conjunto de clipes; o dispose do personagem as devolve.
+ * @returns {CharacterCache}
+ */
+function characterCache() {
+  const geometries = geometryCache();
+  /** @type {Map<string, { clips: Record<string, import('three').AnimationClip>, keys: string[], refs: number }>} */
+  const sets = new Map();
+  /** @type {Map<string, { clip: import('three').AnimationClip, refs: number }>} */
+  const pool = new Map();
+  let hits = 0, misses = 0, created = 0;
+  return {
+    geometries,
+    acquireClips(root, m, cfg, create, keyOf = clipSetKey) {
+      const key = typeof keyOf === 'function' ? keyOf(root, m, cfg) : keyOf;
+      let e = sets.get(key);
+      if (e) hits++;
+      else {
+        misses++;
+        e = { clips: {}, keys: [], refs: 0 };
+        for (const [name, clip] of Object.entries(create())) {
+          const ck = animationClipKey(clip);
+          let p = pool.get(ck);
+          if (!p) pool.set(ck, p = { clip, refs: 0 });
+          p.refs++; created++;
+          e.clips[name] = p.clip; e.keys.push(ck);
+        }
+        sets.set(key, e);
+      }
+      e.refs++;
+      return { key, clips: e.clips };
+    },
+    releaseClips(key) {
+      const e = sets.get(key);
+      if (!e) return false;
+      if (--e.refs <= 0) {
+        sets.delete(key);
+        for (const ck of e.keys) { const p = pool.get(ck); if (p && --p.refs <= 0) pool.delete(ck); }
+      }
+      return true;
+    },
+    stats() {
+      let references = 0;
+      for (const e of sets.values()) references += e.refs;
+      return { geometries: geometries.stats(), clips: { sets: sets.size, references, hits, misses, unique: pool.size, created } };
+    },
+  };
+}
+
+/** @type {CharacterCache | null} */
+let ccShared = null;
+/** O cache compartilhado do módulo (o que `{ cache: true }` usa nos criadores: personagens e criaturas dividem as geometrias). */
+function sharedCharacterCache() { return (ccShared ??= characterCache()); }
+
+/**
+ * Fonte de uma geometria, guardada para gerar os níveis de LOD (veja lod.js). `kind: 'voxels'` é entendida pelo rig;
+ * outros tipos (a cabeça do humanoide, por exemplo) são convertidos em voxels pelo `voxelize` do criador.
+ * @typedef {{ kind: 'voxels', voxels: import('guigo-voxel-engine').Voxels, key?: string }
+ *   | { kind: string, key?: string, [field: string]: any }} GeometrySource
+ */
+
+// ======================================================================================
+// Chave dos clipes
+// ======================================================================================
+/**
+ * Campos da configuração que as fábricas de clipes leem (entram na chave do conjunto de clipes).
+ * Acrescente aqui o campo que uma fábrica nova passar a ler.
+ * @type {Set<string>}
+ */
+const CLIP_CONFIG_FIELDS = new Set();
+
+/**
+ * @typedef {object} ClipSetKeyOptions
+ * @property {Iterable<string>} [fields] campos da configuração que entram na chave (padrão: CLIP_CONFIG_FIELDS)
+ * @property {(h: ContentHasher, root: import('three').Object3D, cfg: object) => void} [before] acrescenta algo à chave
+ *   logo depois das medidas (o humanoide: as armas nas mãos)
+ * @property {(h: ContentHasher, root: import('three').Object3D, cfg: object) => void} [after] acrescenta algo depois
+ *   dos campos e antes dos nós (o humanoide: a forma da saia)
+ * @property {string[]} [userData] campos de `userData` dos nós que entram na chave (o humanoide: 'hand')
+ */
+
+/**
+ * Chave de tudo o que as fábricas de clipes leem do personagem: medidas, campos da configuração, nós (nome, filhos e
+ * transformação de repouso, campos de userData pedidos) e a forma das malhas (`geometry.userData.shapeKey`, ou as
+ * posições). Personagens com a mesma chave recebem clipes idênticos.
+ * @param {import('three').Object3D} root
+ * @param {object} m medidas
+ * @param {object} cfg configuração normalizada
+ * @param {ClipSetKeyOptions} [options]
+ */
+function clipSetKey(root, m, cfg, { fields = CLIP_CONFIG_FIELDS, before, after, userData = [] } = {}) {
+  const h = contentHasher().str(JSON.stringify(m));
+  if (before) before(h, root, cfg);
+  for (const f of fields) h.str(f).str(JSON.stringify(cfg[f] ?? null));
+  if (after) after(h, root, cfg);
+  root.traverse((o) => {
+    h.str(o.name).int(o.isMesh ? 1 : 0).int(o.children.length);
+    for (const v of [o.position, o.scale]) h.num(v.x).num(v.y).num(v.z);
+    const q = o.quaternion; h.num(q.x).num(q.y).num(q.z).num(q.w);
+    for (const k of userData) if (o.userData[k]) h.str(JSON.stringify(o.userData[k]));
+    if (/** @type {any} */ (o).isMesh && /** @type {any} */ (o).geometry) {
+      const g = /** @type {any} */ (o).geometry;
+      h.str(g.userData.shapeKey || positionKey(g)).int(g.groups.length);
+    }
+  });
+  return 'c:' + h.item().key();
+}
+
+// swap.js — infraestrutura da troca de peças num personagem já criado (sem recriá-lo).
+//
+// O criador decide QUAIS partes refazer quando um campo da configuração muda (a tabela de dependências é dele); o
+// rig dá as peças genéricas:
+//  - swapClipActions: troca, num AnimationMixer, as ações dos clipes que mudaram mantendo tempo, peso e laço;
+//  - rebuildClips: refaz os clipes (no cache, se houver) mantendo os MESMOS objetos dos que não mudaram;
+//  - withRestPose: roda uma função com o personagem como recém-criado (ossos em repouso, só as peças dele);
+//  - insertChild: põe um nó numa posição exata entre os irmãos (a ordem dos filhos é a da montagem);
+//  - checkGroupFields: valida o grupo e os campos de um setPart;
+//  - changedClipNames: nomes dos clipes que mudaram, entraram ou saíram.
+//
+// Os ossos e a hierarquia ficam: o criador troca só a geometria das malhas afetadas nos mesmos objetos Mesh. Um
+// osso que deixa de existir deve ser guardado e voltar como o MESMO objeto (o AnimationMixer guarda as ligações das
+// trilhas pelo nome; um osso novo com o mesmo nome deixaria a ligação antiga apontando para o objeto que saiu).
+
+
+// ======================================================================================
+// troca das ações do AnimationMixer
+// ======================================================================================
+/**
+ * Troca, num AnimationMixer, as ações dos clipes que mudaram (mesmo nome, outro AnimationClip) por ações dos clipes
+ * novos, mantendo tempo (proporcional, se a duração mudou), peso, velocidade, laço, pausa e um fade em curso. As ações
+ * velhas param e saem do cache do mixer. Clipes que sumiram têm a ação parada.
+ * @param {THREE.AnimationMixer} mixer
+ * @param {Record<string, THREE.AnimationClip>} before clipes antes da troca (resultado.previousClips)
+ * @param {Record<string, THREE.AnimationClip>} after clipes depois (character.clips)
+ * @param {THREE.Object3D} [root] raiz das ações (padrão: a do mixer)
+ * @returns {Map<THREE.AnimationAction, THREE.AnimationAction | null>} ação velha → ação nova (null = o clipe sumiu)
+ */
+function swapClipActions(mixer, before, after, root = /** @type {THREE.Object3D} */ (mixer.getRoot())) {
+  const out = new Map();
+  for (const [name, oldClip] of Object.entries(before || {})) {
+    const newClip = after && after[name];
+    if (newClip === oldClip) continue;
+    const a = mixer.existingAction(oldClip, root);
+    if (!a) continue;
+    let b = null;
+    if (newClip) {
+      b = mixer.clipAction(newClip, root, a.blendMode);
+      b.loop = a.loop; b.repetitions = a.repetitions; b.clampWhenFinished = a.clampWhenFinished;
+      b.zeroSlopeAtStart = a.zeroSlopeAtStart; b.zeroSlopeAtEnd = a.zeroSlopeAtEnd;
+      b.timeScale = a.timeScale; b.weight = a.weight; b.enabled = a.enabled;
+      b.time = oldClip.duration > 0 && newClip.duration !== oldClip.duration ? a.time * newClip.duration / oldClip.duration : a.time;
+      const ia = /** @type {any} */ (a), ib = /** @type {any} */ (b);
+      ib._loopCount = ia._loopCount;
+      // fade / warp em curso: o interpolador (do mixer) passa para a ação nova
+      ib._weightInterpolant = ia._weightInterpolant; ia._weightInterpolant = null;
+      ib._timeScaleInterpolant = ia._timeScaleInterpolant; ia._timeScaleInterpolant = null;
+      if (a.isScheduled()) { b.play(); b.paused = a.paused; }
+      else b.paused = a.paused;
+    }
+    a.stop();
+    mixer.uncacheAction(oldClip, root);
+    out.set(a, b);
+  }
+  return out;
+}
+
+/**
+ * Nomes dos clipes que mudaram (outro objeto), entraram ou saíram, na ordem: os de antes, depois os novos.
+ * @param {Record<string, THREE.AnimationClip>} before
+ * @param {Record<string, THREE.AnimationClip>} after
+ * @returns {string[]}
+ */
+function changedClipNames(before, after) {
+  const out = [];
+  for (const n of new Set([...Object.keys(before), ...Object.keys(after)])) if (before[n] !== after[n]) out.push(n);
+  return out;
+}
+
+// ======================================================================================
+// nós
+// ======================================================================================
+/**
+ * Põe `child` em `parent` logo depois de `prev` (null = no começo), sem disparar outros eventos além de 'added'.
+ * @param {THREE.Object3D} parent
+ * @param {THREE.Object3D} child
+ * @param {THREE.Object3D | null} prev
+ */
+function insertChild(parent, child, prev) {
+  parent.add(child);   // vai para o fim
+  const list = parent.children;
+  list.splice(list.indexOf(child), 1);
+  list.splice(prev ? list.indexOf(prev) + 1 : 0, 0, child);
+}
+
+/**
+ * Estado que withRestPose precisa saber do personagem.
+ * @typedef {object} RestPoseState
+ * @property {THREE.Object3D} root grupo raiz
+ * @property {Map<THREE.Object3D, THREE.Vector3>} rest osso → posição de montagem
+ * @property {Map<THREE.Object3D, THREE.Object3D[]>} owned osso → malhas do personagem nele
+ * @property {readonly import('./sockets.js').SocketDefinition[]} [sockets] encaixes: os nós presos neles (e o que está
+ *   dentro, como a arma) são do personagem e voltam à pose do encaixe
+ * @property {Map<string, THREE.Object3D>} [bones] nome → osso (para achar os nós de encaixe; padrão: procura na raiz)
+ */
+
+/**
+ * Roda `fn` com o personagem como recém-criado: ossos em repouso (posição de montagem, sem rotação), nós de encaixe na
+ * pose do encaixe, grupo raiz na origem e sem pai, e só as peças do personagem (o que o jogo pendurou nos ossos e os
+ * níveis de LOD saem por um instante). É assim que as fábricas de clipes, medições de repouso e a chave dos clipes
+ * no cache devem ver o personagem. Tudo volta como estava ao fim (a pose do mixer inclusive).
+ * @template T
+ * @param {RestPoseState} st
+ * @param {() => T} fn
+ * @returns {T}
+ */
+function withRestPose(st, fn) {
+  const { root, owned, rest } = st;
+  const saved = [];
+  const pose = (o, pos, q) => { saved.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]); o.position.copy(pos); if (q) o.quaternion.copy(q); else o.quaternion.identity(); o.scale.set(1, 1, 1); };
+  for (const [o, pos] of rest) pose(o, pos);
+  const attached = st.sockets ? socketNodes(st.bones || root, st.sockets) : [];
+  for (const { socket, node } of attached) {
+    const r = socket.rotation;
+    pose(node, socketPosition(socket, node.parent), r && (r[0] || r[1] || r[2]) ? socketQuaternion(socket) : null);
+  }
+  // só as peças do personagem: ossos, malhas deles e os nós de encaixe (com o que estiver dentro deles)
+  const ours = new Set([root]);
+  for (const [b, list] of owned) { ours.add(b); list.forEach((me) => ours.add(me)); }
+  for (const { node } of attached) node.traverse((o) => ours.add(o));
+  const detached = [];
+  root.traverse((o) => {
+    if (!ours.has(o)) return;
+    for (let i = o.children.length - 1; i >= 0; i--) if (!ours.has(o.children[i])) detached.push([o, i, o.children.splice(i, 1)[0]]);
+  });
+  const parent = root.parent;
+  const rootT = [root.position.clone(), root.quaternion.clone(), root.scale.clone()];
+  root.parent = null; root.position.set(0, 0, 0); root.quaternion.identity(); root.scale.set(1, 1, 1);
+  root.updateMatrixWorld(true);
+  try { return fn(); } finally {
+    root.parent = parent; root.position.copy(rootT[0]); root.quaternion.copy(rootT[1]); root.scale.copy(rootT[2]);
+    for (let i = detached.length - 1; i >= 0; i--) { const [o, k, c] = detached[i]; o.children.splice(k, 0, c); }
+    for (const [o, p, q, s] of saved) { o.position.copy(p); o.quaternion.copy(q); o.scale.copy(s); }
+    root.updateMatrixWorld(true);
+  }
+}
+
+// ======================================================================================
+// clipes
+// ======================================================================================
+/**
+ * @typedef {object} RebuildClipsOptions
+ * @property {THREE.Object3D} root
+ * @property {object} m medidas
+ * @property {object} cfg configuração
+ * @property {() => Record<string, THREE.AnimationClip>} create cria os clipes do pacote (ex.: registro.create)
+ * @property {import('./cache.js').CharacterCache | null} [cache] cache de clipes compartilhados
+ * @property {string | import('./cache.js').ClipKeyFunction} [key] chave do conjunto no cache (padrão: clipSetKey)
+ * @property {Record<string, THREE.AnimationClip>} [previous] clipes anteriores: sem cache, um clipe igual ao anterior
+ *   continua o MESMO objeto (as ações do mixer seguem)
+ * @property {string | null} [previousKey] conjunto anterior no cache (é devolvido)
+ * @property {(fn: () => void) => void} [atRest] roda a criação com o personagem em repouso (ex.: withRestPose)
+ */
+
+/**
+ * Refaz os clipes do pacote (no cache, se houver) e mantém os objetos dos que não mudaram.
+ * @param {RebuildClipsOptions} options
+ * @returns {{ clips: Record<string, THREE.AnimationClip>, key: string | null }} clipes novos e a chave no cache
+ */
+function rebuildClips({ root, m, cfg, create, cache = null, key: keyOf, previous = {}, previousKey = null, atRest = (fn) => fn() }) {
+  let base, key = null;
+  atRest(() => {
+    if (cache) { const sh = cache.acquireClips(root, m, cfg, create, keyOf); base = { ...sh.clips }; key = sh.key; }
+    else base = create();
+  });
+  if (!cache) {   // sem cache: o clipe igual ao anterior continua o mesmo objeto (as ações do mixer seguem)
+    const old = previous || {};
+    for (const [n, c] of Object.entries(base)) if (old[n] && old[n] !== c && memoClipKey(old[n]) === memoClipKey(c)) base[n] = old[n];
+  }
+  if (previousKey) cache.releaseClips(previousKey);
+  return { clips: base, key };
+}
+const CLIP_KEYS = new WeakMap();
+function memoClipKey(c) { let k = CLIP_KEYS.get(c); if (!k) CLIP_KEYS.set(c, k = animationClipKey(c)); return k; }
+
+// ======================================================================================
+// grupos de campos
+// ======================================================================================
+/**
+ * Valida o grupo e os campos de um setPart: lança TypeError se o grupo não existe ou se um campo não é dele.
+ * @param {Record<string, string[]>} groups grupo → campos
+ * @param {string} group
+ * @param {object} values
+ * @param {{ free?: Set<string> | string[], method?: string }} [options] free: campos aceitos em qualquer grupo;
+ *   method: nome usado nas mensagens (padrão 'setPart')
+ */
+function checkGroupFields(groups, group, values, { free = [], method = 'setPart' } = {}) {
+  const freeSet = free instanceof Set ? free : new Set(free);
+  const list = groups[group];
+  if (!list) throw new TypeError(`${method}: grupo desconhecido "${group}" (use ${Object.keys(groups).join(', ')})`);
+  const bad = Object.keys(values || {}).filter((k) => !list.includes(k) && !freeSet.has(k));
+  if (bad.length) throw new TypeError(`${method}: ${bad.join(', ')} não ${bad.length > 1 ? 'são campos' : 'é campo'} do grupo "${group}" (${list.join(', ')}); use updateConfig para campos de vários grupos`);
+}
+
+// common.js — constantes compartilhadas pelos módulos do personagem.
+
+const span = (w) => [-Math.floor(w / 2), -Math.floor(w / 2) + w];
+
+// animations/base.js — registro das animações do humanoide e os clipes básicos
+// (mesmos nomes da aventureira: Idle, Walk, Run, Attack).
+//
+// A construção de clipes (chaves, suavização) e o registro de fábricas (nome, condição, prioridade) vêm do rig
+// (guigo-voxel-rig: clipBuilder, createClipRegistry); aqui fica o que é do esqueleto humanoide: os ossos, o
+// contexto que as fábricas recebem (asas, rabo, saia) e o limite das pernas na saia.
+//
+// Convenções de rotação (graus, Euler XYZ local de cada osso):
+//  - X negativo leva pernas e braços para a frente; o tronco inclina para a frente com X positivo;
+//  - braço direito para fora = Z negativo.
+//
+// Outros módulos acrescentam clipes com registerClips(fabrica): a fábrica recebe o contexto
+// (veja createClips) e devolve { Nome: AnimationClip, ... }. Um clipe com o mesmo nome substitui o anterior.
+
+
+const CLIP_BONES = ['Quadril', 'Tronco', 'Cabeca', 'BracoD', 'BracoE', 'AntebracoD', 'AntebracoE', 'PernaD', 'PernaE', 'Capa', 'AsaD', 'AsaE', 'Rabo'];
+/** Ossos que a fábrica pode animar (existem conforme o personagem: Capa, Asa*, Rabo e Arma* são opcionais). */
+const ALL_BONES = [...CLIP_BONES, 'ArmaD', 'ArmaE'];
+
+/**
+ * Contexto recebido por toda fábrica de clipes (e pela condição `when`), uma vez por personagem criado.
+ *
+ * Convenções de rotação (graus, Euler XYZ local de cada osso): X negativo leva braços e pernas para a
+ * frente; o tronco inclina para a frente com X positivo; braço direito para fora = Z negativo.
+ *
+ * @typedef {object} ClipContext
+ * @property {THREE.Object3D} root Grupo do personagem (a raiz; os ossos são filhos dele, procure com `root.getObjectByName`).
+ * @property {object} m Medidas do corpo em voxels (ex.: `m.leg` = comprimento da perna; 1 voxel = 0,025 m). Mesmo objeto de `character.measurements`.
+ * @property {object} cfg Configuração normalizada do personagem (raça, corpo, armas, asas…). Só leitura.
+ * @property {(boneName: string) => boolean} has Diz se o osso existe neste personagem (ex.: `has('AsaD')`, `has('Capa')`, `has('ArmaD')`).
+ * @property {string[]} bones Nomes dos ossos animáveis que existem neste personagem (Quadril, Tronco, Cabeca, BracoD/E, AntebracoD/E, PernaD/E e, se houver, Capa, AsaD/E, Rabo, ArmaD/E).
+ * @property {number} baseY Altura do Quadril em repouso, em metros (`m.leg * 0.025`). A trilha `Quadril.position` do clipe é `baseY + y`.
+ * @property {ClipBuilder} clip Monta um `THREE.AnimationClip` a partir de chaves (veja `ClipKey`). Ossos que existem e não aparecem nas chaves ficam em repouso (rotação 0).
+ * @property {(t: number, fast?: boolean) => Record<string, number[]>} wings Pose de bater de asas (`AsaD`/`AsaE`) na fase `t` (0..1); `fast` bate rápido (fadas). Inclua com `...wings(f)` em `p`.
+ * @property {(t: number, f?: number) => Record<string, number[]>} tail Pose de balanço do rabo na fase `t` (0..1) com frequência `f`. Inclua com `...tail(f)` em `p`.
+ * @property {boolean} isFairy Verdadeiro se as asas são de fada (batem rápido).
+ * @property {import('../skirt.js').SkirtInfo | null} skirt Saia (comprimento, forma e `limits`), ou null. As pernas de
+ *   todos os clipes são limitadas depois ao que cabe na saia (limitLegs): a fábrica pode usar `skirt.limits` para
+ *   já nascer com o passo certo, como Walk e Run.
+ * @property {(deg: number) => number} stride Balanço de pernas (graus) que cabe na saia: `stride(28)` é 28 sem saia,
+ *   ou o menor entre 28 e os limites para a frente e para trás.
+ */
+
+/**
+ * Chave de animação passada a `ctx.clip` (no humanoide, o osso raiz é o Quadril).
+ * @typedef {import('guigo-voxel-rig').ClipKey} ClipKey
+ */
+
+/**
+ * `ctx.clip(nome, duração, chaves, repete = true)`: `repete = false` marca um clipe de uma vez só
+ * (`clip.userData.loop === false`: o jogo deve usar `LoopOnce` + `clampWhenFinished`).
+ * @typedef {import('guigo-voxel-rig').ClipBuilder} ClipBuilder
+ */
+
+/** @typedef {(ctx: ClipContext) => Record<string, THREE.AnimationClip>} ClipFactory */
+
+/**
+ * @typedef {object} ClipFactoryOptions
+ * @property {string} [name] Nome da fábrica (identifica-a em `unregisterClips`/`listClipFactories`; registrar o mesmo nome de novo a substitui). Padrão: `factory-N`.
+ * @property {(ctx: ClipContext) => boolean} [when] Condição: a fábrica só vale para o personagem quando devolve verdadeiro (ex.: `ctx.has('AsaD')`). Padrão: sempre.
+ * @property {number} [priority] Quem vence quando duas fábricas devolvem o mesmo clipe: a de maior prioridade. Padrão 0. Pacote: base 0, ações 10, armas 100. Empate: vence a registrada por último, com aviso no console.
+ */
+
+/** @typedef {import('guigo-voxel-rig').ClipFactoryInfo} ClipFactoryInfo */
+
+/**
+ * Contexto das fábricas humanoides (uma vez por personagem criado).
+ * @param {THREE.Object3D} root
+ * @param {object} m
+ * @param {object} cfg
+ * @returns {ClipContext}
+ */
+function humanoidClipContext(root, m, cfg) {
+  const has = (n) => !!root.getObjectByName(n);
+  const baseY = m.leg * S;
+  // chaves: [{ t, x?, y?, z? (deslocamento do quadril em metros), p: { Osso: [rx, ry, rz] graus } }]
+  // loop: false = toca uma vez (o jogo deve usar LoopOnce + clampWhenFinished); fica em clip.userData.loop
+  const clip = clipBuilder({ has, tracked: CLIP_BONES, rootBone: 'Quadril', rootPosition: [0, baseY, 0] });
+  const wings = (t, fast) => { const a = Math.sin(t * Math.PI * 2 * (fast ? 4 : 1.5)) * (fast ? 28 : 18); return { AsaD: [0, -12 - a, 0], AsaE: [0, 12 + a, 0] }; };
+  const tail = (t, f = 1) => ({ Rabo: [8 * Math.sin(t * Math.PI * 2 * f) + 5, 15 * Math.sin(t * Math.PI * 2 * f + 1), 0] });
+  const isFairy = has('AsaD') && /** @type {any} */ (root.getObjectByName('AsaD').children[0])?.geometry.groups.length > 1;
+  const bones = ALL_BONES.filter(has);
+  const skirt = skirtInfo(root);
+  const lim = skirt && skirt.limits;
+  const stride = (deg) => (lim ? Math.min(deg, lim.forward, lim.back) : deg);
+  return { root, m, cfg, has, bones, baseY, clip, wings, tail, isFairy, skirt, stride };
+}
+
+/** Registro das fábricas de clipes do humanoide. */
+const HUMANOID_CLIPS = createClipRegistry({
+  context: humanoidClipContext,
+  finish: (out, ctx) => { if (ctx.skirt) for (const c of Object.values(out)) limitLegs(c, ctx.root); },   // pernas dentro da saia
+});
+
+/**
+ * Registra uma fábrica de clipes, chamada a cada personagem criado (e em `equipWeapons`).
+ * Sem opções, comporta-se como antes: vale para todos e o último registrado vence um nome repetido.
+ * @param {ClipFactory} factory
+ * @param {ClipFactoryOptions} [options]
+ */
+function registerClips(factory, options) { HUMANOID_CLIPS.register(factory, options); }
+
+/**
+ * Remove uma fábrica registrada. Os personagens já criados não mudam (use `character.removeClip`).
+ * @param {string} name
+ * @returns {boolean} se havia uma fábrica com esse nome
+ */
+function unregisterClips(name) { return HUMANOID_CLIPS.unregister(name); }
+
+/**
+ * Lista as fábricas registradas, da menor para a maior prioridade (a última vence).
+ * @returns {ClipFactoryInfo[]}
+ */
+function listClipFactories() { return HUMANOID_CLIPS.list(); }
+
+/**
+ * Cria todos os clipes registrados para um personagem.
+ * @param {THREE.Object3D} root grupo do personagem (para saber quais ossos existem)
+ * @param {object} m medidas do corpo
+ * @param {object} [cfg] configuração (ex.: para variar o Attack conforme a arma)
+ * @returns {Record<string, THREE.AnimationClip>}
+ */
+function createClips(root, m, cfg = {}) { return HUMANOID_CLIPS.create(root, m, cfg); }
+
+// ---------------- clipes básicos ----------------
+registerClips(({ clip, wings, tail, isFairy, stride }) => {
+  // Parado
+  const idle = [];
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8 * 2, b = Math.sin(i / 8 * Math.PI * 2);
+    idle.push({ t, y: -0.006 * (1 - Math.cos(i / 8 * Math.PI * 2)) / 2, p: {
+      Tronco: [1.5 * (1 - Math.cos(i / 8 * Math.PI * 2)) / 2, 0, 0], Cabeca: [-1.5 * b, 0, 0],
+      BracoD: [-2 * b, 0, -3], BracoE: [2 * b, 0, 3], AntebracoD: [-8, 0, 0], AntebracoE: [-8, 0, 0], Capa: [3 + 2 * b, 0, 0],
+      ...wings(t / 2, isFairy), ...tail(t / 2) } });
+  }
+  // Andar e correr
+  function step(dur, leg, arm, fore, rise, lean, cape, n = 8) {
+    const out = [];
+    for (let i = 0; i <= n; i++) {
+      const f = i / n, ph = Math.cos(f * Math.PI * 2), up = Math.abs(Math.sin(f * Math.PI * 2));
+      out.push({ t: f * dur, y: rise * up, p: {
+        PernaD: [-leg * ph, 0, 0], PernaE: [leg * ph, 0, 0], BracoD: [arm * ph, 0, -4], BracoE: [-arm * ph, 0, 4],
+        AntebracoD: [-fore, 0, 0], AntebracoE: [-fore, 0, 0], Tronco: [lean, 3 * ph, 0], Cabeca: [-lean * 0.5, -3 * ph, 0],
+        Capa: [cape + 4 * up, 0, 3 * ph], ...wings(f, isFairy), ...tail(f, 1) } });
+    }
+    return out;
+  }
+  // Atacar
+  const atk = [
+    { t: 0, p: { AntebracoD: [-8, 0, 0], AntebracoE: [-8, 0, 0] } },
+    { t: 0.25, p: { BracoD: [-140, 0, -35], AntebracoD: [-15, 0, 0], AntebracoE: [-20, 0, 0], Tronco: [-4, 14, 0], Cabeca: [0, -8, 0], Capa: [6, 0, 0] } },
+    { t: 0.42, y: -0.02, p: { BracoD: [-45, 0, 0], AntebracoD: [-5, 0, 0], AntebracoE: [-20, 0, 0], Tronco: [8, -14, 0], PernaD: [-18, 0, 0], PernaE: [10, 0, 0], Capa: [16, 0, 0] } },
+    { t: 0.58, y: -0.015, p: { BracoD: [-35, 0, 0], AntebracoD: [-10, 0, 0], AntebracoE: [-15, 0, 0], Tronco: [6, -10, 0], PernaD: [-15, 0, 0], PernaE: [8, 0, 0], Capa: [12, 0, 0] } },
+    { t: 0.92, p: { AntebracoD: [-8, 0, 0], AntebracoE: [-8, 0, 0] } },
+  ];
+  return {
+    Idle: clip('Idle', 2, idle),
+    // com saia, o passo é o que cabe nela (vestido longo: passo curto)
+    // (o sobe e desce do corpo acompanha o tamanho do passo)
+    Walk: clip('Walk', 1, step(1, stride(28), 17, 12, 0.02 * stride(28) / 28, 0, 14)),
+    Run: clip('Run', 0.66, step(0.66, stride(45), 40, 70, 0.035 * stride(45) / 45, 10, 34)),
+    Attack: clip('Attack', 0.92, atk, false),
+  };
+}, { name: 'base', priority: 0 });
+
+// weapons/archetypes.js — os arquétipos de arma vivem no rig (guigo-voxel-rig): o "molde" de cada tipo de arma e a
+// pose dele em cada tipo de encaixe. Os 10 básicos valem para o encaixe de mão ('hand'); no humanoide, o encaixe de
+// mão fica no centro do punho (meio voxel além de userData.hand do antebraço, nos três eixos: assim nenhuma face da
+// arma fica no mesmo plano de uma face do braço). Veja guigo-voxel-rig/src/archetypes.js.
+//
+// As animações de cada arquétipo são testadas (testes/colisao_armas.mjs) com a arma básica desenhada, que deve ficar
+// a ≥ 1 voxel de cabeça, cabelo, chapéu, tronco e pernas; o envelope inteiro é medido só como aviso.
+
+/** @typedef {import('guigo-voxel-rig').Archetype} Archetype */
+/** @typedef {import('guigo-voxel-rig').SocketPose} SocketPose */
+
+// weapons/registry.js — armas do humanoide: campos da configuração (rightWeapon/leftWeapon…), regras de mão (duas
+// mãos, arco), os encaixes nomeados do esqueleto humanoide e o encaixe das armas num personagem já criado.
+//
+// O registro de armas, a validação, a criação da malha e o encaixe genérico vivem no rig (guigo-voxel-rig) e são
+// reexportados daqui com os nomes de sempre:
+//
+//   import { registerWeapon, createWeapon, equipWeapons } from './weapons/index.js';
+//   registerWeapon({ id: 'minhaEspada', archetype: 'sword1H', name: 'Minha espada',
+//                   build: ({ color1, color2 }) => ({ voxels }) });
+//   const p = equipWeapons(createCharacter(cfg), { ...cfg, rightWeapon: 'minhaEspada' });
+//
+// O humanoide declara quatro encaixes (HUMANOID_SOCKETS): 'maoD' e 'maoE' (tipo 'hand', no centro do punho, filhos
+// dos antebraços; o nó de cada um é o osso 'ArmaD' / 'ArmaE'), 'costas' ('back') e 'cintura' ('belt'), estes dois
+// ainda sem armas guardadas. As animações de arma giram o nó da mão (o "pulso"); com a rotação zero, a arma segue a
+// pose 'hand' do arquétipo. A malha da arma é filha desse nó e leva em userData:
+//   { weapon, archetype, side, points: { nome: THREE.Vector3 (metros, local à malha) }, envelope }
+// O arco tem ainda a corda ('CordaSup', 'CordaInf') e a flecha ('Flecha'), animadas pelos clipes.
+
+
+
+/** @typedef {import('guigo-voxel-rig').Archetype} Archetype */
+/** @typedef {import('guigo-voxel-rig').WeaponDefinition} WeaponDefinition */
+/** @typedef {import('guigo-voxel-rig').WeaponBuildOptions} WeaponBuildOptions */
+/** @typedef {[number, number, number]} Vec3 */
+
+// ---------------------------------------------------------------------------------------
+// encaixes do humanoide
+// ---------------------------------------------------------------------------------------
+/**
+ * Posição (local ao antebraço, metros) do centro do punho: meio voxel além de userData.hand.
+ * É a posição dos encaixes 'maoD' e 'maoE'.
+ * @param {THREE.Object3D} forearm
+ * @returns {THREE.Vector3}
+ */
+function fistCenter(forearm) {
+  const m = forearm.userData.hand || [0, 0, 0];
+  return new THREE.Vector3(m[0] + 0.5 * S, m[1] + 0.5 * S, m[2] + 0.5 * S);
+}
+
+/** Caixa (metros, no sistema do tronco) das malhas próprias do tronco: costas e cintura são medidas nela. */
+function torsoBox(torso) {
+  const box = new THREE.Box3(), b = new THREE.Box3();
+  for (const c of torso.children) {
+    const me = /** @type {THREE.Mesh} */ (c);
+    if (!me.isMesh || !me.geometry) continue;
+    if (!me.geometry.boundingBox) me.geometry.computeBoundingBox();
+    box.union(b.copy(me.geometry.boundingBox).applyMatrix4(me.matrix));
+  }
+  return box.isEmpty() ? box.set(new THREE.Vector3(), new THREE.Vector3()) : box;
+}
+/** Encaixe 'costas': no meio das costas, a 2/3 da altura do tronco, rente à face de trás (voxel inteiro). */
+function backPosition(torso) {
+  const box = torsoBox(torso), v = (x) => Math.round(x / S) * S;
+  return new THREE.Vector3(0, v(box.min.y + (box.max.y - box.min.y) * 2 / 3), v(box.min.z));
+}
+/** Encaixe 'cintura': no lado esquerdo do quadril, um voxel acima da base do tronco, rente à face do lado (voxel inteiro). */
+function beltPosition(torso) {
+  const box = torsoBox(torso), v = (x) => Math.round(x / S) * S;
+  return new THREE.Vector3(v(box.max.x), v(box.min.y) + S, 0);
+}
+
+/**
+ * Encaixes nomeados do humanoide. As mãos levam as armas da configuração (rightWeapon / leftWeapon); 'costas' e
+ * 'cintura' ainda não têm armas guardadas (servem a `mountWeapons` e ao jogo).
+ * @type {readonly import('guigo-voxel-rig').SocketDefinition[]}
+ */
+const HUMANOID_SOCKETS = defineSockets([
+  { name: 'maoD', type: 'hand', bone: 'AntebracoD', position: fistCenter, side: 'right', node: 'ArmaD' },
+  { name: 'maoE', type: 'hand', bone: 'AntebracoE', position: fistCenter, side: 'left', node: 'ArmaE' },
+  { name: 'costas', type: 'back', bone: 'Tronco', position: backPosition, side: 'right', node: 'ArmaCostas' },
+  { name: 'cintura', type: 'belt', bone: 'Tronco', position: beltPosition, side: 'left', node: 'ArmaCintura' },
+]);
+/** Encaixe de cada mão da configuração (D = direita, E = esquerda). */
+const HAND_SOCKETS = { D: 'maoD', E: 'maoE' };
+const HAND_SOCKET_LIST = HUMANOID_SOCKETS.filter((s) => s.type === 'hand');
+
+// ---------------------------------------------------------------------------------------
 // configuração
+// ---------------------------------------------------------------------------------------
 // ---------------------------------------------------------------------------------------
 /** Nomes dos campos de arma da configuração, por mão (D = direita, E = esquerda, como nos ossos ArmaD / ArmaE). */
 const WEAPON_KEYS = {
@@ -1324,10 +2349,10 @@ function normalizeWeapons(cfg = {}, warnings) {
   for (const L of ['D', 'E']) {
     const id = c[WEAPON_KEYS[L].weapon];
     if (!id) { c[WEAPON_KEYS[L].weapon] = ''; c[WEAPON_KEYS[L].archetype] = ''; continue; }
-    const def = WEAPONS.get(id);
+    const def = weaponDefinition(id);
     if (def) { c[WEAPON_KEYS[L].archetype] = def.archetype; continue; }
     const arch = c[WEAPON_KEYS[L].archetype];
-    const basic = arch && WEAPONS.get(arch) && WEAPONS.get(arch).archetype === arch ? arch : [...WEAPONS.values()].find((d) => d.archetype === arch)?.id;
+    const basic = basicWeapon(arch)?.id;   // a de id igual ao arquétipo, senão a primeira registrada dele
     if (basic) { warn(`arma "${id}" não registrada: usando a básica "${basic}" (${arch})`); c[WEAPON_KEYS[L].weapon] = basic; }
     else { warn(`arma "${id}" não registrada e arquétipo "${arch || '?'}" desconhecido: mão ${L === 'D' ? 'direita' : 'esquerda'} sem arma`); c[WEAPON_KEYS[L].weapon] = ''; c[WEAPON_KEYS[L].archetype] = ''; }
   }
@@ -1348,7 +2373,7 @@ function weaponsInHands(cfg, warnings) {
   const sideName = { D: 'right', E: 'left' };
   const sideLabel = { D: 'direita', E: 'esquerda' };   // texto dos avisos
   const out = { D: null, E: null };
-  const requests = ['D', 'E'].map((L) => { const def = WEAPONS.get(c[WEAPON_KEYS[L].weapon]); return def ? { L, def, a: ARCHETYPES[def.archetype] } : null; }).filter(Boolean);
+  const requests = ['D', 'E'].map((L) => { const def = weaponDefinition(c[WEAPON_KEYS[L].weapon]); return def ? { L, def, a: ARCHETYPES[def.archetype] } : null; }).filter(Boolean);
   // arma de duas mãos (e o arco, cuja corda é puxada pela direita) ocupa as duas mãos
   const both = requests.find((p) => p.a.hands === 'both') || requests.find((p) => p.a.id === 'bow');
   if (both) {
@@ -1369,37 +2394,14 @@ function weaponsInHands(cfg, warnings) {
   return out;
 }
 
+
 // ---------------------------------------------------------------------------------------
 // encaixe nas mãos
 // ---------------------------------------------------------------------------------------
 /**
- * Posição (local ao antebraço, metros) do centro do punho: meio voxel além de userData.hand.
- * @param {THREE.Object3D} forearm
- * @returns {THREE.Vector3}
- */
-function fistCenter(forearm) {
-  const m = forearm.userData.hand || [0, 0, 0];
-  return new THREE.Vector3(m[0] + 0.5 * S, m[1] + 0.5 * S, m[2] + 0.5 * S);
-}
-
-/**
- * Rotação fixa da malha da arma dentro do osso ArmaD/ArmaE (eixos do encaixe do arquétipo).
- * @param {Archetype} a
- * @param {'right' | 'left'} side
- * @returns {THREE.Quaternion}
- */
-function mountQuaternion(a, side) {
-  const e = mountForSide(a, side);
-  const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(...e.x), new THREE.Vector3(...e.y), new THREE.Vector3(...e.z));
-  return new THREE.Quaternion().setFromRotationMatrix(m);
-}
-
-/** @type {WeakMap<THREE.Object3D, { D?: THREE.Object3D, E?: THREE.Object3D }>} ossos de arma guardados, por personagem */
-const SPARE_WRISTS = new WeakMap();
-
-/**
- * Prende as armas da configuração nos antebraços (sem refazer os clipes). Tira as armas anteriores.
- * Use antes de criarClipes (é o que a montagem do personagem deve fazer).
+ * Prende as armas da configuração nos encaixes das mãos ('maoD' / 'maoE', sem refazer os clipes). Tira as armas
+ * anteriores das mãos (o que estiver em 'costas' ou 'cintura' fica). Use antes de createClips (é o que a montagem do
+ * personagem faz).
  * @param {THREE.Object3D} group raiz do personagem
  * @param {object} cfg configuração com rightWeapon/leftWeapon…
  * @param {{ bake?: number, warnings?: string[] }} [options]
@@ -1408,34 +2410,13 @@ const SPARE_WRISTS = new WeakMap();
 function attachWeapons(group, cfg, { bake = 0, warnings } = {}) {
   const c = normalizeWeapons(cfg, warnings);
   const hands = weaponsInHands(c, warnings);
-  const out = { D: null, E: null };
-  // o osso ArmaD/ArmaE que sai é guardado e volta como o mesmo objeto: as ações de um AnimationMixer guardam a
-  // ligação das trilhas pelo nome, e um osso novo deixaria a ligação antiga presa ao que saiu
-  const spare = SPARE_WRISTS.get(group) || {};
-  SPARE_WRISTS.set(group, spare);
+  const items = {};
   for (const L of ['D', 'E']) {
-    const old = group.getObjectByName('Arma' + L);
-    if (old) {
-      old.parent.remove(old);
-      old.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
-      for (const ch of [...old.children]) old.remove(ch);
-      spare[L] = old;
-    }
     const it = hands[L];
-    const fore = group.getObjectByName('Antebraco' + L);
-    if (!it || !fore) continue;
-    const side = L === 'D' ? 'right' : 'left';
-    const { mesh } = createWeapon(it.def.id, { color1: c[WEAPON_KEYS[L].color1], color2: c[WEAPON_KEYS[L].color2], bake });
-    const wrist = spare[L] || new THREE.Group(); wrist.name = 'Arma' + L;
-    delete spare[L];
-    wrist.quaternion.identity(); wrist.scale.set(1, 1, 1);
-    wrist.position.copy(fistCenter(fore));
-    mesh.quaternion.copy(mountQuaternion(it.archetype, side));
-    mesh.userData.side = side;
-    wrist.add(mesh); fore.add(wrist);
-    out[L] = mesh;
+    items[HAND_SOCKETS[L]] = it ? { id: it.def.id, color1: c[WEAPON_KEYS[L].color1], color2: c[WEAPON_KEYS[L].color2] } : null;
   }
-  return out;
+  const r = mountWeapons(group, HAND_SOCKET_LIST, items, { bake, warnings });
+  return { D: r[HAND_SOCKETS.D], E: r[HAND_SOCKETS.E] };
 }
 
 /**
@@ -5485,6 +6466,10 @@ const SLOT_BUILDERS = {
 //   a.dispose();                                          // libera as referências de a (a geometria some quando ninguém mais usa)
 //   cache.stats();                                        // { geometries: { entries, references, hits, misses, disposed }, clips: {…} }
 //
+// O cache em si (characterCache, sharedCharacterCache, as chaves de conteúdo) vive no rig (guigo-voxel-rig) e é
+// reexportado daqui; o cache compartilhado é o mesmo para personagens e criaturas. Aqui ficam as fábricas de
+// geometria do humanoide (voxels, cabeça, busto) e a chave dos clipes do humanoide.
+//
 // Chave de cada parte = hash do conteúdo (voxels, cores, brilho, bake) e não dos parâmetros da configuração:
 // duas configurações que geram os mesmos voxels compartilham a malha (ex.: braço direito = esquerdo), e a
 // geometria de cada personagem é a mesma de sempre (o cache só evita gerar de novo). Os voxels ainda são
@@ -5501,145 +6486,8 @@ const SLOT_BUILDERS = {
 //     Roll/Death/Sit dependem do contorno exato do corpo (roupa, cabelo) e quase sempre são únicos.
 
 
-// ======================================================================================
-// Hash de 64 bits (duas faixas de 32) — por item, com soma dos itens (independe da ordem)
-// ======================================================================================
-const CC_F64 = new Float64Array(1), CC_U32 = new Uint32Array(CC_F64.buffer);
-const ccFinal = (h) => {
-  h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
-  return h >>> 0;
-};
 
-/** Acumulador de hash: palavras viram um item (ordem importa dentro do item); itens somam (ordem não importa). */
-function ccHasher() {
-  let a = 0x811c9dc5, b = 0x27d4eb2f, sa = 0, sb = 0, items = 0;
-  const h = {
-    int(w) {
-      a = Math.imul((a ^ w) >>> 0, 0x9e3779b1); a = (a << 13) | (a >>> 19);
-      b = Math.imul((b ^ w) >>> 0, 0x85ebca77); b = (b << 17) | (b >>> 15);
-      return h;
-    },
-    num(v) { CC_F64[0] = v === 0 ? 0 : v; return h.int(CC_U32[0]).int(CC_U32[1]); },
-    str(s) { s = String(s); h.int(s.length); for (let i = 0; i < s.length; i++) h.int(s.charCodeAt(i)); return h; },
-    /** Fecha o item atual e o soma ao total. */
-    item() {
-      sa = (sa + ccFinal(a)) >>> 0; sb = (sb + ccFinal(b ^ 0x5bd1e995)) >>> 0; items++;
-      a = 0x811c9dc5; b = 0x27d4eb2f;
-      return h;
-    },
-    /** Chave final (texto curto). */
-    key() { return items.toString(36) + '.' + sa.toString(36) + '.' + sb.toString(36); },
-  };
-  return h;
-}
-
-/** Chave do conteúdo de um AnimationClip (nome, duração, userData, faixas com tempos e valores). */
-function animationClipKey(clip) {
-  const h = ccHasher().str(clip.name).num(clip.duration).str(JSON.stringify(clip.userData || {})).int(clip.tracks.length);
-  for (const t of clip.tracks) {
-    h.str(t.name).str(t.ValueTypeName).int(t.getInterpolation()).int(t.times.length).int(t.values.length);
-    for (let i = 0; i < t.times.length; i++) h.num(t.times[i]);
-    for (let i = 0; i < t.values.length; i++) h.num(t.values[i]);
-  }
-  return h.item().key();
-}
-
-/**
- * Chave do conteúdo de um modelo de voxels (posições, cores e brilho; independe da ordem dos voxels).
- * @param {import('guigo-voxel-engine').Voxels} v
- * @param {boolean} [shapeOnly] só a ocupação e o brilho (sem cores): a "forma"
- */
-function voxelKey(v, shapeOnly = false) {
-  return voxelKeys(v, !shapeOnly)[shapeOnly ? 1 : 0];
-}
-
-/** [conteúdo, forma] numa passada só (a de conteúdo é pulada com content = false). */
-function voxelKeys(v, content = true) {
-  const h = ccHasher(), f = ccHasher();
-  for (const { x, y, z, color: c, glow } of v.cells.values()) {
-    const g = glow ? 1 : 0;
-    f.int(x).int(y).int(z).int(g).item();
-    if (content) h.int(x).int(y).int(z).int(g).num(c[0]).num(c[1]).num(c[2]).item();
-  }
-  return [content ? h.key() : '', f.key()];
-}
-
-/** Chave das posições (e grupos) de uma geometria qualquer: a forma de malhas que não passam pelo cache. */
-function positionKey(geometry) {
-  const h = ccHasher(), p = geometry.getAttribute('position');
-  h.int(geometry.groups.length);
-  if (p) { const a = p.array; h.int(a.length); for (let i = 0; i < a.length; i++) h.num(a[i]); }
-  if (geometry.index) { const a = geometry.index.array; for (let i = 0; i < a.length; i++) h.int(a[i]); }
-  return h.item().key();
-}
-
-// ======================================================================================
-// Cache
-// ======================================================================================
-/**
- * @typedef {object} CharacterCache
- * @property {import('guigo-voxel-engine').GeometryCache} geometries geometrias por parte (contagem de referências)
- * @property {(root: import('three').Object3D, m: object, cfg: object, create: () => Record<string, import('three').AnimationClip>) => { key: string, clips: Record<string, import('three').AnimationClip> }} acquireClips
- *   clipes compartilhados (cria com create() na primeira vez); devolva com releaseClips(key)
- * @property {(key: string) => boolean} releaseClips
- * @property {() => { geometries: { entries: number, references: number, hits: number, misses: number, disposed: number }, clips: { sets: number, references: number, hits: number, misses: number, unique: number, created: number } }} stats
- *   clips.sets/hits/misses: conjuntos (chave do corpo); clips.unique: AnimationClip distintos guardados; clips.created: clipes criados antes da troca por um idêntico
- */
-
-/**
- * Cria um cache de partes e clipes. Passe o mesmo cache para vários createCharacter(cfg, { cache }).
- * Cada personagem segura uma referência por malha e por conjunto de clipes; character.dispose() as devolve.
- * @returns {CharacterCache}
- */
-function characterCache() {
-  const geometries = geometryCache();
-  /** @type {Map<string, { clips: Record<string, import('three').AnimationClip>, keys: string[], refs: number }>} */
-  const sets = new Map();
-  /** @type {Map<string, { clip: import('three').AnimationClip, refs: number }>} */
-  const pool = new Map();
-  let hits = 0, misses = 0, created = 0;
-  return {
-    geometries,
-    acquireClips(root, m, cfg, create) {
-      const key = clipKey(root, m, cfg);
-      let e = sets.get(key);
-      if (e) hits++;
-      else {
-        misses++;
-        e = { clips: {}, keys: [], refs: 0 };
-        for (const [name, clip] of Object.entries(create())) {
-          const ck = animationClipKey(clip);
-          let p = pool.get(ck);
-          if (!p) pool.set(ck, p = { clip, refs: 0 });
-          p.refs++; created++;
-          e.clips[name] = p.clip; e.keys.push(ck);
-        }
-        sets.set(key, e);
-      }
-      e.refs++;
-      return { key, clips: e.clips };
-    },
-    releaseClips(key) {
-      const e = sets.get(key);
-      if (!e) return false;
-      if (--e.refs <= 0) {
-        sets.delete(key);
-        for (const ck of e.keys) { const p = pool.get(ck); if (p && --p.refs <= 0) pool.delete(ck); }
-      }
-      return true;
-    },
-    stats() {
-      let references = 0;
-      for (const e of sets.values()) references += e.refs;
-      return { geometries: geometries.stats(), clips: { sets: sets.size, references, hits, misses, unique: pool.size, created } };
-    },
-  };
-}
-
-/** @type {CharacterCache | null} */
-let ccShared = null;
-/** O cache compartilhado do módulo (o que `createCharacter(cfg, { cache: true })` usa). */
-function sharedCharacterCache() { return (ccShared ??= characterCache()); }
+/** @typedef {import('guigo-voxel-rig').CharacterCache} CharacterCache */
 
 // ======================================================================================
 // Fábricas de geometria com cache (passadas a context() em parts.js)
@@ -5671,7 +6519,7 @@ function bustCells(tx0, tx1, z0, tL, size, frontColor) {
  * @param {number} [bake]
  */
 function headContentKey(face, skin, bake = 0) {
-  const h = ccHasher();
+  const h = contentHasher();
   for (const [k, c] of face) h.str(k).num(c[0]).num(c[1]).num(c[2]).item();
   h.num(skin[0]).num(skin[1]).num(skin[2]).num(bake || 0).str('cabeca').item();
   return 'h:' + h.key();
@@ -5717,7 +6565,7 @@ function cachedGeometries(cache, { sources = null, keys = false, reuse = null } 
       const shape = ['b', tx0, tx1, z0, tL, size].join(':');
       let key;
       if (content) {
-        const h = ccHasher().str(shape).item(), yb = Math.max(3, tL - 10);
+        const h = contentHasher().str(shape).item(), yb = Math.max(3, tL - 10);
         for (let x = tx0; x < tx1; x++) for (let y = yb; y < tL; y++) { const c = frontColor(x, y); h.int(x).int(y).num(c[0]).num(c[1]).num(c[2]).item(); }
         key = shape + ':' + h.key();
       }
@@ -5732,34 +6580,23 @@ function cachedGeometries(cache, { sources = null, keys = false, reuse = null } 
 // Chave dos clipes
 // ======================================================================================
 /**
- * Campos da configuração que as fábricas de clipes leem (além das armas nas mãos, sempre incluídas).
- * Acrescente aqui o campo que uma fábrica nova passar a ler.
- * @type {Set<string>}
- */
-const CLIP_CONFIG_FIELDS = new Set();
-
-/**
- * Chave de tudo o que createClips() lê do personagem: medidas, ossos e forma das malhas, armas.
- * Personagens com a mesma chave recebem clipes idênticos.
+ * Chave de tudo o que createClips() lê do personagem: medidas, ossos e forma das malhas, armas, saia e os campos
+ * de CLIP_CONFIG_FIELDS (clipSetKey do rig, com as armas nas mãos e a saia). Personagens com a mesma chave recebem
+ * clipes idênticos.
  * @param {import('three').Object3D} root
  * @param {object} m medidas
  * @param {object} cfg configuração normalizada
  */
 function clipKey(root, m, cfg) {
-  const h = ccHasher().str(JSON.stringify(m));
+  return clipSetKey(root, m, cfg, { before: hashHands, after: hashSkirt, userData: ['hand'] });
+}
+function hashHands(h, root, cfg) {
   const hands = weaponsInHands(cfg, []);
   for (const L of ['D', 'E']) h.str(hands[L] ? hands[L].def.id + '/' + hands[L].archetype.id : '-');
-  for (const f of CLIP_CONFIG_FIELDS) h.str(f).str(JSON.stringify(cfg[f] ?? null));
+}
+function hashSkirt(h, root) {
   const skirt = root.userData.skirt;   // forma da saia e limites das pernas (decidem o passo e cortam as pernas)
   if (skirt) h.str('saia').str(JSON.stringify([skirt.length, skirt.len, skirt.full, skirt.rows, skirt.limits]));
-  root.traverse((o) => {
-    h.str(o.name).int(o.isMesh ? 1 : 0).int(o.children.length);
-    for (const v of [o.position, o.scale]) h.num(v.x).num(v.y).num(v.z);
-    const q = o.quaternion; h.num(q.x).num(q.y).num(q.z).num(q.w);
-    if (o.userData.hand) h.str(JSON.stringify(o.userData.hand));
-    if (o.isMesh && o.geometry) h.str(o.geometry.userData.shapeKey || positionKey(o.geometry)).int(o.geometry.groups.length);
-  });
-  return 'c:' + h.item().key();
 }
 
 // swap.js — troca de peças num personagem já criado, sem recriá-lo (como setExpression e equipWeapons).
@@ -5811,6 +6648,10 @@ function clipKey(root, m, cfg) {
 // mudaram vêm em `changedClips`. Passe `{ mixer }` para trocar as ações deles mantendo tempo, peso e laço
 // (swapClipActions), ou faça você mesmo com o resultado. Clipes de addClip/removeClip sobrevivem (com saia nova,
 // o clipe original do jogo é limitado de novo a ela).
+//
+// A infraestrutura genérica (troca das ações do mixer, refazer clipes mantendo os objetos, pose de repouso, ordem
+// dos filhos, validação dos grupos) é do rig (guigo-voxel-rig/swap); aqui fica a tabela de dependências do
+// humanoide e a remontagem das partes dele.
 
 
 /**
@@ -5928,44 +6769,7 @@ function partsToRebuild(prev, next) {
 // ======================================================================================
 // troca das ações do AnimationMixer
 // ======================================================================================
-/**
- * Troca, num AnimationMixer, as ações dos clipes que mudaram (mesmo nome, outro AnimationClip) por ações dos clipes
- * novos, mantendo tempo (proporcional, se a duração mudou), peso, velocidade, laço, pausa e um fade em curso. As ações
- * velhas param e saem do cache do mixer. Clipes que sumiram têm a ação parada.
- * @param {THREE.AnimationMixer} mixer
- * @param {Record<string, THREE.AnimationClip>} before clipes antes da troca (resultado.previousClips)
- * @param {Record<string, THREE.AnimationClip>} after clipes depois (character.clips)
- * @param {THREE.Object3D} [root] raiz das ações (padrão: a do mixer)
- * @returns {Map<THREE.AnimationAction, THREE.AnimationAction | null>} ação velha → ação nova (null = o clipe sumiu)
- */
-function swapClipActions(mixer, before, after, root = mixer.getRoot()) {
-  const out = new Map();
-  for (const [name, oldClip] of Object.entries(before || {})) {
-    const newClip = after && after[name];
-    if (newClip === oldClip) continue;
-    const a = mixer.existingAction(oldClip, root);
-    if (!a) continue;
-    let b = null;
-    if (newClip) {
-      b = mixer.clipAction(newClip, root, a.blendMode);
-      b.loop = a.loop; b.repetitions = a.repetitions; b.clampWhenFinished = a.clampWhenFinished;
-      b.zeroSlopeAtStart = a.zeroSlopeAtStart; b.zeroSlopeAtEnd = a.zeroSlopeAtEnd;
-      b.timeScale = a.timeScale; b.weight = a.weight; b.enabled = a.enabled;
-      b.time = oldClip.duration > 0 && newClip.duration !== oldClip.duration ? a.time * newClip.duration / oldClip.duration : a.time;
-      const ia = /** @type {any} */ (a), ib = /** @type {any} */ (b);
-      ib._loopCount = ia._loopCount;
-      // fade / warp em curso: o interpolador (do mixer) passa para a ação nova
-      ib._weightInterpolant = ia._weightInterpolant; ia._weightInterpolant = null;
-      ib._timeScaleInterpolant = ia._timeScaleInterpolant; ia._timeScaleInterpolant = null;
-      if (a.isScheduled()) { b.play(); b.paused = a.paused; }
-      else b.paused = a.paused;
-    }
-    a.stop();
-    mixer.uncacheAction(oldClip, root);
-    out.set(a, b);
-  }
-  return out;
-}
+// swapClipActions (do rig): troca, num AnimationMixer, as ações dos clipes que mudaram mantendo tempo, peso e laço.
 
 // ======================================================================================
 // troca no personagem
@@ -6061,7 +6865,7 @@ function updateCharacterConfig(st, values, options = {}) {
       else {
         const prevMesh = out[out.length - 1] || all[from - 1] || null;
         nm.material = st.face.material;   // o mesmo material das outras malhas (o contexto novo criou outro igual)
-        swapInsert(b, nm, prevMesh);
+        insertChild(b, nm, prevMesh);
         out.push(nm); result.meshes.push(swapPath(nm, root)); shapeChanged = true;
       }
     });
@@ -6077,7 +6881,7 @@ function updateCharacterConfig(st, values, options = {}) {
       b.name = desc.name;
       let prevSibling = null;
       for (const n of after) { const s = n === '*meshes' ? (owned.get(parent) || []).slice(-1)[0] : st.bones.get(n); if (s && s.parent === parent) prevSibling = s; }
-      swapInsert(parent, b, prevSibling);
+      insertChild(parent, b, prevSibling);
       st.bones.set(desc.name, b); owned.set(b, []);
       result.meshes.push('+' + swapPath(b, root)); shapeChanged = true;
     }
@@ -6134,9 +6938,9 @@ function updateCharacterConfig(st, values, options = {}) {
   }
   if (rebuild('tail')) { const d = tailPart(ctx); if (d) syncPart(d, hips, before(HIPS_AFTER, 'Rabo')); else dropPart('Rabo'); }
   if (plan.weapons) {
-    const gone = swapWeaponBones(st).map((w) => '-' + swapPath(w, root));
+    const gone = handWeaponNodes(st).map((w) => '-' + swapPath(w, root));
     attachWeapons(root, cfg, { bake, warnings: options.warnings });
-    const now = swapWeaponBones(st).map((w) => '+' + swapPath(w, root));
+    const now = handWeaponNodes(st).map((w) => '+' + swapPath(w, root));
     result.meshes.push(...gone.filter((g) => !now.includes('+' + g.slice(1))), ...now);
   }
   const skirtChanged = JSON.stringify(root.userData.skirt || null) !== prevSkirt;
@@ -6155,7 +6959,7 @@ function updateCharacterConfig(st, values, options = {}) {
   if (shapeChanged || skirtChanged || measuresChanged || plan.weaponShapes || plan.clips) {
     st.rebuildClips({ skirtChanged });
     const now = st.clips;
-    for (const n of new Set([...Object.keys(previousClips), ...Object.keys(now)])) if (previousClips[n] !== now[n]) result.changedClips.push(n);
+    result.changedClips.push(...changedClipNames(previousClips, now));
     result.clipsChanged = result.changedClips.length > 0;
     result.clips = now;
     if (options.mixer && result.clipsChanged) result.actions = swapClipActions(options.mixer, previousClips, now, root);
@@ -6165,59 +6969,21 @@ function updateCharacterConfig(st, values, options = {}) {
   return result;
 }
 
-/** Põe `child` em `parent` logo depois de `prev` (null = no começo), sem disparar outros eventos além de 'added'. */
-function swapInsert(parent, child, prev) {
-  parent.add(child);   // vai para o fim
-  const list = parent.children;
-  list.splice(list.indexOf(child), 1);
-  list.splice(prev ? list.indexOf(prev) + 1 : 0, 0, child);
-}
-
 /**
  * Roda `fn` com o personagem como recém-criado: ossos em repouso (posição de montagem, sem rotação), grupo raiz na
  * origem e sem pai, e só as peças do personagem (o que o jogo pendurou nos ossos e os níveis de LOD saem por um
- * instante). É assim que createClips, legLimits e a chave dos clipes no cache veem o personagem em createCharacter.
- * Tudo volta como estava ao fim (a pose do mixer inclusive).
+ * instante; as armas nos encaixes ficam, na pose do encaixe). É assim que createClips, legLimits e a chave dos
+ * clipes no cache veem o personagem em createCharacter. Tudo volta como estava ao fim (a pose do mixer inclusive).
  * @param {any} st estado interno do personagem
  * @param {() => any} fn
  */
 function swapAtRest(st, fn) {
-  const { root, owned, rest } = st;
-  const saved = [];
-  const pose = (o, pos) => { saved.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]); o.position.copy(pos); o.quaternion.identity(); o.scale.set(1, 1, 1); };
-  for (const [o, pos] of rest) pose(o, pos);
-  const weapons = swapWeaponBones(st);
-  for (const w of weapons) pose(w, fistCenter(w.parent));
-  // só as peças do personagem: ossos, malhas deles e as armas (com o que estiver dentro delas)
-  const ours = new Set([root]);
-  for (const [b, list] of owned) { ours.add(b); list.forEach((me) => ours.add(me)); }
-  for (const w of weapons) w.traverse((o) => ours.add(o));
-  const detached = [];
-  root.traverse((o) => {
-    if (!ours.has(o)) return;
-    for (let i = o.children.length - 1; i >= 0; i--) if (!ours.has(o.children[i])) detached.push([o, i, o.children.splice(i, 1)[0]]);
-  });
-  const parent = root.parent;
-  const rootT = [root.position.clone(), root.quaternion.clone(), root.scale.clone()];
-  root.parent = null; root.position.set(0, 0, 0); root.quaternion.identity(); root.scale.set(1, 1, 1);
-  root.updateMatrixWorld(true);
-  try { return fn(); } finally {
-    root.parent = parent; root.position.copy(rootT[0]); root.quaternion.copy(rootT[1]); root.scale.copy(rootT[2]);
-    for (let i = detached.length - 1; i >= 0; i--) { const [o, k, c] = detached[i]; o.children.splice(k, 0, c); }
-    for (const [o, p, q, s] of saved) { o.position.copy(p); o.quaternion.copy(q); o.scale.copy(s); }
-    root.updateMatrixWorld(true);
-  }
+  return withRestPose({ root: st.root, owned: st.owned, rest: st.rest, sockets: HUMANOID_SOCKETS, bones: st.bones }, fn);
 }
 
-/** Ossos ArmaD / ArmaE presos aos antebraços (attachWeapons). */
-function swapWeaponBones(st) {
-  const out = [];
-  for (const n of ['AntebracoD', 'AntebracoE']) {
-    const f = st.bones.get(n);
-    if (f) for (const c of f.children) if (c.name === 'ArmaD' || c.name === 'ArmaE') out.push(c);
-  }
-  return out;
-}
+/** Nós das armas presas nas mãos (ossos ArmaD / ArmaE nos encaixes 'maoD' / 'maoE'). */
+const SWAP_HAND_SOCKETS = HUMANOID_SOCKETS.filter((s) => s.type === 'hand');
+function handWeaponNodes(st) { return socketNodes(st.bones, SWAP_HAND_SOCKETS).map((x) => x.node); }
 
 /**
  * Refaz os clipes do pacote (no cache, se houver) e mantém os objetos dos que não mudaram; reaplica addClip/removeClip.
@@ -6226,21 +6992,13 @@ function swapWeaponBones(st) {
  */
 function swapRebuildClips(st, { skirtChanged = false } = {}) {
   const { root, cc, cfg } = st, m = st.m;
-  let base, key = null;
-  swapAtRest(st, () => {
-    if (cc) { const sh = cc.acquireClips(root, m, cfg, () => createClips(root, m, cfg)); base = { ...sh.clips }; key = sh.key; }
-    else base = createClips(root, m, cfg);
+  const r = rebuildClips({
+    root, m, cfg, create: () => createClips(root, m, cfg), cache: cc, key: clipKey,
+    previous: st.baseClips || {}, previousKey: st.clipsKey, atRest: (fn) => swapAtRest(st, fn),
   });
-  if (!cc) {   // sem cache: o clipe igual ao anterior continua o mesmo objeto (as ações do mixer seguem)
-    const old = st.baseClips || {};
-    for (const [n, c] of Object.entries(base)) if (old[n] && old[n] !== c && swapClipKey(old[n]) === swapClipKey(c)) base[n] = old[n];
-  }
-  if (st.clipsKey) cc.releaseClips(st.clipsKey);
-  st.clipsKey = key;
-  st.setBaseClips(base, { relimit: skirtChanged });
+  st.clipsKey = r.key;
+  st.setBaseClips(r.clips, { relimit: skirtChanged });
 }
-const SWAP_CLIP_KEYS = new WeakMap();
-function swapClipKey(c) { let k = SWAP_CLIP_KEYS.get(c); if (!k) SWAP_CLIP_KEYS.set(c, k = animationClipKey(c)); return k; }
 
 /**
  * Valida o grupo e os campos de character.setPart.
@@ -6248,10 +7006,7 @@ function swapClipKey(c) { let k = SWAP_CLIP_KEYS.get(c); if (!k) SWAP_CLIP_KEYS.
  * @param {object} values
  */
 function checkPartGroup(group, values) {
-  const list = PART_GROUPS[group];
-  if (!list) throw new TypeError(`setPart: grupo desconhecido "${group}" (use ${Object.keys(PART_GROUPS).join(', ')})`);
-  const bad = Object.keys(values || {}).filter((k) => !list.includes(k) && !SWAP_FREE_FIELDS.has(k));
-  if (bad.length) throw new TypeError(`setPart: ${bad.join(', ')} não ${bad.length > 1 ? 'são campos' : 'é campo'} do grupo "${group}" (${list.join(', ')}); use updateConfig para campos de vários grupos`);
+  checkGroupFields(PART_GROUPS, group, values, { free: SWAP_FREE_FIELDS });
 }
 
 // character.js — montagem do personagem a partir das partes.
@@ -6310,6 +7065,8 @@ function buildPart(desc, parent, track) {
  *   liga piscar automático e fala ao rosto (uma vez por personagem; chamar de novo devolve a mesma)
  * @property {() => void} dispose tira da cena e libera as geometrias (as do cache voltam a ele; as próprias são descartadas)
  * @property {import('./characterCache.js').CharacterCache | null} cache cache usado (null = sem cache)
+ * @property {readonly import('guigo-voxel-rig').SocketDefinition[]} sockets encaixes nomeados do esqueleto ('maoD', 'maoE',
+ *   'costas', 'cintura'): use com `mountWeapons(character.group, character.sockets, { costas: { id } })` do rig
  * @property {(clip: THREE.AnimationClip) => THREE.AnimationClip} addClip
  *   acrescenta (ou substitui, pelo nome) um clipe em `clips`. Sobrevive a `equipWeapons` e a `setPart`, que refazem os
  *   clipes do pacote. Marque `clip.userData.loop = false` nos clipes que tocam uma vez só. Com saia, um clipe cujas
@@ -6381,7 +7138,7 @@ function createCharacter(input = {}, { bake = 0, cache = null, sources = null } 
   /** @type {Record<string, THREE.AnimationClip>} */ let baseClips;   // os do pacote (createClips / cache)
   let clips, clipsKey = null;
   if (cc) {   // clipes compartilhados: cópia rasa do registro (addClip/removeClip só mexem na cópia deste personagem)
-    const shared = cc.acquireClips(root, m, cfg, () => createClips(root, m, cfg));
+    const shared = cc.acquireClips(root, m, cfg, () => createClips(root, m, cfg), clipKey);
     clipsKey = shared.key; baseClips = { ...shared.clips };
   } else baseClips = createClips(root, m, cfg);
   clips = applyEdits({ ...baseClips });
@@ -6418,6 +7175,7 @@ function createCharacter(input = {}, { bake = 0, cache = null, sources = null } 
   };
   const character = {
     group: root, config: cfg, measurements: m, heightMeters: (m.leg + tL + 2 + 16) * S, setExpression, createFaceLife: enableFaceLife, dispose, cache: cc,
+    sockets: HUMANOID_SOCKETS,
     get clips() { return clips; },
     set clips(c) {   // clipes do pacote refeitos por fora (equipWeapons de versões antigas): saem do cache
       if (clipsKey) { cc.releaseClips(clipsKey); clipsKey = null; }

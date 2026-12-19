@@ -1,9 +1,12 @@
-// montar-criador.mjs — gera app/criador.html (abre direto do disco) colando o motor e os módulos do personagem.
+// montar-criador.mjs — gera app/criador.html (abre direto do disco) colando o motor, o rig e os módulos do personagem.
 // Uso: node ferramentas/montar-criador.mjs [--conferir]
 import { spawnSync } from 'node:child_process';
 const MOTOR = 'node_modules/guigo-voxel-engine/src/';
+const RIG = 'node_modules/guigo-voxel-rig/src/';
 const libs = [
   MOTOR + 'colors.js', MOTOR + 'voxel.js', MOTOR + 'cache.js',
+  // o rig (guigo-voxel-rig): base das animações, arquétipos, encaixes, armas, cache e troca de peças
+  RIG + 'common.js', RIG + 'animations.js', RIG + 'weaponMesh.js', RIG + 'archetypes.js', RIG + 'sockets.js', RIG + 'weapons.js', RIG + 'cache.js', RIG + 'swap.js',
   // ordem importa: options.js usa WEAPON_DEFAULTS (weapons/registry.js) ao ser avaliado
   'src/common.js', 'src/animations/base.js', 'src/weapons/archetypes.js', 'src/weapons/registry.js',
   // parts/builtin.js registra as peças do pacote ao ser avaliado: precisa de face, head e clothing antes
@@ -14,6 +17,6 @@ const libs = [
   'exemplos/pecas_personalizadas.js',   // exemplo de peças personalizadas (chifre em espiral e olho de gema)
 ];
 const args = ['ferramentas/montar.mjs', '--modelo', 'app/criador.src.html', '--saida', 'app/criador.html',
-  '--colado', 'guigo-voxel-engine', ...libs.flatMap((l) => ['--lib', l]), ...process.argv.slice(2)];
+  '--colado', 'guigo-voxel-engine', '--colado', 'guigo-voxel-rig', ...libs.flatMap((l) => ['--lib', l]), ...process.argv.slice(2)];
 const r = spawnSync(process.execPath, args, { stdio: 'inherit' });
 process.exit(r.status ?? 1);

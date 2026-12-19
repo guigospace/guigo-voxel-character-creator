@@ -2,8 +2,10 @@
 //
 // Serve para clipes feitos em Blender ou outra ferramenta: exporte um personagem do pacote em GLB
 // (GLTFExporter), anime os ossos mantendo os nomes (Quadril, Tronco, BracoD…) e leia os clipes de volta.
+// A leitura é a do rig (guigo-voxel-rig: loadClipsFromGLB); aqui ficam os ossos do humanoide e o limite das pernas
+// na saia.
 
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadClipsFromGLB as rigLoadClipsFromGLB } from 'guigo-voxel-rig/clipsGLB';
 import { limitLegs } from './skirt.js';
 
 /** Ossos que o pacote cria (iguais em todos os personagens; alguns são opcionais). */
@@ -28,33 +30,6 @@ const KNOWN_BONES = ['Quadril', 'Tronco', 'Cabeca', 'BracoD', 'BracoE', 'Antebra
  * @param {LoadClipsOptions} [options]
  * @returns {Promise<Record<string, import('three').AnimationClip>>} clipes por nome (use `character.addClip` para cada um)
  */
-export async function loadClipsFromGLB(source, { character, onWarning = (m) => console.warn(m), loop = true } = {}) {
-  const loader = new GLTFLoader();
-  let gltf;
-  if (typeof source === 'string') gltf = await loader.loadAsync(source);
-  else {
-    const buf = ArrayBuffer.isView(source) ? source.buffer.slice(source.byteOffset, source.byteOffset + source.byteLength) : source;
-    gltf = await loader.parseAsync(buf, '');
-  }
-  const exists = character
-    ? (n) => !!character.group.getObjectByName(n)
-    : (n) => KNOWN_BONES.includes(n);
-  const out = {};
-  for (const clip of gltf.animations) {
-    const kept = [], dropped = new Set();
-    for (const track of clip.tracks) {
-      const dot = track.name.lastIndexOf('.');
-      const bone = dot < 0 ? track.name : track.name.slice(0, dot);
-      if (exists(bone)) kept.push(track); else dropped.add(bone);
-    }
-    if (dropped.size) onWarning(`[clips] "${clip.name}": trilhas descartadas, osso inexistente: ${[...dropped].join(', ')}`);
-    if (!kept.length) { onWarning(`[clips] "${clip.name}": nenhuma trilha restou; clipe ignorado`); continue; }
-    clip.tracks = kept;
-    clip.userData = { ...clip.userData, loop: clip.userData?.loop ?? loop };
-    clip.resetDuration();
-    if (character) limitLegs(clip, character);   // com saia, as pernas ficam dentro dela
-    if (out[clip.name]) onWarning(`[clips] "${clip.name}" aparece mais de uma vez no GLB; vale o último`);
-    out[clip.name] = clip;
-  }
-  return out;
+export function loadClipsFromGLB(source, options = {}) {
+  return rigLoadClipsFromGLB(source, { ...options, bones: KNOWN_BONES, fit: (clip, character) => limitLegs(clip, character) });   // com saia, as pernas ficam dentro dela
 }

@@ -1,52 +1,14 @@
+/** @typedef {import('guigo-voxel-rig').Archetype} Archetype */
+/** @typedef {import('guigo-voxel-rig').WeaponDefinition} WeaponDefinition */
+/** @typedef {import('guigo-voxel-rig').WeaponBuildOptions} WeaponBuildOptions */
+/** @typedef {[number, number, number]} Vec3 */
 /**
- * Pontos da arma (padrão do arquétipo + os da definição), em voxels.
- * @param {WeaponDefinition} def
- * @returns {Record<string, Vec3>}
+ * Posição (local ao antebraço, metros) do centro do punho: meio voxel além de userData.hand.
+ * É a posição dos encaixes 'maoD' e 'maoE'.
+ * @param {THREE.Object3D} forearm
+ * @returns {THREE.Vector3}
  */
-export function weaponPoints(def: WeaponDefinition): Record<string, Vec3>;
-/**
- * Confere se uma definição segue o arquétipo. Devolve a lista de erros (vazia = válida).
- * Erros: arquétipo inexistente, construir ausente ou sem voxels, voxels fora do envelope,
- * nenhum voxel na pegada (e na pegada secundária das armas de duas mãos), pontos fora do envelope.
- * @param {WeaponDefinition} def
- * @returns {string[]}
- */
-export function validateWeapon(def: WeaponDefinition): string[];
-/**
- * Valida e registra uma arma; ela passa a aparecer em listWeapons() (e nas opções do criador).
- * Uma arma com o mesmo id substitui a anterior. Lança um erro com a lista de problemas se for inválida.
- * @param {WeaponDefinition} def
- * @returns {WeaponDefinition}
- */
-export function registerWeapon(def: WeaponDefinition): WeaponDefinition;
-/**
- * Armas registradas (todas ou de um arquétipo), na ordem de registro.
- * @param {string} [archetypeId]
- * @returns {Array<{ id: string, name: string, archetype: string, hands: string }>}
- */
-export function listWeapons(archetypeId?: string): Array<{
-    id: string;
-    name: string;
-    archetype: string;
-    hands: string;
-}>;
-/**
- * Definição registrada (ou undefined).
- * @param {string} id
- * @returns {WeaponDefinition | undefined}
- */
-export function weaponDefinition(id: string): WeaponDefinition | undefined;
-/**
- * Cria a malha de uma arma registrada, sozinha (para mostrar no chão, "pegar item", ou prender numa mão).
- * A malha está no sistema de encaixe (origem no centro da pegada, 1 voxel = 2,5 cm).
- * @param {string} id
- * @param {WeaponBuildOptions} [options]
- * @returns {{ mesh: THREE.Mesh, points: Record<string, THREE.Vector3> }} pontos em metros, locais à malha
- */
-export function createWeapon(id: string, options?: WeaponBuildOptions): {
-    mesh: THREE.Mesh;
-    points: Record<string, THREE.Vector3>;
-};
+export function fistCenter(forearm: THREE.Object3D): THREE.Vector3;
 /**
  * Completa os campos de arma de uma configuração e aplica o fallback: arma personalizada não
  * registrada → a arma básica do mesmo arquétipo (o arquétipo vai salvo em rightArchetype / leftArchetype), com aviso.
@@ -75,21 +37,9 @@ export function weaponsInHands(cfg: object, warnings?: string[]): {
     } | null;
 };
 /**
- * Posição (local ao antebraço, metros) do centro do punho: meio voxel além de userData.hand.
- * @param {THREE.Object3D} forearm
- * @returns {THREE.Vector3}
- */
-export function fistCenter(forearm: THREE.Object3D): THREE.Vector3;
-/**
- * Rotação fixa da malha da arma dentro do osso ArmaD/ArmaE (eixos do encaixe do arquétipo).
- * @param {Archetype} a
- * @param {'right' | 'left'} side
- * @returns {THREE.Quaternion}
- */
-export function mountQuaternion(a: Archetype, side: "right" | "left"): THREE.Quaternion;
-/**
- * Prende as armas da configuração nos antebraços (sem refazer os clipes). Tira as armas anteriores.
- * Use antes de criarClipes (é o que a montagem do personagem deve fazer).
+ * Prende as armas da configuração nos encaixes das mãos ('maoD' / 'maoE', sem refazer os clipes). Tira as armas
+ * anteriores das mãos (o que estiver em 'costas' ou 'cintura' fica). Use antes de createClips (é o que a montagem do
+ * personagem faz).
  * @param {THREE.Object3D} group raiz do personagem
  * @param {object} cfg configuração com rightWeapon/leftWeapon…
  * @param {{ bake?: number, warnings?: string[] }} [options]
@@ -127,14 +77,25 @@ export function equipWeapons<P extends {
         E: THREE.Mesh | null;
     };
 };
+/**
+ * Encaixes nomeados do humanoide. As mãos levam as armas da configuração (rightWeapon / leftWeapon); 'costas' e
+ * 'cintura' ainda não têm armas guardadas (servem a `mountWeapons` e ao jogo).
+ * @type {readonly import('guigo-voxel-rig').SocketDefinition[]}
+ */
+export const HUMANOID_SOCKETS: readonly import("guigo-voxel-rig").SocketDefinition[];
+export namespace HAND_SOCKETS {
+    let D: string;
+    let E: string;
+}
 export namespace WEAPON_KEYS {
-    namespace D {
+    export namespace D_1 {
         let weapon: string;
         let archetype: string;
         let color1: string;
         let color2: string;
     }
-    namespace E {
+    export { D_1 as D };
+    export namespace E_1 {
         let weapon_1: string;
         export { weapon_1 as weapon };
         let archetype_1: string;
@@ -144,6 +105,7 @@ export namespace WEAPON_KEYS {
         let color2_1: string;
         export { color2_1 as color2 };
     }
+    export { E_1 as E };
 }
 export namespace WEAPON_DEFAULTS {
     let rightWeapon: string;
@@ -155,61 +117,9 @@ export namespace WEAPON_DEFAULTS {
     let leftWeaponColor1: string;
     let leftWeaponColor2: string;
 }
-export type Archetype = import("./archetypes.js").Archetype;
+export type Archetype = import("guigo-voxel-rig").Archetype;
+export type WeaponDefinition = import("guigo-voxel-rig").WeaponDefinition;
+export type WeaponBuildOptions = import("guigo-voxel-rig").WeaponBuildOptions;
 export type Vec3 = [number, number, number];
-export type WeaponBuildOptions = {
-    /**
-     * metal / lâmina / madeira principal (hex sem #); vazio = cor padrão da arma
-     */
-    color1?: string;
-    /**
-     * detalhe / empunhadura
-     */
-    color2?: string;
-    /**
-     * para variações determinísticas
-     */
-    seed?: number;
-    /**
-     * variação de cor gravada nos vértices (para exportar GLB)
-     */
-    bake?: number;
-};
-export type WeaponDefinition = {
-    /**
-     * ex.: 'espadaFlamejante'
-     */
-    id: string;
-    /**
-     * ex.: 'sword2H' (define encaixe, mãos, envelope e animações)
-     */
-    archetype: string;
-    /**
-     * texto da interface
-     */
-    name: string;
-    /**
-     * voxels no sistema de encaixe
-     */
-    build: (options: {
-        color1: string;
-        color2: string;
-        seed: number;
-    }) => {
-        voxels: Voxels;
-    };
-    /**
-     * cores padrão [cor1, cor2]
-     */
-    colors?: [string, string];
-    /**
-     * sobrescreve/acrescenta pontos do arquétipo (voxels)
-     */
-    points?: Record<string, Vec3>;
-    /**
-     * ex.: userData para efeitos do jogo
-     */
-    onCreate?: (mesh: THREE.Mesh) => void;
-};
 import * as THREE from 'three';
-import { Voxels } from 'guigo-voxel-engine';
+export { registerWeapon, validateWeapon, listWeapons, weaponDefinition, weaponDefinitions, basicWeapon, createWeapon, weaponPoints, mountQuaternion, mountWeapons } from "guigo-voxel-rig/weapons";

@@ -1,5 +1,4 @@
 // common.js — constantes compartilhadas pelos módulos do personagem.
-import { PIXEL } from 'guigo-voxel-engine';
+export { S } from 'guigo-voxel-rig/common';
 
-export const S = PIXEL;
 export const span = (w) => [-Math.floor(w / 2), -Math.floor(w / 2) + w];

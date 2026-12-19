@@ -1,4 +1,6 @@
 // guigo-voxel-character-creator — API pública.
+// O que é comum a personagens e criaturas (base das animações, encaixes, arquétipos e registro de armas, validação,
+// cache, LOD, troca de peças, GLB) vem do guigo-voxel-rig e continua exportado aqui com os nomes de sempre.
 /** @typedef {import('./character.js').Character} Character */
 /** @typedef {import('./character.js').CharacterOptions} CharacterOptions */
 /** @typedef {import('./characterCache.js').CharacterCache} CharacterCache */
@@ -12,6 +14,8 @@
 /** @typedef {import('./animations/base.js').ClipFactoryInfo} ClipFactoryInfo */
 /** @typedef {import('./validation.js').ValidationResult} ValidationResult */
 /** @typedef {import('./validation.js').ValidationProblem} ValidationProblem */
+/** @typedef {import('guigo-voxel-rig').SocketDefinition} SocketDefinition */
+/** @typedef {import('guigo-voxel-rig').SocketPose} SocketPose */
 export { OPTIONS, PALETTES, OUTFITS, outfit, DEFAULT_CONFIG, RACES, CHARACTERS, normalize, randomConfig } from './options.js';
 export { createCharacter } from './character.js';
 export { registerClips, unregisterClips, listClipFactories, createClips } from './animations/base.js';

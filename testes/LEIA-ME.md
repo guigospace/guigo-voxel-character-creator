@@ -22,7 +22,7 @@ Gravados a partir do código original (antes da divisão em módulos) para prova
 - Padrão: o motor instalado (`node_modules/guigo-voxel-engine/src/index.js`) e o personagem em `src/index.js`.
 - `--voxel <arquivo>` e `--personagem <arquivo>` apontam para outros arquivos; `--lib <pasta>` usa `<pasta>/voxel.js` e `<pasta>/personagem.js`.
 - `instantaneo.mjs`: `--so personagem,animacao` (padrão), `--verboso`. As categorias `motor` e `cenario` existem, mas o motor tem testes próprios no repositório dele (`cenario` exige `--objetos <arquivo>`).
-- `colisao.mjs`: `--limite <voxels>`, `--informativo` (só imprime), `--base <json>` (falha só se piorar), `--clipe Walk,Run`. Novos grupos e pares: `registrarGrupo(nome, predicado)` e `registrarPar(a, b)`, exportados pelo módulo (o núcleo da medição mora em `src/validation.js`, o mesmo de `validateAnimation`).
+- `colisao.mjs`: `--limite <voxels>`, `--informativo` (só imprime), `--base <json>` (falha só se piorar), `--clipe Walk,Run`. Novos grupos e pares: `registrarGrupo(nome, predicado)` e `registrarPar(a, b)`, exportados pelo módulo (as regras do humanoide moram em `src/validation.js`, o mesmo de `validateAnimation`; o núcleo da medição é o do guigo-voxel-rig).
 
 ## Observações
 

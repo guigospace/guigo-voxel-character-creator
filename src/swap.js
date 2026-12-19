@@ -47,15 +47,21 @@
 // mudaram vêm em `changedClips`. Passe `{ mixer }` para trocar as ações deles mantendo tempo, peso e laço
 // (swapClipActions), ou faça você mesmo com o resultado. Clipes de addClip/removeClip sobrevivem (com saia nova,
 // o clipe original do jogo é limitado de novo a ela).
+//
+// A infraestrutura genérica (troca das ações do mixer, refazer clipes mantendo os objetos, pose de repouso, ordem
+// dos filhos, validação dos grupos) é do rig (guigo-voxel-rig/swap); aqui fica a tabela de dependências do
+// humanoide e a remontagem das partes dele.
 
 import * as THREE from 'three';
+import { socketNodes } from 'guigo-voxel-rig/sockets';
+import { swapClipActions, insertChild, withRestPose, rebuildClips, checkGroupFields, changedClipNames } from 'guigo-voxel-rig/swap';
 import { S } from './common.js';
 import { normalize } from './options.js';
 import { context, torsoMeshes, capePart, legPart, armPart, hairMesh, faceMesh, wingParts, tailPart, skirtPart } from './parts.js';
 import { legLimits } from './skirt.js';
 import { createClips } from './animations/base.js';
-import { attachWeapons, fistCenter, weaponsInHands, WEAPON_KEYS } from './weapons/registry.js';
-import { cachedGeometries, animationClipKey, headContentKey, CLIP_CONFIG_FIELDS } from './characterCache.js';
+import { attachWeapons, weaponsInHands, WEAPON_KEYS, HUMANOID_SOCKETS } from './weapons/registry.js';
+import { cachedGeometries, headContentKey, CLIP_CONFIG_FIELDS, clipKey } from './characterCache.js';
 import { buildFace } from './face.js';
 import { partOrFallback, accessorySlot, isPackagePart } from './parts/store.js';
 
@@ -174,44 +180,8 @@ export function partsToRebuild(prev, next) {
 // ======================================================================================
 // troca das ações do AnimationMixer
 // ======================================================================================
-/**
- * Troca, num AnimationMixer, as ações dos clipes que mudaram (mesmo nome, outro AnimationClip) por ações dos clipes
- * novos, mantendo tempo (proporcional, se a duração mudou), peso, velocidade, laço, pausa e um fade em curso. As ações
- * velhas param e saem do cache do mixer. Clipes que sumiram têm a ação parada.
- * @param {THREE.AnimationMixer} mixer
- * @param {Record<string, THREE.AnimationClip>} before clipes antes da troca (resultado.previousClips)
- * @param {Record<string, THREE.AnimationClip>} after clipes depois (character.clips)
- * @param {THREE.Object3D} [root] raiz das ações (padrão: a do mixer)
- * @returns {Map<THREE.AnimationAction, THREE.AnimationAction | null>} ação velha → ação nova (null = o clipe sumiu)
- */
-export function swapClipActions(mixer, before, after, root = mixer.getRoot()) {
-  const out = new Map();
-  for (const [name, oldClip] of Object.entries(before || {})) {
-    const newClip = after && after[name];
-    if (newClip === oldClip) continue;
-    const a = mixer.existingAction(oldClip, root);
-    if (!a) continue;
-    let b = null;
-    if (newClip) {
-      b = mixer.clipAction(newClip, root, a.blendMode);
-      b.loop = a.loop; b.repetitions = a.repetitions; b.clampWhenFinished = a.clampWhenFinished;
-      b.zeroSlopeAtStart = a.zeroSlopeAtStart; b.zeroSlopeAtEnd = a.zeroSlopeAtEnd;
-      b.timeScale = a.timeScale; b.weight = a.weight; b.enabled = a.enabled;
-      b.time = oldClip.duration > 0 && newClip.duration !== oldClip.duration ? a.time * newClip.duration / oldClip.duration : a.time;
-      const ia = /** @type {any} */ (a), ib = /** @type {any} */ (b);
-      ib._loopCount = ia._loopCount;
-      // fade / warp em curso: o interpolador (do mixer) passa para a ação nova
-      ib._weightInterpolant = ia._weightInterpolant; ia._weightInterpolant = null;
-      ib._timeScaleInterpolant = ia._timeScaleInterpolant; ia._timeScaleInterpolant = null;
-      if (a.isScheduled()) { b.play(); b.paused = a.paused; }
-      else b.paused = a.paused;
-    }
-    a.stop();
-    mixer.uncacheAction(oldClip, root);
-    out.set(a, b);
-  }
-  return out;
-}
+// swapClipActions (do rig): troca, num AnimationMixer, as ações dos clipes que mudaram mantendo tempo, peso e laço.
+export { swapClipActions } from 'guigo-voxel-rig/swap';
 
 // ======================================================================================
 // troca no personagem
@@ -307,7 +277,7 @@ export function updateCharacterConfig(st, values, options = {}) {
       else {
         const prevMesh = out[out.length - 1] || all[from - 1] || null;
         nm.material = st.face.material;   // o mesmo material das outras malhas (o contexto novo criou outro igual)
-        swapInsert(b, nm, prevMesh);
+        insertChild(b, nm, prevMesh);
         out.push(nm); result.meshes.push(swapPath(nm, root)); shapeChanged = true;
       }
     });
@@ -323,7 +293,7 @@ export function updateCharacterConfig(st, values, options = {}) {
       b.name = desc.name;
       let prevSibling = null;
       for (const n of after) { const s = n === '*meshes' ? (owned.get(parent) || []).slice(-1)[0] : st.bones.get(n); if (s && s.parent === parent) prevSibling = s; }
-      swapInsert(parent, b, prevSibling);
+      insertChild(parent, b, prevSibling);
       st.bones.set(desc.name, b); owned.set(b, []);
       result.meshes.push('+' + swapPath(b, root)); shapeChanged = true;
     }
@@ -380,9 +350,9 @@ export function updateCharacterConfig(st, values, options = {}) {
   }
   if (rebuild('tail')) { const d = tailPart(ctx); if (d) syncPart(d, hips, before(HIPS_AFTER, 'Rabo')); else dropPart('Rabo'); }
   if (plan.weapons) {
-    const gone = swapWeaponBones(st).map((w) => '-' + swapPath(w, root));
+    const gone = handWeaponNodes(st).map((w) => '-' + swapPath(w, root));
     attachWeapons(root, cfg, { bake, warnings: options.warnings });
-    const now = swapWeaponBones(st).map((w) => '+' + swapPath(w, root));
+    const now = handWeaponNodes(st).map((w) => '+' + swapPath(w, root));
     result.meshes.push(...gone.filter((g) => !now.includes('+' + g.slice(1))), ...now);
   }
   const skirtChanged = JSON.stringify(root.userData.skirt || null) !== prevSkirt;
@@ -401,7 +371,7 @@ export function updateCharacterConfig(st, values, options = {}) {
   if (shapeChanged || skirtChanged || measuresChanged || plan.weaponShapes || plan.clips) {
     st.rebuildClips({ skirtChanged });
     const now = st.clips;
-    for (const n of new Set([...Object.keys(previousClips), ...Object.keys(now)])) if (previousClips[n] !== now[n]) result.changedClips.push(n);
+    result.changedClips.push(...changedClipNames(previousClips, now));
     result.clipsChanged = result.changedClips.length > 0;
     result.clips = now;
     if (options.mixer && result.clipsChanged) result.actions = swapClipActions(options.mixer, previousClips, now, root);
@@ -411,59 +381,21 @@ export function updateCharacterConfig(st, values, options = {}) {
   return result;
 }
 
-/** Põe `child` em `parent` logo depois de `prev` (null = no começo), sem disparar outros eventos além de 'added'. */
-function swapInsert(parent, child, prev) {
-  parent.add(child);   // vai para o fim
-  const list = parent.children;
-  list.splice(list.indexOf(child), 1);
-  list.splice(prev ? list.indexOf(prev) + 1 : 0, 0, child);
-}
-
 /**
  * Roda `fn` com o personagem como recém-criado: ossos em repouso (posição de montagem, sem rotação), grupo raiz na
  * origem e sem pai, e só as peças do personagem (o que o jogo pendurou nos ossos e os níveis de LOD saem por um
- * instante). É assim que createClips, legLimits e a chave dos clipes no cache veem o personagem em createCharacter.
- * Tudo volta como estava ao fim (a pose do mixer inclusive).
+ * instante; as armas nos encaixes ficam, na pose do encaixe). É assim que createClips, legLimits e a chave dos
+ * clipes no cache veem o personagem em createCharacter. Tudo volta como estava ao fim (a pose do mixer inclusive).
  * @param {any} st estado interno do personagem
  * @param {() => any} fn
  */
 export function swapAtRest(st, fn) {
-  const { root, owned, rest } = st;
-  const saved = [];
-  const pose = (o, pos) => { saved.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]); o.position.copy(pos); o.quaternion.identity(); o.scale.set(1, 1, 1); };
-  for (const [o, pos] of rest) pose(o, pos);
-  const weapons = swapWeaponBones(st);
-  for (const w of weapons) pose(w, fistCenter(w.parent));
-  // só as peças do personagem: ossos, malhas deles e as armas (com o que estiver dentro delas)
-  const ours = new Set([root]);
-  for (const [b, list] of owned) { ours.add(b); list.forEach((me) => ours.add(me)); }
-  for (const w of weapons) w.traverse((o) => ours.add(o));
-  const detached = [];
-  root.traverse((o) => {
-    if (!ours.has(o)) return;
-    for (let i = o.children.length - 1; i >= 0; i--) if (!ours.has(o.children[i])) detached.push([o, i, o.children.splice(i, 1)[0]]);
-  });
-  const parent = root.parent;
-  const rootT = [root.position.clone(), root.quaternion.clone(), root.scale.clone()];
-  root.parent = null; root.position.set(0, 0, 0); root.quaternion.identity(); root.scale.set(1, 1, 1);
-  root.updateMatrixWorld(true);
-  try { return fn(); } finally {
-    root.parent = parent; root.position.copy(rootT[0]); root.quaternion.copy(rootT[1]); root.scale.copy(rootT[2]);
-    for (let i = detached.length - 1; i >= 0; i--) { const [o, k, c] = detached[i]; o.children.splice(k, 0, c); }
-    for (const [o, p, q, s] of saved) { o.position.copy(p); o.quaternion.copy(q); o.scale.copy(s); }
-    root.updateMatrixWorld(true);
-  }
+  return withRestPose({ root: st.root, owned: st.owned, rest: st.rest, sockets: HUMANOID_SOCKETS, bones: st.bones }, fn);
 }
 
-/** Ossos ArmaD / ArmaE presos aos antebraços (attachWeapons). */
-function swapWeaponBones(st) {
-  const out = [];
-  for (const n of ['AntebracoD', 'AntebracoE']) {
-    const f = st.bones.get(n);
-    if (f) for (const c of f.children) if (c.name === 'ArmaD' || c.name === 'ArmaE') out.push(c);
-  }
-  return out;
-}
+/** Nós das armas presas nas mãos (ossos ArmaD / ArmaE nos encaixes 'maoD' / 'maoE'). */
+const SWAP_HAND_SOCKETS = HUMANOID_SOCKETS.filter((s) => s.type === 'hand');
+function handWeaponNodes(st) { return socketNodes(st.bones, SWAP_HAND_SOCKETS).map((x) => x.node); }
 
 /**
  * Refaz os clipes do pacote (no cache, se houver) e mantém os objetos dos que não mudaram; reaplica addClip/removeClip.
@@ -472,21 +404,13 @@ function swapWeaponBones(st) {
  */
 export function swapRebuildClips(st, { skirtChanged = false } = {}) {
   const { root, cc, cfg } = st, m = st.m;
-  let base, key = null;
-  swapAtRest(st, () => {
-    if (cc) { const sh = cc.acquireClips(root, m, cfg, () => createClips(root, m, cfg)); base = { ...sh.clips }; key = sh.key; }
-    else base = createClips(root, m, cfg);
+  const r = rebuildClips({
+    root, m, cfg, create: () => createClips(root, m, cfg), cache: cc, key: clipKey,
+    previous: st.baseClips || {}, previousKey: st.clipsKey, atRest: (fn) => swapAtRest(st, fn),
   });
-  if (!cc) {   // sem cache: o clipe igual ao anterior continua o mesmo objeto (as ações do mixer seguem)
-    const old = st.baseClips || {};
-    for (const [n, c] of Object.entries(base)) if (old[n] && old[n] !== c && swapClipKey(old[n]) === swapClipKey(c)) base[n] = old[n];
-  }
-  if (st.clipsKey) cc.releaseClips(st.clipsKey);
-  st.clipsKey = key;
-  st.setBaseClips(base, { relimit: skirtChanged });
+  st.clipsKey = r.key;
+  st.setBaseClips(r.clips, { relimit: skirtChanged });
 }
-const SWAP_CLIP_KEYS = new WeakMap();
-function swapClipKey(c) { let k = SWAP_CLIP_KEYS.get(c); if (!k) SWAP_CLIP_KEYS.set(c, k = animationClipKey(c)); return k; }
 
 /**
  * Valida o grupo e os campos de character.setPart.
@@ -494,8 +418,5 @@ function swapClipKey(c) { let k = SWAP_CLIP_KEYS.get(c); if (!k) SWAP_CLIP_KEYS.
  * @param {object} values
  */
 export function checkPartGroup(group, values) {
-  const list = PART_GROUPS[group];
-  if (!list) throw new TypeError(`setPart: grupo desconhecido "${group}" (use ${Object.keys(PART_GROUPS).join(', ')})`);
-  const bad = Object.keys(values || {}).filter((k) => !list.includes(k) && !SWAP_FREE_FIELDS.has(k));
-  if (bad.length) throw new TypeError(`setPart: ${bad.join(', ')} não ${bad.length > 1 ? 'são campos' : 'é campo'} do grupo "${group}" (${list.join(', ')}); use updateConfig para campos de vários grupos`);
+  checkGroupFields(PART_GROUPS, group, values, { free: SWAP_FREE_FIELDS });
 }

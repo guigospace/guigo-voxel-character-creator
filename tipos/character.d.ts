@@ -17,6 +17,8 @@
  *   liga piscar automático e fala ao rosto (uma vez por personagem; chamar de novo devolve a mesma)
  * @property {() => void} dispose tira da cena e libera as geometrias (as do cache voltam a ele; as próprias são descartadas)
  * @property {import('./characterCache.js').CharacterCache | null} cache cache usado (null = sem cache)
+ * @property {readonly import('guigo-voxel-rig').SocketDefinition[]} sockets encaixes nomeados do esqueleto ('maoD', 'maoE',
+ *   'costas', 'cintura'): use com `mountWeapons(character.group, character.sockets, { costas: { id } })` do rig
  * @property {(clip: THREE.AnimationClip) => THREE.AnimationClip} addClip
  *   acrescenta (ou substitui, pelo nome) um clipe em `clips`. Sobrevive a `equipWeapons` e a `setPart`, que refazem os
  *   clipes do pacote. Marque `clip.userData.loop = false` nos clipes que tocam uma vez só. Com saia, um clipe cujas
@@ -92,6 +94,11 @@ export type Character = {
      * cache usado (null = sem cache)
      */
     cache: import("./characterCache.js").CharacterCache | null;
+    /**
+     * encaixes nomeados do esqueleto ('maoD', 'maoE',
+     * 'costas', 'cintura'): use com `mountWeapons(character.group, character.sockets, { costas: { id } })` do rig
+     */
+    sockets: readonly import("guigo-voxel-rig").SocketDefinition[];
     /**
      *   acrescenta (ou substitui, pelo nome) um clipe em `clips`. Sobrevive a `equipWeapons` e a `setPart`, que refazem os
      *   clipes do pacote. Marque `clip.userData.loop = false` nos clipes que tocam uma vez só. Com saia, um clipe cujas

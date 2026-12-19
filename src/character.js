@@ -25,9 +25,9 @@ import { context, torsoMeshes, capePart, legPart, armPart, headPart, wingParts, 
 import { limitLegs, legLimits, skirtInfo } from './skirt.js';
 import { createClips } from './animations/base.js';
 import './animations/actions.js';   // registra Jump, Roll, Hit, Death, Interact e Sit
-import { attachWeapons } from './weapons/index.js';   // registra as armas básicas e as animações de arma
+import { attachWeapons, HUMANOID_SOCKETS } from './weapons/index.js';   // registra as armas básicas e as animações de arma
 import { createFaceLife } from './faceLife.js';
-import { cachedGeometries, sharedCharacterCache } from './characterCache.js';
+import { cachedGeometries, sharedCharacterCache, clipKey } from './characterCache.js';
 import { updateCharacterConfig, swapRebuildClips, checkPartGroup } from './swap.js';
 
 /** Cria um osso (THREE.Group) com posição em voxels e o pendura no pai. */
@@ -67,6 +67,8 @@ function buildPart(desc, parent, track) {
  *   liga piscar automático e fala ao rosto (uma vez por personagem; chamar de novo devolve a mesma)
  * @property {() => void} dispose tira da cena e libera as geometrias (as do cache voltam a ele; as próprias são descartadas)
  * @property {import('./characterCache.js').CharacterCache | null} cache cache usado (null = sem cache)
+ * @property {readonly import('guigo-voxel-rig').SocketDefinition[]} sockets encaixes nomeados do esqueleto ('maoD', 'maoE',
+ *   'costas', 'cintura'): use com `mountWeapons(character.group, character.sockets, { costas: { id } })` do rig
  * @property {(clip: THREE.AnimationClip) => THREE.AnimationClip} addClip
  *   acrescenta (ou substitui, pelo nome) um clipe em `clips`. Sobrevive a `equipWeapons` e a `setPart`, que refazem os
  *   clipes do pacote. Marque `clip.userData.loop = false` nos clipes que tocam uma vez só. Com saia, um clipe cujas
@@ -138,7 +140,7 @@ export function createCharacter(input = {}, { bake = 0, cache = null, sources = 
   /** @type {Record<string, THREE.AnimationClip>} */ let baseClips;   // os do pacote (createClips / cache)
   let clips, clipsKey = null;
   if (cc) {   // clipes compartilhados: cópia rasa do registro (addClip/removeClip só mexem na cópia deste personagem)
-    const shared = cc.acquireClips(root, m, cfg, () => createClips(root, m, cfg));
+    const shared = cc.acquireClips(root, m, cfg, () => createClips(root, m, cfg), clipKey);
     clipsKey = shared.key; baseClips = { ...shared.clips };
   } else baseClips = createClips(root, m, cfg);
   clips = applyEdits({ ...baseClips });
@@ -175,6 +177,7 @@ export function createCharacter(input = {}, { bake = 0, cache = null, sources = 
   };
   const character = {
     group: root, config: cfg, measurements: m, heightMeters: (m.leg + tL + 2 + 16) * S, setExpression, createFaceLife: enableFaceLife, dispose, cache: cc,
+    sockets: HUMANOID_SOCKETS,
     get clips() { return clips; },
     set clips(c) {   // clipes do pacote refeitos por fora (equipWeapons de versões antigas): saem do cache
       if (clipsKey) { cc.releaseClips(clipsKey); clipsKey = null; }

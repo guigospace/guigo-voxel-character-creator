@@ -1,5 +1,9 @@
-// animations/base.js — construção de clipes, registro de animações e os clipes básicos
+// animations/base.js — registro das animações do humanoide e os clipes básicos
 // (mesmos nomes da aventureira: Idle, Walk, Run, Attack).
+//
+// A construção de clipes (chaves, suavização) e o registro de fábricas (nome, condição, prioridade) vêm do rig
+// (guigo-voxel-rig: clipBuilder, createClipRegistry); aqui fica o que é do esqueleto humanoide: os ossos, o
+// contexto que as fábricas recebem (asas, rabo, saia) e o limite das pernas na saia.
 //
 // Convenções de rotação (graus, Euler XYZ local de cada osso):
 //  - X negativo leva pernas e braços para a frente; o tronco inclina para a frente com X positivo;
@@ -9,6 +13,7 @@
 // (veja createClips) e devolve { Nome: AnimationClip, ... }. Um clipe com o mesmo nome substitui o anterior.
 
 import * as THREE from 'three';
+import { clipBuilder, createClipRegistry } from 'guigo-voxel-rig/animations';
 import { S } from '../common.js';
 import { limitLegs, skirtInfo } from '../skirt.js';
 
@@ -41,57 +46,17 @@ const ALL_BONES = [...CLIP_BONES, 'ArmaD', 'ArmaE'];
  */
 
 /**
- * Chave de animação passada a `ctx.clip`.
- * @typedef {object} ClipKey
- * @property {number} t Tempo da chave em segundos (crescente, de 0 até a duração).
- * @property {number} [x] Deslocamento lateral do Quadril em metros (somado a 0).
- * @property {number} [y] Deslocamento vertical do Quadril em metros (somado a `baseY`; negativo agacha).
- * @property {number} [z] Deslocamento do Quadril para a frente em metros.
- * @property {Record<string, number[]>} p Pose: `{ Osso: [rx, ry, rz] }` em graus (Euler XYZ local). Ossos omitidos voltam a [0, 0, 0] nesta chave.
- * @property {'linear' | 'in' | 'out' | 'inOut'} [ease] Curva do trecho que chega a esta chave (opcional; padrão: linear, como antes). 'in' acelera, 'out' desacelera, 'inOut' as duas; o trecho ganha chaves intermediárias (30 por segundo).
+ * Chave de animação passada a `ctx.clip` (no humanoide, o osso raiz é o Quadril).
+ * @typedef {import('guigo-voxel-rig').ClipKey} ClipKey
  */
 
 /**
  * `ctx.clip(nome, duração, chaves, repete = true)`: `repete = false` marca um clipe de uma vez só
  * (`clip.userData.loop === false`: o jogo deve usar `LoopOnce` + `clampWhenFinished`).
- * @callback ClipBuilder
- * @param {string} name
- * @param {number} duration segundos
- * @param {ClipKey[]} keys
- * @param {boolean} [loop]
- * @returns {THREE.AnimationClip}
+ * @typedef {import('guigo-voxel-rig').ClipBuilder} ClipBuilder
  */
 
 /** @typedef {(ctx: ClipContext) => Record<string, THREE.AnimationClip>} ClipFactory */
-
-/** Curvas de `ClipKey.ease` (u ∈ [0, 1] → [0, 1]). */
-const EASINGS = { linear: (u) => u, in: (u) => u * u, out: (u) => 1 - (1 - u) * (1 - u), inOut: (u) => u * u * (3 - 2 * u) };
-const EASE_RATE = 30;   // quadros intermediários por segundo num trecho suavizado
-/**
- * Suavização opcional por chave: o trecho que CHEGA a uma chave com `ease` ('in' | 'out' | 'inOut') ganha chaves
- * intermediárias (EASE_RATE por segundo) com os ângulos (graus, Euler) e o quadril seguindo a curva. Chaves sem
- * `ease` (ou 'linear') ficam como estão: o three.js interpola linearmente entre elas, como antes.
- * @param {ClipKey[]} keys
- * @returns {ClipKey[]}
- */
-function easeKeys(keys) {
-  const out = [keys[0]];
-  for (let i = 1; i < keys.length; i++) {
-    const a = keys[i - 1], b = keys[i], f = EASINGS[b.ease || 'linear'] || EASINGS.linear;
-    const n = b.ease && b.ease !== 'linear' ? Math.max(1, Math.ceil((b.t - a.t) * EASE_RATE)) : 1;
-    for (let j = 1; j < n; j++) {
-      const u = f(j / n), p = {};
-      for (const name of new Set([...Object.keys(a.p), ...Object.keys(b.p)])) {
-        const ra = a.p[name] || [0, 0, 0], rb = b.p[name] || [0, 0, 0];
-        p[name] = ra.map((v, k) => v + (rb[k] - v) * u);
-      }
-      const L = (c) => (a[c] || 0) + ((b[c] || 0) - (a[c] || 0)) * u;
-      out.push({ t: a.t + (b.t - a.t) * j / n, x: L('x'), y: L('y'), z: L('z'), p });
-    }
-    out.push(b);
-  }
-  return out;
-}
 
 /**
  * @typedef {object} ClipFactoryOptions
@@ -100,17 +65,36 @@ function easeKeys(keys) {
  * @property {number} [priority] Quem vence quando duas fábricas devolvem o mesmo clipe: a de maior prioridade. Padrão 0. Pacote: base 0, ações 10, armas 100. Empate: vence a registrada por último, com aviso no console.
  */
 
-/**
- * @typedef {object} ClipFactoryInfo
- * @property {string} name
- * @property {number} priority
- * @property {boolean} conditional Tem `when`.
- */
+/** @typedef {import('guigo-voxel-rig').ClipFactoryInfo} ClipFactoryInfo */
 
-/** @type {{ name: string, factory: ClipFactory, when: ((ctx: ClipContext) => boolean) | null, priority: number, order: number }[]} */
-const FACTORIES = [];
-let registrationOrder = 0;
-const warnedTies = new Set();
+/**
+ * Contexto das fábricas humanoides (uma vez por personagem criado).
+ * @param {THREE.Object3D} root
+ * @param {object} m
+ * @param {object} cfg
+ * @returns {ClipContext}
+ */
+function humanoidClipContext(root, m, cfg) {
+  const has = (n) => !!root.getObjectByName(n);
+  const baseY = m.leg * S;
+  // chaves: [{ t, x?, y?, z? (deslocamento do quadril em metros), p: { Osso: [rx, ry, rz] graus } }]
+  // loop: false = toca uma vez (o jogo deve usar LoopOnce + clampWhenFinished); fica em clip.userData.loop
+  const clip = clipBuilder({ has, tracked: CLIP_BONES, rootBone: 'Quadril', rootPosition: [0, baseY, 0] });
+  const wings = (t, fast) => { const a = Math.sin(t * Math.PI * 2 * (fast ? 4 : 1.5)) * (fast ? 28 : 18); return { AsaD: [0, -12 - a, 0], AsaE: [0, 12 + a, 0] }; };
+  const tail = (t, f = 1) => ({ Rabo: [8 * Math.sin(t * Math.PI * 2 * f) + 5, 15 * Math.sin(t * Math.PI * 2 * f + 1), 0] });
+  const isFairy = has('AsaD') && /** @type {any} */ (root.getObjectByName('AsaD').children[0])?.geometry.groups.length > 1;
+  const bones = ALL_BONES.filter(has);
+  const skirt = skirtInfo(root);
+  const lim = skirt && skirt.limits;
+  const stride = (deg) => (lim ? Math.min(deg, lim.forward, lim.back) : deg);
+  return { root, m, cfg, has, bones, baseY, clip, wings, tail, isFairy, skirt, stride };
+}
+
+/** Registro das fábricas de clipes do humanoide. */
+const HUMANOID_CLIPS = createClipRegistry({
+  context: humanoidClipContext,
+  finish: (out, ctx) => { if (ctx.skirt) for (const c of Object.values(out)) limitLegs(c, ctx.root); },   // pernas dentro da saia
+});
 
 /**
  * Registra uma fábrica de clipes, chamada a cada personagem criado (e em `equipWeapons`).
@@ -118,36 +102,20 @@ const warnedTies = new Set();
  * @param {ClipFactory} factory
  * @param {ClipFactoryOptions} [options]
  */
-export function registerClips(factory, { name, when, priority = 0 } = {}) {
-  if (typeof factory !== 'function') throw new TypeError('registerClips: a fábrica deve ser uma função');
-  const order = registrationOrder++;
-  name = name ?? `factory-${order}`;
-  const entry = { name, factory, when: when || null, priority, order };
-  const i = FACTORIES.findIndex((f) => f.name === name);
-  if (i >= 0) FACTORIES.splice(i, 1);          // mesmo nome: substitui (útil em recarga a quente)
-  FACTORIES.push(entry);
-  FACTORIES.sort((a, b) => a.priority - b.priority || a.order - b.order);
-}
+export function registerClips(factory, options) { HUMANOID_CLIPS.register(factory, options); }
 
 /**
  * Remove uma fábrica registrada. Os personagens já criados não mudam (use `character.removeClip`).
  * @param {string} name
  * @returns {boolean} se havia uma fábrica com esse nome
  */
-export function unregisterClips(name) {
-  const i = FACTORIES.findIndex((f) => f.name === name);
-  if (i < 0) return false;
-  FACTORIES.splice(i, 1);
-  return true;
-}
+export function unregisterClips(name) { return HUMANOID_CLIPS.unregister(name); }
 
 /**
  * Lista as fábricas registradas, da menor para a maior prioridade (a última vence).
  * @returns {ClipFactoryInfo[]}
  */
-export function listClipFactories() {
-  return FACTORIES.map((f) => ({ name: f.name, priority: f.priority, conditional: !!f.when }));
-}
+export function listClipFactories() { return HUMANOID_CLIPS.list(); }
 
 /**
  * Cria todos os clipes registrados para um personagem.
@@ -156,56 +124,7 @@ export function listClipFactories() {
  * @param {object} [cfg] configuração (ex.: para variar o Attack conforme a arma)
  * @returns {Record<string, THREE.AnimationClip>}
  */
-export function createClips(root, m, cfg = {}) {
-  const has = (n) => !!root.getObjectByName(n);
-  const baseY = m.leg * S;
-  const q = new THREE.Quaternion(), e = new THREE.Euler();
-  // chaves: [{ t, x?, y?, z? (deslocamento do quadril em metros), p: { Osso: [rx, ry, rz] graus } }]
-  // loop: false = toca uma vez (o jogo deve usar LoopOnce + clampWhenFinished); fica em clip.userData.loop
-  function clip(name, dur, keys, loop = true) {
-    if (keys.some((k) => k.ease && k.ease !== 'linear')) keys = easeKeys(keys);
-    const nodes = new Set(); keys.forEach(k => Object.keys(k.p).forEach(n => nodes.add(n)));
-    CLIP_BONES.forEach(n => nodes.add(n));
-    const tracks = [];
-    for (const n of nodes) {
-      if (!has(n)) continue;
-      const t = [], v = [];
-      for (const k of keys) {
-        const r = k.p[n] || [0, 0, 0];
-        e.set(THREE.MathUtils.degToRad(r[0]), THREE.MathUtils.degToRad(r[1]), THREE.MathUtils.degToRad(r[2]));
-        q.setFromEuler(e); t.push(k.t); v.push(q.x, q.y, q.z, q.w);
-      }
-      tracks.push(new THREE.QuaternionKeyframeTrack(n + '.quaternion', t, v));
-    }
-    tracks.push(new THREE.VectorKeyframeTrack('Quadril.position', keys.map(k => k.t), keys.flatMap(k => [k.x || 0, baseY + (k.y || 0), k.z || 0])));
-    const c = new THREE.AnimationClip(name, dur, tracks);
-    c.userData = { loop };
-    return c;
-  }
-  const wings = (t, fast) => { const a = Math.sin(t * Math.PI * 2 * (fast ? 4 : 1.5)) * (fast ? 28 : 18); return { AsaD: [0, -12 - a, 0], AsaE: [0, 12 + a, 0] }; };
-  const tail = (t, f = 1) => ({ Rabo: [8 * Math.sin(t * Math.PI * 2 * f) + 5, 15 * Math.sin(t * Math.PI * 2 * f + 1), 0] });
-  const isFairy = has('AsaD') && root.getObjectByName('AsaD').children[0]?.geometry.groups.length > 1;
-  const bones = ALL_BONES.filter(has);
-  const skirt = skirtInfo(root);
-  const lim = skirt && skirt.limits;
-  const stride = (deg) => (lim ? Math.min(deg, lim.forward, lim.back) : deg);
-  const ctx = { root, m, cfg, has, bones, baseY, clip, wings, tail, isFairy, skirt, stride };
-  const out = {}, owner = {};
-  for (const f of FACTORIES) {
-    if (f.when && !f.when(ctx)) continue;
-    const made = f.factory(ctx) || {};
-    for (const [n, c] of Object.entries(made)) {
-      const prev = owner[n];
-      if (prev && prev.priority === f.priority && prev.name !== f.name) {
-        const key = `${n}|${prev.name}|${f.name}`;
-        if (!warnedTies.has(key)) { warnedTies.add(key); console.warn(`[clips] "${n}" registrado por "${prev.name}" e "${f.name}" com a mesma prioridade (${f.priority}); vence "${f.name}", o último. Dê prioridades diferentes.`); }
-      }
-      out[n] = c; owner[n] = f;
-    }
-  }
-  if (skirt) for (const c of Object.values(out)) limitLegs(c, root);   // pernas dentro da saia
-  return out;
-}
+export function createClips(root, m, cfg = {}) { return HUMANOID_CLIPS.create(root, m, cfg); }
 
 // ---------------- clipes básicos ----------------
 registerClips(({ clip, wings, tail, isFairy, stride }) => {

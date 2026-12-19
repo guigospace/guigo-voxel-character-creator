@@ -1,20 +1,25 @@
-/** Define um grupo de malhas do personagem (para medir distâncias entre grupos). */
-export function registerGroup(name: any, predicate: any): void;
-/** Define um par de grupos cuja distância é medida. */
-export function registerPair(a: any, b: any, label?: string): void;
-export function meshesOf(root: any): Generator<any, void, unknown>;
-export function pathOf(node: any, root: any): string;
+/**
+ * Define um grupo de malhas do personagem (para medir distâncias entre grupos).
+ * @param {string} name
+ * @param {import('guigo-voxel-rig').GroupPredicate} predicate
+ */
+export function registerGroup(name: string, predicate: import("guigo-voxel-rig").GroupPredicate): void;
+/**
+ * Define um par de grupos cuja distância é medida.
+ * @param {string} a
+ * @param {string} b
+ * @param {string} [label]
+ */
+export function registerPair(a: string, b: string, label?: string): void;
 /**
  * Prepara a medição de um personagem: devolve `pose(cotas, reach)`, que mede todos os pares ativos na pose
  * atual (`{ rótulo: { distancia, ponto } }`, em metros, limitados a `reach` ou à cota do rótulo).
  * @param {{ group: THREE.Object3D }} character
+ * @param {Pick<import('guigo-voxel-rig').CollisionRules, 'groups' | 'pairs'>} [rules] padrão: as regras do humanoide (GROUPS, PAIRS)
  */
 export function createMeasurer(character: {
     group: THREE.Object3D;
-}): {
-    labels: string[];
-    pose(cotas?: {}, reach?: number): {};
-};
+}, rules?: Pick<import("guigo-voxel-rig").CollisionRules, "groups" | "pairs">): import("guigo-voxel-rig/validation").Measurer;
 /**
  * Medidor de quanto a perna sai da saia acima da barra (perna × saia). Devolve null se o personagem não tem saia.
  * `pose()` mede a pose atual: a maior distância (m) de um ponto da superfície das pernas para fora da face de fora
@@ -33,50 +38,6 @@ export function createSkirtMeter(character: {
     };
 };
 /**
- * Ponto mais baixo (y de mundo, em metros) de todas as malhas do personagem, na pose atual.
- * @param {{ group: THREE.Object3D }} character
- */
-export function lowestPoint(character: {
-    group: THREE.Object3D;
-}): number;
-/** Há NaN/Infinity em alguma posição ou rotação do personagem? */
-export function hasNaN(group: any): boolean;
-/**
- * Toca o clipe nos instantes `times` (segundos) e chama `onFrame(índice, tempo)` com a pose aplicada.
- * Ao final, o personagem volta exatamente à pose em que estava.
- * @param {{ group: THREE.Object3D }} character
- * @param {THREE.AnimationClip} clip
- * @param {number[]} times
- * @param {(frame: number, time: number) => void} onFrame
- */
-export function sweepClip(character: {
-    group: THREE.Object3D;
-}, clip: THREE.AnimationClip, times: number[], onFrame: (frame: number, time: number) => void): void;
-/**
- * @typedef {object} ValidationProblem
- * @property {'ground' | 'parts' | 'skirt' | 'nan'} kind `ground`: corpo abaixo do chão; `parts`: duas partes do corpo (ou a arma) que estavam afastadas no repouso agora se tocam; `skirt`: a coxa sai do contorno da saia acima da barra mais que `skirtTolerance`; `nan`: transformação inválida.
- * @property {number} frame Índice do quadro (tempo = frame × step, exceto o último, que é a duração do clipe).
- * @property {number} time Segundos.
- * @property {number} value Metros (altura do ponto mais baixo, distância entre as partes, ou quanto a perna sai da saia); 0 para `nan`.
- * @property {string} [pair] Rótulo do par de partes (ex.: `bracoD×cabeca`, `arma×tronco`).
- */
-/**
- * @typedef {object} ValidationResult
- * @property {string} clip Nome do clipe.
- * @property {number} duration Segundos.
- * @property {number} step Passo usado, em segundos.
- * @property {number} frames Quadros medidos.
- * @property {number} minGroundDistance Menor altura (m) do ponto mais baixo do corpo (inclui capa, asas, rabo e arma) em relação ao chão (y = 0) em todo o clipe; negativo = atravessa o chão.
- * @property {number} minGroundFrame Quadro em que isso ocorre.
- * @property {number} finalGroundDistance Altura (m) do ponto mais baixo no último quadro (0 = apoiado no chão).
- * @property {{ distance: number, pair: string, frame: number, time: number } | null} minPartDistance A menor distância (m) entre duas partes do corpo (e a arma, se houver) em todo o clipe, com o par e o quadro; `null` se nenhum par pôde ser medido.
- * @property {Record<string, { distance: number, frame: number, time: number }>} pairs Menor distância (m) de cada par de partes, limitada a `reach`.
- * @property {{ protrusion: number, frame: number, time: number } | null} skirt Perna × saia: o quanto (m) a perna
- *   mais sai do contorno da saia acima da barra em todo o clipe (negativo = sempre por dentro), com o quadro; `null` sem saia.
- * @property {ValidationProblem[]} problems Quadros problemáticos (chão, partes, NaN), em ordem de quadro.
- * @property {boolean} ok `problems` está vazio.
- */
-/**
  * Valida um clipe num personagem: toca o clipe quadro a quadro e mede a distância ao chão e entre as partes.
  * Não altera o personagem (a pose original é restaurada). Precisão da distância: ~meio voxel (1,25 cm).
  * Um clipe que mexe em ossos que o personagem não tem apenas não os move.
@@ -94,7 +55,7 @@ export function sweepClip(character: {
  */
 export function validateAnimation(character: {
     group: THREE.Object3D;
-}, clip: THREE.AnimationClip, { step, groundTolerance, partLimit, reach, skirtTolerance }?: {
+}, clip: THREE.AnimationClip, { skirtTolerance, ...options }?: {
     step?: number;
     groundTolerance?: number;
     partLimit?: number;
@@ -110,7 +71,7 @@ export function validateAnimation(character: {
 export function measureClips(p: {
     group: THREE.Object3D;
     clips: Record<string, THREE.AnimationClip>;
-}, { clips, reach, fps }?: {
+}, options?: {
     clips?: string[];
     reach?: number;
     fps?: number;
@@ -119,7 +80,7 @@ export function measureClips(p: {
     clipes: {};
 };
 /** nome → predicado(malha, caminho, segmentos) => boolean. Os testes de armas acrescentam os seus. */
-export const GROUPS: Map<any, any>;
+export const GROUPS: Map<string, import("guigo-voxel-rig/validation").GroupPredicate>;
 /** @type {{ a: string, b: string, label: string }[]} */
 export const PAIRS: {
     a: string;
@@ -213,3 +174,4 @@ export type ValidationResult = {
     ok: boolean;
 };
 import * as THREE from 'three';
+export { meshesOf, pathOf, lowestPoint, hasNaN, sweepClip } from "guigo-voxel-rig/validation";

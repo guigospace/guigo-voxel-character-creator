@@ -3,13 +3,16 @@
 ## montar-criador.mjs / montar.mjs
 
 `npm run montar` gera `app/criador.html` (abre direto do disco) colando no lugar de `__LIB__` do modelo `app/criador.src.html`
-o motor (`node_modules/guigo-voxel-engine/src/colors.js` e `voxel.js`) e os módulos de `src/`, sem as linhas `import`/`export`.
+o motor (`node_modules/guigo-voxel-engine/src/colors.js`, `voxel.js` e `cache.js`), o rig (`node_modules/guigo-voxel-rig/src/`:
+animações, arquétipos, encaixes, armas, cache e troca de peças; a multidão leva também o LOD) e os módulos de `src/`, sem as
+linhas `import`/`export` (os dois pacotes vão em `--colado`, para os imports deles sumirem). O rig é colado antes dos módulos de
+`src/`, e nenhum nome de topo pode se repetir entre os módulos colados (o `montar.mjs` avisa colisões).
 `npm run montar -- --conferir` só compara (sai com código 1 se o HTML estiver desatualizado).
 
 `montar.mjs` é o script genérico:
 
 ```powershell
-node ferramentas/montar.mjs --modelo <modelo.src.html> --saida <arquivo.html> --colado guigo-voxel-engine --lib <m1.js> --lib <m2.js> ...
+node ferramentas/montar.mjs --modelo <modelo.src.html> --saida <arquivo.html> --colado guigo-voxel-engine --colado guigo-voxel-rig --lib <m1.js> --lib <m2.js> ...
 ```
 
 - A ordem dos `--lib` é a ordem de colagem (dependências primeiro).
