@@ -6186,6 +6186,9 @@ function context(cfg, { bake = 0, geometries = DIRECT_GEOMETRIES } = {}) {
   const mats = materials(S, bake ? 0 : 0.04);
   const meshOf = (v) => {
     const g = geometries.voxels(v, bake);
+    // para exportar (bake): sem o grupo vazio das peças só de voxels luminosos (asas de fada), que o GLTFExporter
+    // escreve como uma malha de triângulos soltos. Não muda o desenho: um grupo vazio não desenha nada
+    if (bake) g.groups = g.groups.filter((r) => r.count > 0);
     const me = new THREE.Mesh(g, mats); me.castShadow = true; me.receiveShadow = true; return me;
   };
   const [tx0, tx1] = span(m.tw), [tz0, tz1] = span(m.td), tL = m.torso;
