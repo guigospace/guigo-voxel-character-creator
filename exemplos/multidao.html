@@ -986,6 +986,8 @@ const darkenHex = (h) => { const n = parseInt(h, 16); const f = (c) => Math.roun
  * @property {MountAxes} mount eixos da arma no sistema do encaixe (do lado `side`)
  * @property {'right' | 'left'} [side] lado para o qual `mount` foi escrito (no outro, espelha em X). Padrão: o lado
  *   de `hands` do arquétipo ('left' se hands = 'left', senão 'right')
+ * @property {Vec3} [offset] deslocamento da arma em voxels, no sistema do encaixe (padrão 0): a pegada fica nesse ponto
+ *   em vez da origem do encaixe. Ex.: nas costas, para a ponta do cabo ficar no encaixe. Espelhado em X no outro lado
  */
 
 /**
@@ -1120,6 +1122,7 @@ function validateArchetype(a) {
   if (!a.sockets || typeof a.sockets !== 'object' || !Object.keys(a.sockets).length) errors.push('sem poses de encaixe (sockets: { tipo: { mount } })');
   else for (const [type, pose] of Object.entries(a.sockets)) {
     if (!pose || !isMount(pose.mount)) errors.push(`pose "${type}": mount inválido (eixos x, y, z unitários e perpendiculares, z = x × y)`);
+    if (pose && pose.offset !== undefined && !isVec3(pose.offset)) errors.push(`pose "${type}": deslocamento (offset) inválido`);
     if (pose && pose.side !== undefined && pose.side !== 'right' && pose.side !== 'left') errors.push(`pose "${type}": lado deve ser 'right' ou 'left'`);
   }
   if (!isBox(a.grip)) errors.push('pegada (grip) inválida');
@@ -1161,6 +1164,7 @@ function setArchetypePose(id, type, pose) {
   const a = ARCHETYPES[id];
   if (!a) throw new Error(`arquétipo inexistente: "${id}"`);
   if (pose && !isMount(pose.mount)) throw new Error(`pose "${type}" de ${id}: mount inválido (eixos x, y, z unitários e perpendiculares, z = x × y)`);
+  if (pose && pose.offset !== undefined && !isVec3(pose.offset)) throw new Error(`pose "${type}" de ${id}: deslocamento (offset) inválido`);
   a.sockets = { ...a.sockets };
   if (pose) a.sockets[type] = pose; else delete a.sockets[type];
   if (type === 'hand') a.mount = pose ? pose.mount : undefined;
@@ -1196,6 +1200,20 @@ function mountForSide(a, side, type = 'hand') {
   const S = (v) => /** @type {Vec3} */ ([-v[0], v[1], v[2]]);
   const nx = S(x);
   return { x: /** @type {Vec3} */ ([-nx[0], -nx[1], -nx[2]]), y: S(y), z: S(z) };
+}
+
+/**
+ * Deslocamento (voxels, no sistema do encaixe) da pegada da arma para um lado: o `offset` da pose, espelhado em X no
+ * lado oposto ao dela.
+ * @param {Archetype} a
+ * @param {'right' | 'left'} side
+ * @param {string} [type] tipo de encaixe (padrão 'hand')
+ * @returns {Vec3}
+ */
+function mountOffset(a, side, type = 'hand') {
+  const pose = a.sockets && a.sockets[type], [x, y, z] = (pose && pose.offset) || [0, 0, 0];
+  const own = (pose && pose.side) || (a.hands === 'left' ? 'left' : 'right');
+  return [side === own ? x : -x, y, z];
 }
 
 // sockets.js — encaixes nomeados: lugares de um esqueleto onde se prende algo (arma, carga, enfeite).
@@ -1523,6 +1541,54 @@ function mountQuaternion(a, side, type = 'hand') {
   return new THREE.Quaternion().setFromRotationMatrix(m);
 }
 
+/** Cor RRGGBB válida (com ou sem #), em maiúsculas; senão null. */
+const weaponColor = (v) => (typeof v === 'string' && /^#?[0-9a-f]{6}$/i.test(v) ? v.replace('#', '').toUpperCase() : null);
+
+/**
+ * Arma de um encaixe na configuração (JSON). `archetype` é gravado por normalizeSocketWeapons: se a arma não estiver
+ * registrada ao reabrir, vale a básica do arquétipo.
+ * @typedef {SocketItem & { archetype?: string }} SocketWeapon
+ */
+
+/**
+ * Completa e corrige o campo `weapons` de uma configuração: `{ encaixe: { id, archetype, color1, color2, seed } | id | null }`.
+ * Arma não registrada vira a básica do arquétipo salvo (ou do id, se ele for o de um arquétipo); sem ela, o encaixe fica
+ * vazio. Também ficam vazios os encaixes que não existem e os que não aceitam o arquétipo. Tudo com aviso.
+ * @param {Record<string, SocketWeapon | string | null | undefined> | null | undefined} weapons
+ * @param {readonly SocketDefinition[]} sockets encaixes do personagem
+ * @param {string[]} [warnings] se dado, recebe os avisos (senão eles vão para console.warn)
+ * @returns {Record<string, SocketWeapon & { archetype: string }>} na ordem dos encaixes, só os ocupados
+ */
+function normalizeSocketWeapons(weapons, sockets, warnings) {
+  const warn = (m) => (warnings ? warnings.push(m) : console.warn('[armas] ' + m));
+  if (!weapons) return {};
+  if (typeof weapons !== 'object' || Array.isArray(weapons)) { warn('weapons deve ser { encaixe: { id } }: ignorado'); return {}; }
+  const lost = Object.keys(weapons).filter((n) => weapons[n] && !sockets.some((s) => s.name === n));
+  if (lost.length) warn(`encaixe inexistente: ${lost.join(', ')} (há: ${sockets.map((s) => s.name).join(', ') || 'nenhum'}); sem arma`);
+  const out = {};
+  for (const socket of sockets) {
+    const raw = Object.prototype.hasOwnProperty.call(weapons, socket.name) ? weapons[socket.name] : null;
+    if (!raw) continue;
+    const it = typeof raw === 'string' ? { id: raw } : raw;
+    let def = typeof it.id === 'string' ? WEAPONS.get(it.id) : undefined;
+    if (!def) {
+      const arch = it.archetype || it.id;
+      def = basicWeapon(arch);
+      if (!def) { warn(`arma "${it.id}" não registrada e arquétipo "${it.archetype || '?'}" sem arma básica: ${socket.name} sem arma`); continue; }
+      warn(`arma "${it.id}" não registrada: usando a básica "${def.id}" (${def.archetype}) em ${socket.name}`);
+    }
+    if (!canMount(ARCHETYPES[def.archetype], socket.type)) { warn(`${def.id} (${def.archetype}) não vai no encaixe ${socket.name} (${socket.type}): sem arma`); continue; }
+    const w = out[socket.name] = /** @type {any} */ ({ id: def.id, archetype: def.archetype });
+    for (const k of ['color1', 'color2']) {
+      if (!it[k]) continue;   // vazio = cor padrão da arma
+      const c = weaponColor(it[k]);
+      if (c) w[k] = c; else warn(`${socket.name}, ${k} = ${JSON.stringify(it[k])}: não é uma cor (use RRGGBB)`);
+    }
+    if (Number.isFinite(it.seed)) w.seed = it.seed;
+  }
+  return out;
+}
+
 /** @type {WeakMap<THREE.Object3D, Record<string, THREE.Object3D>>} nós de encaixe guardados, por personagem */
 const SPARE_NODES = new WeakMap();
 
@@ -1581,6 +1647,7 @@ function mountWeapons(group, sockets, items = {}, { bake = 0, warnings } = {}) {
     node.quaternion.copy(socketQuaternion(socket)); node.scale.set(1, 1, 1);
     node.position.copy(socketPosition(socket, bone));
     mesh.quaternion.copy(mountQuaternion(a, side, socket.type));
+    mesh.position.fromArray(mountOffset(a, side, socket.type)).multiplyScalar(S);
     mesh.userData.side = side;
     node.add(mesh); bone.add(node);
     out[socket.name] = mesh;
@@ -1990,10 +2057,35 @@ function mergeSkinned(parts) {
   return geo;
 }
 
-/** Reduz os voxels de um osso; uma parte fina que sumiria inteira é reduzida sem limite de ocupação. */
+/**
+ * Reduz os voxels de um osso sem deixar sumir as partes finas (canelas, dedos, antenas): numa coluna de blocos que
+ * ficaria vazia ao longo de um eixo, embora o modelo tenha voxels ali, entra o bloco mais ocupado.
+ */
 function reduced(B, f) {
-  let R = B.reduce(f);
-  if (!R.cells.size && B.cells.size) R = B.reduce(f, 1e-9);
+  const R = B.reduce(f);
+  /** @type {Map<string, number>} */ const count = new Map();   // voxels de cada bloco
+  for (const { x, y, z } of B.cells.values()) {
+    const k = Math.floor(x / f) + ',' + Math.floor(y / f) + ',' + Math.floor(z / f);
+    count.set(k, (count.get(k) || 0) + 1);
+  }
+  const kept = [new Set(), new Set(), new Set()];   // camadas ocupadas em x, y e z
+  const keep = (c) => c.forEach((v, axis) => kept[axis].add(v));
+  for (const { x, y, z } of R.cells.values()) keep([x, y, z]);
+  /** @type {Voxels | undefined} */ let loose;
+  for (let axis = 0; axis < 3; axis++) {
+    /** @type {Map<number, { c: number[], n: number }[]>} */ const missing = new Map();
+    for (const [k, n] of count) {
+      const c = k.split(',').map(Number);
+      if (kept[axis].has(c[axis])) continue;
+      if (!missing.has(c[axis])) missing.set(c[axis], []);
+      missing.get(c[axis]).push({ c, n });
+    }
+    for (const blocks of missing.values()) {
+      const most = Math.max(...blocks.map((b) => b.n));
+      loose ||= B.reduce(f, 1e-9);
+      for (const { c, n } of blocks) if (n === most) { const v = loose.get(c[0], c[1], c[2]); R.set(c[0], c[1], c[2], v.color, v.glow); keep(c); }
+    }
+  }
   return R;
 }
 
@@ -4722,9 +4814,13 @@ headAcc('curvedHorns', 'Chifres curvos');
 registerPart('tail', { id: 'demonTail', name: 'Rabo demoníaco', random: true, draw: TAILS.demonTail });
 markPackageParts();
 
-// weapons/basic.js — as 10 armas básicas, uma por arquétipo (o id da básica é o id do arquétipo).
-// Desenhadas em voxels no sistema de encaixe (veja archetypes.js), cada uma dentro do envelope do
-// seu arquétipo. cor1 = metal / lâmina / madeira principal; cor2 = detalhe / empunhadura.
+// basicWeapons.js — as 10 armas básicas, uma por arquétipo (o id da básica é o id do arquétipo).
+//
+//   import 'guigo-voxel-rig/basic-weapons';   // registra as que faltam; o módulo principal do rig não as importa
+//
+// Desenhadas em voxels no sistema de encaixe (veja archetypes.js), cada uma dentro do envelope do seu arquétipo.
+// color1 = metal / lâmina / madeira principal; color2 = detalhe / empunhadura. São os mesmos voxels do criador de
+// personagens (testes/basicas.mjs confere): registrar as dele e estas no mesmo projeto dá na mesma arma.
 
 
 const lighten = (c, t = 0.35) => mix(c, 'FFFFFF', t);
@@ -4749,6 +4845,7 @@ function tip(V, y0, m, c, step = 2) {
   return y;
 }
 
+/** @type {import('./weapons.js').WeaponDefinition[]} */
 const BASIC_WEAPONS = [
   {
     id: 'sword1H', archetype: 'sword1H', name: 'Espada', colors: ['C8CED6', '6B4423'],
@@ -4898,7 +4995,14 @@ const BASIC_WEAPONS = [
   },
 ];
 
-for (const def of BASIC_WEAPONS) registerWeapon(def);
+/**
+ * Registra as armas básicas que ainda não estão registradas (importar o módulo já faz isso). Uma arma de mesmo id já
+ * registrada (por outro pacote com as mesmas básicas, ou uma versão do jogo) fica como está.
+ */
+function registerBasicWeapons() {
+  for (const def of BASIC_WEAPONS) if (!weaponDefinition(def.id)) registerWeapon(def);
+}
+registerBasicWeapons();
 
 // animations/actions.js — animações gerais de ação, para todo personagem:
 //   Jump (pular), Roll (rolar/esquivar), Hit (levar dano), Death (morrer),

@@ -11,7 +11,7 @@ const libs = [
   'src/common.js', 'src/animations/base.js', 'src/weapons/archetypes.js', 'src/weapons/registry.js',
   'src/legacyConfig.js', 'src/parts/store.js', 'src/options.js', 'src/face.js', 'src/bust.js', 'src/head.js', 'src/facewear.js', 'src/clothing.js', 'src/skirt.js',
   'src/parts/registry.js', 'src/parts/builtin.js',
-  'src/weapons/basic.js', 'src/animations/actions.js', 'src/animations/weapons.js', 'src/faceLife.js', 'src/parts.js',
+  RIG + 'basicWeapons.js', 'src/animations/actions.js', 'src/animations/weapons.js', 'src/faceLife.js', 'src/parts.js',
   'src/characterCache.js', 'src/character.js', 'src/npc.js', 'src/lod.js',
 ];
 const args = ['ferramentas/montar.mjs', '--modelo', 'exemplos/multidao.src.html', '--saida', 'exemplos/multidao.html',

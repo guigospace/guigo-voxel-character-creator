@@ -12,7 +12,7 @@ const libs = [
   // parts/builtin.js registra as peças do pacote ao ser avaliado: precisa de face, head e clothing antes
   'src/legacyConfig.js', 'src/parts/store.js', 'src/options.js', 'src/face.js', 'src/bust.js', 'src/head.js', 'src/facewear.js', 'src/clothing.js', 'src/skirt.js',
   'src/parts/registry.js', 'src/parts/builtin.js',
-  'src/weapons/basic.js', 'src/animations/actions.js', 'src/animations/weapons.js', 'src/faceLife.js', 'src/parts.js', 'src/characterCache.js', 'src/swap.js', 'src/character.js', 'src/npc.js', 'src/portrait.js',
+  RIG + 'basicWeapons.js', 'src/animations/actions.js', 'src/animations/weapons.js', 'src/faceLife.js', 'src/parts.js', 'src/characterCache.js', 'src/swap.js', 'src/character.js', 'src/npc.js', 'src/portrait.js',
   'exemplos/espada_flamejante.js',   // exemplo de arma personalizada, para testar no criador
   'exemplos/pecas_personalizadas.js',   // exemplo de peças personalizadas (chifre em espiral e olho de gema)
 ];
