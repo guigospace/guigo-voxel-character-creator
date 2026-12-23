@@ -347,6 +347,8 @@ $('aleatorio').onclick = () => { cfg = { ...randomConfig(), name: cfg.name }; ra
 $('glb').onclick = () => {
   // gera uma versão com a variação de cor gravada nos vértices (o GLB não leva o shader)
   const p = createCharacter(cfg, { bake: 0.04 });
+  // peças só de voxels luminosos (asas de fada) têm um grupo vazio, que o GLTFExporter escreveria como triângulos soltos
+  p.group.traverse((o) => { if (o.isMesh) o.geometry.groups = o.geometry.groups.filter((g) => g.count > 0); });
   new GLTFExporter().parse(p.group, (res) => baixar(new Blob([res], { type: 'model/gltf-binary' }), nomeArq() + '.glb'),
     (err) => alert('Erro ao exportar: ' + err), { binary: true, animations: Object.values(p.clips) });
 };

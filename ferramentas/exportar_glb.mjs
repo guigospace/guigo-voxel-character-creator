@@ -44,6 +44,8 @@ let status = 0;
 try {
   for (const nome of nomes) {
     const p = createCharacter({ ...DEFAULT_CONFIG, ...CASOS[nome] }, { bake: 0.04 }), raiz = p.group;
+    // (como no criador) peças só de voxels luminosos (asas de fada) têm um grupo vazio, que o GLTFExporter escreveria como triângulos soltos
+    p.group.traverse((o) => { if (o.isMesh) o.geometry.groups = o.geometry.groups.filter((g) => g.count > 0); });
     // o aviso do exportador sobre trilhas .visible é esperado; qualquer outro aparece
     const aviso = console.warn; console.warn = (...a) => { if (!/Could not export animation track.*\.visible/.test(a.join(' '))) aviso(...a); };
     const glb = await new GLTFExporter().parseAsync(raiz, { binary: true, animations: Object.values(p.clips) });
