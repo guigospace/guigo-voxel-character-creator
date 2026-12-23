@@ -16,8 +16,10 @@
 // --alcance (padrão 0,4 m) são registradas como o próprio alcance.
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { lerArgs, carregar, formatarTempo, RAIZ, ant, novo } from './comum.mjs';
 import { GROUPS, PAIRS, registerGroup, registerPair, measureClips } from '../src/validation.js';
 
@@ -36,11 +38,33 @@ export function medirPersonagem(p, THREE, { clipes, alcance = 0.4 } = {}) {
   return measureClips(p, { clips: clipes, reach: alcance, fps: FPS });
 }
 
+// Mede cada personagem num processo próprio (worker_threads): mesmo resultado, várias vezes mais rápido.
+async function medirTodos(lista, comum) {
+  const fila = [...lista.entries()], out = [];
+  const n = Math.min(fila.length, Math.max(1, Math.min(8, os.availableParallelism() >> 1)));
+  await Promise.all(Array.from({ length: n }, () => new Promise((ok, erro) => {
+    const w = new Worker(fileURLToPath(import.meta.url), { workerData: { medirColisao: comum } });
+    let atual = -1;
+    const proxima = () => { const t = fila.shift(); if (!t) { w.terminate(); ok(); return; } atual = t[0]; w.postMessage(t[1].cfg); };
+    w.on('message', (r) => { out[atual] = r; proxima(); });
+    w.on('error', erro);
+    proxima();
+  })));
+  return out;
+}
+async function trabalhador({ args, clipes, alcance }) {
+  const { P, THREE } = await carregar(args);
+  parentPort.on('message', (cfg) => {
+    const p = P.createCharacter(cfg);
+    parentPort.postMessage({ r: medirPersonagem(p, THREE, { clipes, alcance }), nome: p.group.name, altura: p.heightMeters });
+  });
+}
+
 // ---------- programa principal ----------
 async function principal() {
   const args = lerArgs();
   const M = await carregar(args);
-  const { P, THREE } = M;
+  const { P } = M;
   const limite = (args.limite !== undefined ? Number(args.limite) : 1) * VOXEL;
   const alcance = Number(args.alcance || 0.4);
   const t0 = performance.now();
@@ -60,11 +84,11 @@ async function principal() {
 
   const resultado = { fps: FPS, limiteMetros: limite, limiteVoxels: limite / VOXEL, alcanceMetros: alcance, personagens: {} };
   const linhas = [], falhas = [];
-  for (const it of lista) {
-    const p = P.createCharacter(it.cfg);
-    const r = medirPersonagem(p, THREE, { clipes, alcance });
+  const medidos = await medirTodos(lista, { args, clipes, alcance });
+  for (const [i, it] of lista.entries()) {
+    const { r, nome, altura } = medidos[i];
     resultado.personagens[it.id] = r;
-    linhas.push(`\n== ${it.id}  (${p.group.name}, ${(p.heightMeters).toFixed(2)} m)`);
+    linhas.push(`\n== ${it.id}  (${nome}, ${altura.toFixed(2)} m)`);
     const rotulos = Object.keys(r.repouso);
     linhas.push(`${'par'.padEnd(18)}${'repouso'.padStart(9)}` + Object.keys(r.clipes).map((c) => c.padStart(18)).join(''));
     for (const rot of rotulos) {
@@ -89,4 +113,5 @@ async function principal() {
 }
 const fmt = (m) => (m / VOXEL).toFixed(2);
 
-if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) await principal();
+if (!isMainThread && workerData?.medirColisao) await trabalhador(workerData.medirColisao);
+else if (isMainThread && process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) await principal();

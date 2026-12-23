@@ -23,9 +23,11 @@ const base = JSON.parse(fs.readFileSync(path.join(RAIZ, 'testes/colisao_base.jso
 const NOVOS = args.clipe ? String(args.clipe).split(',') : ['Jump', 'Roll', 'Hit', 'Death', 'Interact', 'Sit'];
 const tol = Number(args.tolerancia ?? 0.1);
 
-// pior caso aceito de cada par na base
+// pior caso aceito de cada par na base: só os clipes de base (as ações também estão na referência, e contá-las aqui
+// seria compará-las com elas mesmas)
+const DE_BASE = ['Idle', 'Walk', 'Run', 'Attack'];
 const pior = {};
-for (const pr of Object.values(base.personagens)) for (const c of Object.values(pr.clipes)) for (const [par, v] of Object.entries(c)) pior[par] = Math.min(pior[par] ?? Infinity, v.min / VOXEL);
+for (const pr of Object.values(base.personagens)) for (const n of DE_BASE) for (const [par, v] of Object.entries(pr.clipes[n])) pior[par] = Math.min(pior[par] ?? Infinity, v.min / VOXEL);
 
 const racas = !args.raca || args.raca === 'todas' ? Object.keys(P.RACES) : String(args.raca).split(',').map((r) => novo('race', r));
 const t0 = performance.now();
