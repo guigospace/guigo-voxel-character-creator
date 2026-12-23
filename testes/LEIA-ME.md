@@ -15,6 +15,7 @@ Gravados a partir do código original (antes da divisão em módulos) para prova
 | `npm run testar:npc` / `npm run testar:rosto` | NPCs aleatórios (7000) e rosto/vida no rosto |
 | `npm run testar:multidao` | cache por parte (geometria idêntica à sem cache, mesma `BufferGeometry` para partes iguais, `dispose()` libera certo), clipes compartilhados iguais aos individuais, LOD sem nível vazio para nenhuma raça/altura/largura/papel/arma, acompanhando os ossos, com histerese |
 | `npm run colisao:armas` | arma básica desenhada de cada arquétipo contra a cabeça, o tronco e o chão, em todos os clipes de 31 corpos (regra abaixo); passa só quando tudo está na margem |
+| `npm run testar:glb` | exporta 6 personagens em GLB (como o botão do criador) e os abre no Blender 5.3 sem janela: ossos, malhas, cores por vértice, nome e duração dos clipes e a posição de cada osso num instante de cada clipe (caminho do Blender: variável `BLENDER`) |
 | `npm run testar:ts` | compila `consumo-ts/` para garantir que um projeto em TypeScript enxerga os tipos |
 
 ## Regra de colisão das armas

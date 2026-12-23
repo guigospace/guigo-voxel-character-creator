@@ -26,6 +26,13 @@ node ferramentas/montar.mjs --modelo <modelo.src.html> --saida <arquivo.html> --
 da margem gravados em `testes/colisao_armas_excecoes.json`, com filtros, controle de quadro e câmera. Refaça depois de
 `node testes/colisao_armas.mjs --gravar-excecoes`. Aceita `-- --conferir`, como os outros dois.
 
+## exportar_glb.mjs / validar_glb.py
+
+`npm run testar:glb` exporta personagens (saia longa, capa, asas, rabo, escudo, espada de duas mãos, arco, óculos…) com as mesmas opções do
+botão "Exportar GLB" e roda `validar_glb.py` no Blender 5.3 sem janela. `node ferramentas/exportar_glb.mjs --saida <pasta> --sem-blender` só
+exporta. No GLB, malhas sem nome no three.js aparecem como `Mesh_<n>`, e a flecha do arco não vai (está escondida ao exportar e glTF não
+guarda visibilidade).
+
 ## previa_pecas.mjs
 
 `node ferramentas/previa_pecas.mjs` registra as peças de `exemplos/pecas_personalizadas.js` e grava em `previas/pecas/`
