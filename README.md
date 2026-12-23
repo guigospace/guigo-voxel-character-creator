@@ -68,24 +68,28 @@ motor e de three. Este pacote depende do rig e **continua exportando toda a API 
 "dependencies": {
   "three": "0.187.0",
   "guigo-voxel-engine": "github:guigospace/guigo-voxel-engine#v0.3.0",
-  "guigo-voxel-rig": "github:guigospace/guigo-voxel-rig#v0.1.0",
+  "guigo-voxel-rig": "github:guigospace/guigo-voxel-rig#v0.2.0",
   "guigo-voxel-character-creator": "github:guigospace/guigo-voxel-character-creator#…"
 }
 ```
 
 **Durante o desenvolvimento** (enquanto o repositório `guigospace/guigo-voxel-rig` não existe no GitHub), o
 `package.json` deste repositório aponta para o repositório local, pela tag:
-`"guigo-voxel-rig": "git+file:///C:/Users/guilh/Projetos/guigo-voxel-rig#v0.1.0"` (em `devDependencies`; em
-`peerDependencies` fica `^0.1.0`). Para trocar para o GitHub depois de publicar o rig (com a tag `v0.1.0` enviada):
+`"guigo-voxel-rig": "git+file:///C:/Users/guilh/Projetos/guigo-voxel-rig#v0.2.0"` (em `devDependencies`; em
+`peerDependencies` fica `^0.1.0 || ^0.2.0`). Para trocar para o GitHub depois de publicar o rig (com a tag `v0.2.0` enviada):
 
 ```
-npm install --save-dev "guigo-voxel-rig@github:guigospace/guigo-voxel-rig#v0.1.0"
+npm install --save-dev "guigo-voxel-rig@github:guigospace/guigo-voxel-rig#v0.2.0"
 npm ls three guigo-voxel-engine guigo-voxel-rig    # confere: uma cópia de cada ("deduped")
 ```
 
-(ou troque a linha em `devDependencies` por `"guigo-voxel-rig": "github:guigospace/guigo-voxel-rig#v0.1.0"` e rode
+(ou troque a linha em `devDependencies` por `"guigo-voxel-rig": "github:guigospace/guigo-voxel-rig#v0.2.0"` e rode
 `npm install`). `ferramentas/montar-criador.mjs` e `montar-multidao.mjs` colam os módulos do rig a partir de
 `node_modules/guigo-voxel-rig/src/`, então nada muda neles.
+
+**Versões do rig.** Este pacote aceita o rig 0.1 e o 0.2: a 0.2 só acrescenta funções (esqueleto declarado por dados), que o
+criador de personagens não usa, e a suíte passa nas duas. O criador de criaturas exige `^0.2.0`; num jogo com os dois, instale
+o rig `v0.2.0` e o npm mantém uma cópia só dele (o intervalo é escrito com `||` porque, abaixo da 1.0, `^0.1.0` não aceita 0.2).
 
 ### Encaixes nomeados
 

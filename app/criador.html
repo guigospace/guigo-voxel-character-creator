@@ -801,6 +801,8 @@ function easeKeys(keys) {
  * @property {string} [rootBone] Osso cuja posição é animada por `x`, `y`, `z` das chaves (trilha `<rootBone>.position`,
  *   sempre a última). Sem ele, o clipe só tem rotações.
  * @property {[number, number, number]} [rootPosition] Posição de repouso do osso raiz, em metros (padrão 0, 0, 0).
+ * @property {Record<string, number[]>} [restRotation] Rotação de repouso (graus, Euler XYZ) dos ossos que têm uma: as
+ *   rotações das chaves são aplicadas sobre ela (a chave [0, 0, 0] é a pose de repouso).
  */
 
 /**
@@ -810,8 +812,8 @@ function easeKeys(keys) {
  * @param {ClipBuilderOptions} options
  * @returns {ClipBuilder}
  */
-function clipBuilder({ has, tracked = [], rootBone, rootPosition = [0, 0, 0] }) {
-  const q = new THREE.Quaternion(), e = new THREE.Euler();
+function clipBuilder({ has, tracked = [], rootBone, rootPosition = [0, 0, 0], restRotation = {} }) {
+  const q = new THREE.Quaternion(), e = new THREE.Euler(), rad = THREE.MathUtils.degToRad;
   const [rx, ry, rz] = rootPosition;
   return function clip(name, dur, keys, loop = true) {
     if (keys.some((k) => k.ease && k.ease !== 'linear')) keys = easeKeys(keys);
@@ -820,11 +822,13 @@ function clipBuilder({ has, tracked = [], rootBone, rootPosition = [0, 0, 0] }) 
     const tracks = [];
     for (const n of nodes) {
       if (!has(n)) continue;
-      const t = [], v = [];
+      const t = [], v = [], base = restRotation[n];
+      const rest = base ? new THREE.Quaternion().setFromEuler(new THREE.Euler(rad(base[0]), rad(base[1]), rad(base[2]))) : null;
       for (const k of keys) {
         const r = k.p[n] || [0, 0, 0];
         e.set(THREE.MathUtils.degToRad(r[0]), THREE.MathUtils.degToRad(r[1]), THREE.MathUtils.degToRad(r[2]));
-        q.setFromEuler(e); t.push(k.t); v.push(q.x, q.y, q.z, q.w);
+        q.setFromEuler(e); if (rest) q.premultiply(rest);
+        t.push(k.t); v.push(q.x, q.y, q.z, q.w);
       }
       tracks.push(new THREE.QuaternionKeyframeTrack(n + '.quaternion', t, v));
     }
@@ -833,6 +837,18 @@ function clipBuilder({ has, tracked = [], rootBone, rootPosition = [0, 0, 0] }) 
     c.userData = { loop };
     return c;
   };
+}
+
+/**
+ * Pose de uma cadeia de ossos (cauda, pescoço, tentáculo) para qualquer número de segmentos: `{ Cauda1: […], … }`,
+ * para usar em `ClipKey.p` (`p: { ...chainPose(chains.Cauda, (t, i) => [0, 20 * Math.sin(fase - i), 0]) }`).
+ * @param {string[]} names ossos da base à ponta
+ * @param {(t: number, i: number, n: number) => number[]} rotation graus do segmento i (t: 0 na base, 1 na ponta)
+ * @returns {Record<string, number[]>}
+ */
+function chainPose(names, rotation) {
+  const n = names.length;
+  return Object.fromEntries(names.map((name, i) => [name, rotation(n > 1 ? i / (n - 1) : 0, i, n)]));
 }
 
 /**
@@ -1963,6 +1979,7 @@ function insertChild(parent, child, prev) {
  * @typedef {object} RestPoseState
  * @property {THREE.Object3D} root grupo raiz
  * @property {Map<THREE.Object3D, THREE.Vector3>} rest osso → posição de montagem
+ * @property {Map<THREE.Object3D, THREE.Quaternion>} [restRotation] osso → rotação de montagem (padrão: sem rotação)
  * @property {Map<THREE.Object3D, THREE.Object3D[]>} owned osso → malhas do personagem nele
  * @property {readonly import('./sockets.js').SocketDefinition[]} [sockets] encaixes: os nós presos neles (e o que está
  *   dentro, como a arma) são do personagem e voltam à pose do encaixe
@@ -1970,7 +1987,7 @@ function insertChild(parent, child, prev) {
  */
 
 /**
- * Roda `fn` com o personagem como recém-criado: ossos em repouso (posição de montagem, sem rotação), nós de encaixe na
+ * Roda `fn` com o personagem como recém-criado: ossos em repouso (posição e rotação de montagem), nós de encaixe na
  * pose do encaixe, grupo raiz na origem e sem pai, e só as peças do personagem (o que o jogo pendurou nos ossos e os
  * níveis de LOD saem por um instante). É assim que as fábricas de clipes, medições de repouso e a chave dos clipes
  * no cache devem ver o personagem. Tudo volta como estava ao fim (a pose do mixer inclusive).
@@ -1980,10 +1997,10 @@ function insertChild(parent, child, prev) {
  * @returns {T}
  */
 function withRestPose(st, fn) {
-  const { root, owned, rest } = st;
+  const { root, owned, rest, restRotation } = st;
   const saved = [];
   const pose = (o, pos, q) => { saved.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]); o.position.copy(pos); if (q) o.quaternion.copy(q); else o.quaternion.identity(); o.scale.set(1, 1, 1); };
-  for (const [o, pos] of rest) pose(o, pos);
+  for (const [o, pos] of rest) pose(o, pos, restRotation && restRotation.get(o));
   const attached = st.sockets ? socketNodes(st.bones || root, st.sockets) : [];
   for (const { socket, node } of attached) {
     const r = socket.rotation;
