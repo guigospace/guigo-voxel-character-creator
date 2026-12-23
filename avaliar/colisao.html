@@ -8627,7 +8627,7 @@ function open(c) {
   $('quadro').max = times.length - 1; seeThrough.clear(); look(); setFrame(c.quadro); goTo('ponto');
 }
 function setFrame(f) {
-  frame = (f + times.length) % times.length; $('quadro').value = frame;
+  frame = ((f % times.length) + times.length) % times.length; $('quadro').value = frame;
   mixer.setTime(times[frame]); character.group.updateMatrixWorld(true);
   const r = meter.pose()[current.parte];
   marker.visible = !!r.point; if (r.point) marker.position.fromArray(r.point);
@@ -8686,7 +8686,7 @@ const asked = /^#\d+$/.test(location.hash) ? cases[Number(location.hash.slice(1)
 if (asked || shown_.length) open(asked || shown_[0]);
 let last = performance.now();
 renderer.setAnimationLoop((now) => {
-  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now;
   if (playing) { clock += dt * RULE_FPS / 2; const n = Math.floor(clock); if (n) { clock -= n; setFrame(frame + n); } }   // metade da velocidade
   controls.update(); renderer.render(scene, camera);
 });
