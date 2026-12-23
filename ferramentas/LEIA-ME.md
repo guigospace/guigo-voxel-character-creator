@@ -20,6 +20,12 @@ node ferramentas/montar.mjs --modelo <modelo.src.html> --saida <arquivo.html> --
 - Avisa quando dois módulos declaram o mesmo nome de topo.
 - O app usa direto, sem `import`, os nomes exportados (`DEFAULT_CONFIG`, `RACES`, `OPTIONS`, `createCharacter`…): eles são contrato com o modelo.
 
+## montar-colisao.mjs
+
+`npm run montar:colisao` gera `avaliar/colisao.html` (abre direto do disco) a partir de `avaliar/colisao.src.html`: os casos de arma fora
+da margem gravados em `testes/colisao_armas_excecoes.json`, com filtros, controle de quadro e câmera. Refaça depois de
+`node testes/colisao_armas.mjs --gravar-excecoes`. Aceita `-- --conferir`, como os outros dois.
+
 ## previa_pecas.mjs
 
 `node ferramentas/previa_pecas.mjs` registra as peças de `exemplos/pecas_personalizadas.js` e grava em `previas/pecas/`

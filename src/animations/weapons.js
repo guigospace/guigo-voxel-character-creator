@@ -47,8 +47,8 @@ const D2R = Math.PI / 180;
 // e D / E (alvo do braço armado). 'segurar' numa chave = repete a pose de segurar.
 // Num alvo: meio = x medido do meio do peito (não do ombro); livre = a mão secundária (armas de duas
 // mãos) solta da arma; short = { ... } substitui campos do alvo nos corpos de braço curto (SHORT_ARM).
-// As poses foram ajustadas (com testes/colisao_armas.mjs) para a arma básica desenhada ficar a ≥ 1 voxel
-// do corpo; o envelope inteiro é só aviso (uma arma maior pode encostar em alguns quadros).
+// As poses são conferidas por testes/colisao_armas.mjs com a arma básica desenhada: até 1 voxel dentro da cabeça, do
+// tronco ou do chão em quadros isolados (a regra está em testes/regra_armas.mjs).
 const FREE_ARM = { BracoE: [0, 0, 4], AntebracoE: [-12, 0, 0] };
 // armas de duas mãos (espada e machado): as duas mãos só se encontram perto do meio do corpo e pouco à
 // frente da barriga (braços curtos, ombros largos), então o cabo fica atravessado à frente do corpo, com a

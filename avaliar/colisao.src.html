@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Colisão das armas</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root{--bg:#17130f;--painel:#221c16;--borda:#3a2f24;--txt:#efe6d8;--sub:#b3a48e;--ouro:#e0b54a;--mal:#e5674f;--bom:#7fb069}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:14px/1.4 system-ui,Segoe UI,sans-serif;overflow:hidden}
+  #app{display:grid;grid-template-columns:380px 1fr;height:100%}
+  #painel{background:var(--painel);border-right:1px solid var(--borda);display:flex;flex-direction:column;min-height:0;padding:14px}
+  h1{font-size:18px;margin:0 0 4px;color:var(--ouro)}
+  .sub{color:var(--sub);font-size:12px}
+  .filtros{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0 8px}
+  label{font-size:12px;color:var(--sub);display:block}
+  select{width:100%;margin-top:2px;background:#2a221b;border:1px solid var(--borda);color:var(--txt);border-radius:6px;padding:6px;font:inherit;font-size:13px}
+  #lista{flex:1;min-height:0;overflow-y:auto;border:1px solid var(--borda);border-radius:8px;margin-top:6px}
+  .caso{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--borda);color:var(--txt);padding:7px 10px;cursor:pointer;font:inherit;font-size:13px}
+  .caso:hover{background:#2a221b} .caso.on{background:#e0b54a22;box-shadow:inset 3px 0 var(--ouro)}
+  .caso b{float:right;font-variant-numeric:tabular-nums} .caso .fundo{color:var(--mal)}
+  .caso span{display:block;color:var(--sub);font-size:12px}
+  button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--ouro);outline-offset:1px}
+  #vista{position:relative;min-width:0;min-height:0;overflow:hidden}
+  canvas{display:block}
+  #info{position:absolute;top:12px;left:14px;background:#000a;border-radius:8px;padding:9px 12px;font-size:13px;pointer-events:none;max-width:60%}
+  #info .grande{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
+  #info .mal{color:var(--mal)} #info .bom{color:var(--bom)}
+  #cam{position:absolute;top:12px;right:14px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:38%}
+  .bt{background:#3a2d1e;border:1px solid #6a5032;color:var(--txt);border-radius:7px;padding:7px 11px;cursor:pointer;font:inherit;font-size:13px}
+  .bt:hover{background:#4a3926} .bt.on{border-color:var(--ouro);background:#6b4f1c}
+  #tempo{position:absolute;left:14px;right:14px;bottom:12px;background:#000a;border-radius:10px;padding:10px 12px}
+  #faixa{width:100%;height:46px;display:block;cursor:pointer}
+  #linha{display:flex;gap:8px;align-items:center;margin-top:6px}
+  #quadro{flex:1;accent-color:var(--ouro);min-width:60px}
+  #rotulo{font-variant-numeric:tabular-nums;min-width:150px;text-align:right}
+  @media (max-width:760px){#app{grid-template-columns:1fr;grid-template-rows:42% 58%}#painel{border-right:0;border-bottom:1px solid var(--borda)}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+</head><body>
+<div id="app">
+  <div id="painel">
+    <h1>Colisão das armas</h1>
+    <div class="sub" id="regra"></div>
+    <div class="filtros">
+      <label>Arma<select id="f-arma"></select></label>
+      <label>Corpo<select id="f-corpo"></select></label>
+      <label>Clipe<select id="f-clipe"></select></label>
+      <label>Parte<select id="f-parte"></select></label>
+      <label>Motivo<select id="f-motivo"><option value="">Todos</option><option value="fundo">Mais fundo que o limite</option><option value="demorado">Raso, mas demorado</option></select></label>
+      <label>Ordem<select id="f-ordem"><option value="fundo">Mais fundo primeiro</option><option value="tempo">Mais demorado primeiro</option></select></label>
+    </div>
+    <div class="sub" id="conta" aria-live="polite"></div>
+    <div id="lista"></div>
+  </div>
+  <div id="vista">
+    <div id="info"></div>
+    <div id="cam">
+      <button class="bt" data-vista="ponto">Ir ao ponto</button>
+      <button class="bt" data-vista="frente">Frente</button>
+      <button class="bt" data-vista="lado">Lado</button>
+      <button class="bt" data-vista="costas">Costas</button>
+      <button class="bt" id="raioX" aria-pressed="false">Ver através</button>
+      <button class="bt" id="livres" aria-pressed="false">Esconder cabelo e chapéu</button>
+    </div>
+    <div id="tempo">
+      <canvas id="faixa" height="46" aria-label="Profundidade em cada quadro do clipe"></canvas>
+      <div id="linha">
+        <button class="bt" id="tocar">Tocar</button>
+        <button class="bt" id="menos" aria-label="Quadro anterior">−1</button>
+        <input type="range" id="quadro" min="0" max="0" value="0" aria-label="Quadro">
+        <button class="bt" id="mais" aria-label="Próximo quadro">+1</button>
+        <button class="bt" id="pior">Pior quadro</button>
+        <span id="rotulo"></span>
+      </div>
+    </div>
+  </div>
+</div>
+<script type="module">
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+__LIB__
+
+// ======================================================================================
+// PÁGINA: os casos vêm de testes/colisao_armas_excecoes.json (KNOWN_CASES, colado pelo montar-colisao.mjs); a
+// profundidade de cada quadro é medida aqui, com a mesma regra do comando (testes/regra_armas.mjs).
+// ======================================================================================
+const $ = (id) => document.getElementById(id);
+const PART_NAMES = { cabeca: 'cabeça', tronco: 'tronco', chao: 'chão' };
+const cases = KNOWN_CASES.casos;
+$('regra').textContent = `Casos fora da margem: mais de ${MAX_DEPTH} voxel dentro da cabeça, do tronco ou do chão, ou contato em mais de ${ISOLATED_FRAMES} quadros seguidos (${ISOLATED_FRAMES / RULE_FPS} s).`;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true;
+const view = $('vista'); view.prepend(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x2a2620);
+const camera = new THREE.PerspectiveCamera(35, 1, 0.02, 50);
+const controls = new OrbitControls(camera, renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xfff4e6, 0x3a3020, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(2, 4, 3); sun.castShadow = true;
+Object.assign(sun.shadow.camera, { left: -2, right: 2, top: 2.5, bottom: -1, near: 0.5, far: 12 }); scene.add(sun);
+const groundMaterial = new THREE.MeshStandardMaterial({ color: 0x4d6b3a, roughness: 1, side: THREE.DoubleSide });
+const ground = new THREE.Mesh(new THREE.CircleGeometry(1.6, 48), groundMaterial);
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const marker = new THREE.Mesh(new THREE.SphereGeometry(0.014, 16, 12), new THREE.MeshBasicMaterial({ color: 0xff3b2f, depthTest: false, transparent: true }));
+marker.renderOrder = 10; scene.add(marker);
+
+let shown_ = [], current = null, character = null, meter = null, mixer = null, times = [], measured = null, frame = 0, playing = false, clock = 0;
+let xray = false, hideFree = false;
+const seeThrough = new Map();
+
+function fillFilter(id, field, all, name = (v) => v) {
+  const values = [...new Set(cases.map((c) => c[field]))];
+  $(id).innerHTML = `<option value="">${all}</option>` + values.map((v) => `<option value="${v}">${name(v)}</option>`).join('');
+}
+fillFilter('f-arma', 'arma', 'Todas'); fillFilter('f-corpo', 'corpo', 'Todos'); fillFilter('f-clipe', 'clipe', 'Todos');
+fillFilter('f-parte', 'parte', 'Todas', (v) => PART_NAMES[v]);
+
+function list() {
+  const pick = { arma: $('f-arma').value, corpo: $('f-corpo').value, clipe: $('f-clipe').value, parte: $('f-parte').value }, why = $('f-motivo').value;
+  shown_ = cases.filter((c) => Object.entries(pick).every(([k, v]) => !v || c[k] === v) && (!why || (why === 'fundo') === c.fundo));
+  const byTime = $('f-ordem').value === 'tempo';
+  shown_.sort((a, b) => (byTime ? b.seguidos - a.seguidos || b.profundidade - a.profundidade : b.profundidade - a.profundidade || b.seguidos - a.seguidos));
+  $('conta').textContent = `${shown_.length} de ${cases.length} casos`;
+  $('lista').innerHTML = '';
+  for (const c of shown_) {
+    const b = document.createElement('button'); b.className = 'caso'; b.type = 'button';
+    b.innerHTML = `<b class="${c.fundo ? 'fundo' : ''}">${c.profundidade.toFixed(2)}</b>${c.arma} · ${c.clipe} · ${PART_NAMES[c.parte]}<span>${c.corpo} · quadro ${c.quadro} · ${c.seguidos} quadros seguidos${c.parado ? ', fica no fim' : ''}</span>`;
+    b.onclick = () => open(c);
+    c.button = b; b.classList.toggle('on', c === current);
+    $('lista').append(b);
+  }
+  if (!shown_.length) $('lista').innerHTML = `<div class="sub" style="padding:12px">${cases.length ? 'Nenhum caso com esses filtros.' : 'Nenhum caso fora da margem.'}</div>`;
+}
+for (const f of ['arma', 'corpo', 'clipe', 'parte', 'motivo', 'ordem']) $('f-' + f).onchange = () => { list(); if (shown_.length && !shown_.includes(current)) open(shown_[0]); };
+
+function open(c) {
+  current?.button?.classList.remove('on'); current = c; c.button?.classList.add('on'); c.button?.scrollIntoView({ block: 'nearest' });
+  if (character) { mixer.stopAllAction(); character.dispose(); }
+  character = createCharacter({ ...DEFAULT_CONFIG, ...KNOWN_CASES.corpos[c.corpo], ...KNOWN_CASES.armas[c.arma] });
+  const clip = character.clips[c.clipe];
+  meter = weaponMeter(character); measured = measureWeaponClip(character, clip, meter)[c.parte]; times = frameTimes(clip);
+  scene.add(character.group);
+  mixer = new THREE.AnimationMixer(character.group); mixer.clipAction(clip).play();
+  $('quadro').max = times.length - 1; seeThrough.clear(); look(); setFrame(c.quadro); goTo('ponto');
+}
+function setFrame(f) {
+  frame = (f + times.length) % times.length; $('quadro').value = frame;
+  mixer.setTime(times[frame]); character.group.updateMatrixWorld(true);
+  const r = meter.pose()[current.parte];
+  marker.visible = !!r.point; if (r.point) marker.position.fromArray(r.point);
+  const out = r.depth > MAX_DEPTH;
+  $('info').innerHTML = `<div>${current.arma} · ${current.corpo} · ${current.clipe}</div><div class="grande ${out ? 'mal' : r.depth > CONTACT ? '' : 'bom'}">${r.depth.toFixed(2)} voxel</div>`
+    + `<div>${r.depth > CONTACT ? `dentro: ${PART_NAMES[current.parte]}` : 'sem contato neste quadro'} (${(r.depth * 2.5).toFixed(1)} cm)</div>`
+    + `<div class="sub">pior ${measured.depth.toFixed(2)} no quadro ${measured.frame} · contato em ${measured.contact} de ${times.length} quadros · maior trecho ${measured.longest}</div>`;
+  $('rotulo').textContent = `quadro ${frame} de ${times.length - 1} · ${times[frame].toFixed(2)} s`;
+  strip();
+}
+function strip() {
+  const c = $('faixa'), w = c.clientWidth, h = 46, k = Math.min(devicePixelRatio, 2);
+  if (c.width !== Math.round(w * k)) { c.width = Math.round(w * k); c.height = h * k; }
+  const g = c.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, h);
+  const n = times.length, bw = w / n, top = Math.max(1.5, measured.depth) * 1.05, y = (d) => h - 2 - (d / top) * (h - 4);
+  g.fillStyle = '#ffffff10'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < n; i++) { const d = measured.depths[i]; if (d <= CONTACT) continue; g.fillStyle = d > MAX_DEPTH ? '#e5674f' : '#e0b54a'; g.fillRect(i * bw, y(d), Math.max(1, bw - 1), h - 2 - y(d)); }
+  g.strokeStyle = '#efe6d8aa'; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(0, y(MAX_DEPTH)); g.lineTo(w, y(MAX_DEPTH)); g.stroke(); g.setLineDash([]);
+  g.fillStyle = '#efe6d8'; g.font = '11px system-ui'; g.fillText('limite: 1 voxel', 4, y(MAX_DEPTH) - 3);
+  g.fillStyle = '#fff'; g.fillRect((frame + 0.5) * bw - 1, 0, 2, h);
+}
+function goTo(where) {
+  const p = marker.visible && where === 'ponto' ? marker.position.clone() : new THREE.Vector3(0, character.heightMeters * 0.5, 0);
+  const d = where === 'ponto' ? 1.7 : 4.2;
+  let dir = { frente: [0, 0.12, 1], lado: [-1, 0.12, 0], costas: [0, 0.12, -1] }[where];
+  if (!dir) dir = [-0.75, 0.3, 0.9];
+  controls.target.copy(p); camera.position.copy(p).addScaledVector(new THREE.Vector3(...dir).normalize(), d); controls.update();
+}
+// Ver através: o corpo fica translúcido, a arma continua sólida. Cabelo e chapéu são livres na regra: dá para escondê-los.
+function look() {
+  character.group.traverse((o) => {
+    if (!o.isMesh || meter.weapons.includes(o)) return;
+    if (!seeThrough.has(o)) seeThrough.set(o, { solid: o.material, clear: [].concat(o.material).map((m) => { const c = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.35, depthWrite: false }); return c; }) });
+    const s = seeThrough.get(o); o.material = xray ? (Array.isArray(s.solid) ? s.clear : s.clear[0]) : s.solid;
+    if (o.parent.name === 'Cabeca' && o.name !== 'Rosto') o.visible = !hideFree;
+  });
+  groundMaterial.transparent = xray; groundMaterial.opacity = xray ? 0.4 : 1; groundMaterial.needsUpdate = true;
+}
+const toggle = (id, fn) => { $(id).onclick = () => { const on = $(id).classList.toggle('on'); $(id).setAttribute('aria-pressed', on); fn(on); if (character) look(); }; };
+toggle('raioX', (on) => { xray = on; }); toggle('livres', (on) => { hideFree = on; });
+$('raioX').click();   // ligado ao abrir: a arma costuma estar toda dentro da cabeça
+for (const b of document.querySelectorAll('[data-vista]')) b.onclick = () => character && goTo(b.dataset.vista);
+const play = (on) => { playing = on; clock = 0; $('tocar').textContent = on ? 'Parar' : 'Tocar'; };
+$('tocar').onclick = () => character && play(!playing);
+const step = (n) => { if (character) { play(false); setFrame(frame + n); } };
+$('menos').onclick = () => step(-1); $('mais').onclick = () => step(1);
+$('pior').onclick = () => { if (character) { play(false); setFrame(measured.frame); } };
+$('quadro').oninput = () => { if (character) { play(false); setFrame(Number($('quadro').value)); } };
+$('faixa').onpointerdown = (e) => { if (character) { play(false); setFrame(Math.min(times.length - 1, Math.floor(e.offsetX / $('faixa').clientWidth * times.length))); } };
+
+function resize() { const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); if (character) strip(); }
+new ResizeObserver(resize).observe(view); resize();
+list();
+// #n abre o caso n (na ordem do arquivo): para mandar o endereço de um caso a alguém
+const asked = /^#\d+$/.test(location.hash) ? cases[Number(location.hash.slice(1))] : null;
+if (asked || shown_.length) open(asked || shown_[0]);
+let last = performance.now();
+renderer.setAnimationLoop((now) => {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (playing) { clock += dt * RULE_FPS / 2; const n = Math.floor(clock); if (n) { clock -= n; setFrame(frame + n); } }   // metade da velocidade
+  controls.update(); renderer.render(scene, camera);
+});
+</script></body></html>

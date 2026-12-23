@@ -2258,8 +2258,8 @@ registerClips(({ clip, wings, tail, isFairy, stride }) => {
 // mão fica no centro do punho (meio voxel além de userData.hand do antebraço, nos três eixos: assim nenhuma face da
 // arma fica no mesmo plano de uma face do braço). Veja guigo-voxel-rig/src/archetypes.js.
 //
-// As animações de cada arquétipo são testadas (testes/colisao_armas.mjs) com a arma básica desenhada, que deve ficar
-// a ≥ 1 voxel de cabeça, cabelo, chapéu, tronco e pernas; o envelope inteiro é medido só como aviso.
+// As animações de cada arquétipo são testadas (testes/colisao_armas.mjs) com a arma básica desenhada: até 1
+// voxel dentro da cabeça, do tronco ou do chão, em quadros isolados (regra em testes/regra_armas.mjs).
 
 /** @typedef {import('guigo-voxel-rig').Archetype} Archetype */
 /** @typedef {import('guigo-voxel-rig').SocketPose} SocketPose */
@@ -5209,8 +5209,8 @@ const D2R = Math.PI / 180;
 // e D / E (alvo do braço armado). 'segurar' numa chave = repete a pose de segurar.
 // Num alvo: meio = x medido do meio do peito (não do ombro); livre = a mão secundária (armas de duas
 // mãos) solta da arma; short = { ... } substitui campos do alvo nos corpos de braço curto (SHORT_ARM).
-// As poses foram ajustadas (com testes/colisao_armas.mjs) para a arma básica desenhada ficar a ≥ 1 voxel
-// do corpo; o envelope inteiro é só aviso (uma arma maior pode encostar em alguns quadros).
+// As poses são conferidas por testes/colisao_armas.mjs com a arma básica desenhada: até 1 voxel dentro da cabeça, do
+// tronco ou do chão em quadros isolados (a regra está em testes/regra_armas.mjs).
 const FREE_ARM = { BracoE: [0, 0, 4], AntebracoE: [-12, 0, 0] };
 // armas de duas mãos (espada e machado): as duas mãos só se encontram perto do meio do corpo e pouco à
 // frente da barriga (braços curtos, ombros largos), então o cabo fica atravessado à frente do corpo, com a
