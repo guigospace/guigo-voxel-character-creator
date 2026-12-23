@@ -366,3 +366,7 @@ mesmo modelo de voxels do cabelo (`src/facewear.js`, registradas em `parts/built
   (projeto mínimo em TypeScript); veja `testes/LEIA-ME.md`.
 
 A versão original de um arquivo só está no primeiro commit de `legado/` no histórico (para comparar: `git show d4250dd:legado/personagem.js`).
+
+## Licença
+
+MIT. Veja o arquivo [LICENSE](LICENSE).
