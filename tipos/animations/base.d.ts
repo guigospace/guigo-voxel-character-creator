@@ -35,6 +35,22 @@ export function bodyClipKey(ctx: ClipContext): string;
  */
 export function createClips(root: THREE.Object3D, m: object, cfg?: object): Record<string, THREE.AnimationClip>;
 /**
+ * Medidor das pernas: `(pD, pE)` (graus) → altura (m) do Quadril acima da de repouso (negativa = desceu) em que a mais
+ * baixa das duas toca o chão. Com saia, mede as pernas já limitadas ao que cabe nela (o clipe é limitado igual).
+ */
+export function legGround(ctx: any): (...angles: any[]) => number;
+/**
+ * Clipe amostrado que respeita o que está nas mãos: `fn(f)` (f = 0..1) devolve a chave { x, y, z, p } de mãos vazias, e
+ * `arms(lado, f, mãos)` os ângulos do braço armado (padrão: a pose de segurar com `shift(lado, f)` graus somados ao X).
+ */
+export function moveClip(ctx: any, name: any, dur: any, n: any, fn: any, { shift, arms, loop, free }?: {
+    shift?: () => number;
+    arms?: any;
+    loop?: boolean;
+    free?: boolean;
+}): any;
+export function withImpact(c: any, t: any): any;
+/**
  * Contexto recebido por toda fábrica de clipes (e pela condição `when`), uma vez por personagem criado.
  *
  * Convenções de rotação (graus, Euler XYZ local de cada osso): X negativo leva braços e pernas para a

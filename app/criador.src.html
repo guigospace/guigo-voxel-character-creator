@@ -299,7 +299,8 @@ const FALAS = ['Olá, aventureiro! Bem-vindo à vila.', 'Cuidado com a floresta 
 let iFala = 0;
 $('falar').onclick = () => { if (vida) vida.say(FALAS[iFala++ % FALAS.length]); };
 $('name').oninput = (e) => { cfg.name = e.target.value; };
-for (const [v, rot] of [['Idle', 'Parado'], ['Walk', 'Andar'], ['Run', 'Correr'], ['Attack', 'Atacar'], ['Jump', 'Pular'], ['Roll', 'Rolar'], ['Hit', 'Dano'], ['Death', 'Morrer'], ['PickUp', 'Pegar do chão'], ['Interact', 'Usar'], ['Talk', 'Conversar'], ['TalkBig', 'Discursar'], ['Give', 'Entregar'], ['Receive', 'Receber'], ['Wave', 'Acenar'], ['Nod', 'Concordar'], ['WorkHammer', 'Martelar'], ['WorkHands', 'Trabalho fino'], ['WorkStir', 'Mexer panela'], ['WorkSaw', 'Serrar'], ['WorkPull', 'Puxar corda'], ['Sit', 'Sentar'], ['Block', 'Defender'], ['Aim', 'Mirar']]) {
+for (const [v, rot] of [['Idle', 'Parado'], ['Walk', 'Andar'], ['Run', 'Correr'], ['Attack', 'Atacar'], ['Jump', 'Pular'], ['Roll', 'Rolar'], ['Hit', 'Dano'], ['Death', 'Morrer'], ['PickUp', 'Pegar do chão'], ['Interact', 'Usar'], ['Talk', 'Conversar'], ['TalkBig', 'Discursar'], ['Give', 'Entregar'], ['Receive', 'Receber'], ['Wave', 'Acenar'], ['Nod', 'Concordar'], ['WorkHammer', 'Martelar'], ['WorkHands', 'Trabalho fino'], ['WorkStir', 'Mexer panela'], ['WorkSaw', 'Serrar'], ['WorkPull', 'Puxar corda'], ['Sit', 'Sentar'], ['Block', 'Defender'], ['Aim', 'Mirar'],
+  ['Attack2', 'Atacar 2'], ['Attack3', 'Atacar 3'], ['Guard', 'Guarda'], ['Crouch', 'Agachar'], ['CrouchWalk', 'Andar agachado'], ['Climb', 'Escalar'], ['Swim', 'Nadar'], ['JumpAir', 'No ar']]) {
   const b = document.createElement('button'); b.className = 'op'; b.textContent = rot; b.dataset.v = v; b.onclick = () => tocar(v); $('barra').appendChild(b);
 }
 const giro = document.createElement('button'); giro.className = 'op'; giro.textContent = '⟳ Girar'; giro.onclick = () => { controls.autoRotate = !controls.autoRotate; giro.classList.toggle('on', controls.autoRotate); };

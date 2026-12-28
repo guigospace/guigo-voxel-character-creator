@@ -28,8 +28,10 @@
 import * as THREE from 'three';
 import { S } from '../common.js';
 import { lazyClip } from 'guigo-voxel-rig/lazyClips';
-import { registerClips, bodyClipKey } from './base.js';
+import { positionKey } from 'guigo-voxel-rig/cache';
+import { registerClips, bodyClipKey, withImpact, legGround } from './base.js';
 import { actionClips } from './actions.js';
+import { HELD } from './held.js';
 import { weaponsInHands, fistCenter, mountQuaternion } from '../weapons/registry.js';
 
 const SAMPLES_PER_SECOND = 30;
@@ -38,6 +40,7 @@ const SAMPLES_PER_SECOND = 30;
 // esquerdo curto não alcança o meio do peito).
 const SHORT_ARM = 12;
 const D2R = Math.PI / 180;
+const BOW_RELEASE = 0.815;   // a flecha sai da corda (s)
 
 // ---------------------------------------------------------------------------------------
 // poses de cada arquétipo (no lado padrão do arquétipo; a adaga na esquerda usa o espelho)
@@ -119,6 +122,51 @@ const STRIKE_AXE = {
     { t: 1.18, ease: 'out', hold: true },
   ],
 };
+// Attack2 (sentido contrário ao de Attack) e Attack3 (giro completo do corpo, 1,12 × Attack) das armas de duas mãos.
+// `spin`: o Quadril dá uma volta inteira de `from` a `to` segundos (termina em 360° = a pose parada), com um pulinho.
+const mirrorBody = (b) => ({ ...b, p: mirrorPose(b.p), shortP: b.shortP && mirrorPose(b.shortP) });
+const STRIKE_HANDS_2 = {
+  windup: { hand: [-0.05, -0.3, 0.75], mid: true, chin: 7, short: { hand: [-0.13, -0.13, 0.8], chin: 3 } },
+  contact: { hand: [-0.07, -0.24, 0.72], mid: true, chin: 7, short: { hand: [-0.27, -0.1, 0.69], chin: 3 } },
+  follow: { hand: [-0.06, -0.01, 0.9], mid: true, chin: 7, short: { hand: [-0.22, -0.16, 0.91], chin: 3 } },
+};
+STRIKE_HANDS_2.back = STRIKE_HANDS_2.follow;
+const strike2Key = (t, ease, a, phase, k = 1) => ({ t, ease, a, ...STRIKE_HANDS_2[phase], y: 'auto', ...heavier(mirrorBody(STRIKE_BODY[phase]), k) });
+const strikeBack = (dur, impact, k) => ({
+  dur, impact,
+  // de cima do ombro esquerdo (Attack termina à esquerda) para a direita, até a ponta ficar quase na horizontal
+  arc: { from: [-0.12, 0.8, 0.59], to: [-0.87, 0.37, 0.32], short: { from: [0, 0.66, 0.75], to: [-0.99, 0.02, 0.15] } },
+  keys: [
+    { t: 0, hold: true },
+    { ...strike2Key(0.17, 'inOut', 0.88, 'contact', 0.4), hand: [-0.05, -0.42, 0.7] },           // passa pela frente, com a ponta erguida (não pelo chão)
+    strike2Key(impact - 0.12, 'out', 0, 'windup', k),
+    strike2Key(impact, 'in', 0.6, 'contact', k),
+    strike2Key(impact + 0.12, 'out', 1, 'follow', k),
+    strike2Key(impact + 0.17, 'linear', 1, 'follow', k),
+    { t: dur, ease: 'inOut', hold: true },
+  ],
+});
+// na volta e no contato as mãos vão bem à frente do peito (o cabo, atravessado, não entra no tronco)
+const STRIKE_HANDS_3 = {
+  windup: { hand: [-0.15, -0.3, 0.85], mid: true, chin: 7, short: { hand: [-0.03, -0.19, 0.89], chin: 3 } },
+  contact: { hand: [-0.07, -0.25, 0.95], mid: true, chin: 7, short: { hand: [-0.2, -0.3, 0.98], chin: 3 } },
+  follow: { hand: [-0.15, -0.22, 1], mid: true, chin: 7, short: { hand: [-0.06, -0.18, 1], chin: 3 } },
+};
+const strike3Key = (t, ease, a, phase, body) => ({ ...strikeKey(t, ease, a, phase, body), ...STRIKE_HANDS_3[phase] });
+const strikeSpin = (dur, impact, k) => ({
+  dur, impact, spin: { from: 0.14, to: impact + 0.06, hop: 0.05 },
+  // a arma fica estendida à direita durante a volta e chega à frente no fim dela
+  arc: { from: [-0.92, -0.2, -0.33], to: [-0.03, 0.37, 0.93], short: { from: [-0.95, -0.19, -0.23], to: [-0.35, 0.07, 0.93] } },
+  keys: [
+    { t: 0, hold: true },
+    strike3Key(0.24, 'out', 0, 'windup', heavier(STRIKE_BODY.windup, k)),
+    strike3Key(impact - 0.14, 'linear', 0.12, 'windup', heavier(STRIKE_BODY.back, k)),
+    strike3Key(impact, 'in', 0.75, 'contact', heavier(STRIKE_BODY.contact, k)),
+    strike3Key(impact + 0.12, 'out', 1, 'follow', heavier(STRIKE_BODY.follow, k)),
+    strike3Key(impact + 0.18, 'linear', 1, 'follow', heavier(STRIKE_BODY.follow, k)),
+    { t: dur, ease: 'inOut', hold: true },
+  ],
+});
 // o mesmo alvo com o fio (+Z da arma) invertido, se k = -1 (no curto também)
 function flipEdge(a, k) {
   if (k === 1) return a;
@@ -139,7 +187,7 @@ const POSES = {
     hold: { D: { hand: [-0.35, -0.75, 0.42], tip: [-0.15, 0.3, 1] } },
     run: { D: { hand: [-0.35, -0.65, 0.35], tip: [-0.2, 0.2, 1] } },
     swing: 0.35,
-    attack: { dur: 0.9, keys: [
+    attack: { dur: 0.9, impact: 0.41, keys: [
       { t: 0, hold: true, p: { AntebracoE: [-8, 0, 0] } },
       { t: 0.26, p: { Tronco: [-4, -20, 0], Cabeca: [0, 12, 0], BracoE: [-25, 0, 14], AntebracoE: [-35, 0, 0], PernaD: [8, 0, 0], PernaE: [-8, 0, 0] },
         D: { hand: [-0.72, 0.2, 0.3], tip: [-0.5, 0.75, -0.4], edge: [-0.6, -0.2, 0.4] } },
@@ -162,7 +210,8 @@ const POSES = {
     hold: { D: GUARD_2H, shortBody: HEAD_UP },
     run: { D: GUARD_2H_RUN, shortBody: HEAD_UP },
     swing: 0.05,
-    attack: STRIKE_SWORD,
+    attack: STRIKE_SWORD, attack2: strikeBack(0.95, 0.44, 1), attack3: strikeSpin(0.95 * 1.12, 0.58, 1),
+    guard: { D: { hand: [-0.05, -0.42, 0.75], mid: true, chin: 7, tip: [-0.75, 0.6, 0.3], edge: [0.3, -0.2, 0.9], short: { hand: [-0.2, -0.3, 0.95], chin: 3, tip: [-0.9, 0.35, 0.2], edge: [0.2, -0.2, 0.9] } } },
     actions: ACTIONS_2H,
   },
   axe2H: {
@@ -170,14 +219,15 @@ const POSES = {
     hold: { D: flipEdge(GUARD_2H, EDGE_AXE.hold), shortBody: HEAD_UP },
     run: { D: flipEdge(GUARD_2H_RUN, EDGE_AXE.hold), shortBody: HEAD_UP },
     swing: 0.05,
-    attack: STRIKE_AXE,
+    attack: STRIKE_AXE, attack2: strikeBack(1.18, 0.56, 1.2), attack3: strikeSpin(1.18 * 1.12, 0.7, 1.2),
+    guard: { D: { hand: [-0.05, -0.42, 0.75], mid: true, chin: 7, tip: [-0.75, 0.6, 0.3], edge: [0.3, -0.2, 0.9], short: { hand: [-0.2, -0.3, 0.95], chin: 3, tip: [-0.9, 0.35, 0.2], edge: [0.2, -0.2, 0.9] } } },
     actions: ACTIONS_2H,
   },
   spear: {
     hold: { D: { hand: [-0.36, -0.68, 0.45], tip: [0.12, 0.22, 1] } },
     run: { D: { hand: [-0.48, -0.62, 0.4], tip: [0.12, 0.35, 1] } },
     swing: 0.3,
-    attack: { dur: 0.85, keys: [
+    attack: { dur: 0.85, impact: 0.44, keys: [
       { t: 0, hold: true, p: { AntebracoE: [-8, 0, 0] } },
       { t: 0.3, y: -0.01, p: { Tronco: [0, -18, 0], Cabeca: [0, 16, 0], BracoE: [-40, 0, 10], AntebracoE: [-40, 0, 0], PernaD: [10, 0, 0], PernaE: [-14, 0, 0] },
         D: { hand: [-0.68, -0.5, -0.05], tip: [0.05, 0.12, 1] } },
@@ -192,7 +242,7 @@ const POSES = {
     hold: { D: { hand: [-0.32, -0.6, 0.55], tip: [0, 0.38, 0.9] } },
     run: { D: { hand: [-0.34, -0.62, 0.57], tip: [0, 0.48, 0.92] } },
     swing: 0.5,
-    attack: { dur: 0.55, keys: [
+    attack: { dur: 0.55, impact: 0.18, keys: [
       { t: 0, hold: true, p: { AntebracoE: [-30, 0, 0] } },
       { t: 0.1, p: { Tronco: [0, -10, 0], Cabeca: [0, 8, 0], AntebracoE: [-40, 0, 0] }, D: { hand: [-0.422, -0.516, 0.216], tip: [0.122, -0.173, 0.816] } },
       { t: 0.18, y: -0.01, p: { Tronco: [6, 12, 0], Cabeca: [0, -10, 0], BracoE: [10, 0, 10], AntebracoE: [-40, 0, 0], PernaD: [-14, 0, 0], PernaE: [8, 0, 0] },
@@ -207,7 +257,7 @@ const POSES = {
     hold: { D: { hand: [-0.22, -0.74, 0.5], tip: [0, 0.43, 0.85] } },
     run: { D: { hand: [-0.34, -0.74, 0.42], tip: [-0.12, 0.63, 0.72] } },
     swing: 0.5,
-    attack: { dur: 1.0, keys: [
+    attack: { dur: 1.0, impact: 0.6, keys: [
       { t: 0, hold: true },
       { t: 0.14, p: { Tronco: [0, -8, 0], Cabeca: [0, 6, 0] }, D: { hand: [-0.365, -0.315, 0.532], tip: [-0.415, 0.482, 0.8] } },
       { t: 0.26, p: { Tronco: [0, -4, 0], Cabeca: [0, 3, 0] }, D: { hand: [-0.402, -0.262, 0.909], tip: [-0.176, 1.144, 0.618] } },
@@ -222,7 +272,7 @@ const POSES = {
     hold: { D: { hand: [-0.66, -0.55, 0.38], tip: [-0.12, 0.88, 0.12] } },
     run: { D: { hand: [-0.64, -0.5, 0.45], tip: [-0.13, 0.85, 0.5] } },
     swing: 0.25,
-    attack: { dur: 1.2, keys: [
+    attack: { dur: 1.2, impact: 0.68, keys: [
       { t: 0, hold: true },
       { t: 0.35, y: 0.008, p: { Tronco: [-6, -10, 0], Cabeca: [-6, 8, 0], BracoE: [-50, 0, 30], AntebracoE: [-40, 0, 0] },
         D: { hand: [-0.716, 0.236, 0.661], tip: [-0.033, 1.237, 0.34] } },
@@ -243,7 +293,7 @@ const POSES = {
     run: { D: { hand: [0.08, -0.42, 0.6], mid: true, tip: [0.55, -0.6, 0.55], edge: [0.4, 0.8, 0.4], short: { hand: [-0.05, -0.3, 0.76], tip: [0.75, -0.5, 0.42], edge: [0.45, 0.85, 0.2] } }, body: { Tronco: [0, -30, 0], Cabeca: [0, 26, 0] }, shortBody: { Tronco: [0, -63, 0], Cabeca: [-6, 56, 0] } },
     aim: { D: { hand: [0.08, -0.34, 0.62], mid: true, tip: [0.7, 0, 0.7], edge: [0, 1, 0], short: { hand: [-0.05, -0.2, 0.76], tip: [0.87, 0, 0.5], edge: [0, 1, 0] } }, body: { Tronco: [0, -45, 0], Cabeca: [-4, 28, 0] }, shortBody: { Tronco: [0, -68, 0], Cabeca: [-6, 63, 0] } },
     swing: 0.05,
-    attack: { dur: 1.0, keys: [
+    attack: { dur: 1.0, impact: 0.52, keys: [
       { t: 0, hold: true },
       { t: 0.3, aim: true },
       { t: 0.5, aim: true },
@@ -256,10 +306,11 @@ const POSES = {
   },
   shield: {
     hold: { E: { hand: [0.57, -0.8, 0.15], tip: [0, 0.3, 1], edge: [1, 0, 0.25] } },
-    run: { E: { hand: [0.57, -0.72, 0.2], tip: [0, 0.4, 1], edge: [1, 0, 0.3] } },
+    // correndo, o escudo cobre a frente do corpo (perto da pose de Block) e acompanha a passada
+    run: { E: { hand: [-0.18, -0.34, 0.88], tip: [0, 1, 0.12], edge: [0.12, -0.05, 0.99], short: { hand: [0.62, -0.25, 0.62], tip: [0, 1, 0.08], edge: [0.72, 0, 0.7] } } },
     block: { E: { hand: [0.016, -0.031, 0.967], tip: [0.005, 1.02, 0.01], edge: [0.011, -0.081, 0.97], short: { hand: [0.643, -0.089, 0.63], tip: [0.017, 0.986, 0.007], edge: [0.733, -0.018, 0.702] } }, body: { Tronco: [0.031, 9.381, -0.157], Cabeca: [0, -8, 0] } },
     swing: 0.3,
-    attack: { dur: 0.7, keys: [
+    attack: { dur: 0.7, impact: 0.38, keys: [
       { t: 0, hold: true, p: { AntebracoD: [-8, 0, 0] } },
       { t: 0.25, p: { Tronco: [0, 20, 0], Cabeca: [0, -16, 0], PernaE: [6, 0, 0], AntebracoD: [-20, 0, 0] }, E: { hand: [0.296, -0.139, 1], tip: [-0.083, 1.279, 0.522], edge: [0, 0, 1], short: { hand: [0.65, -0.302, 0.589], tip: [0.077, 1.011, 0.01], edge: [0.783, -0.068, 0.725] } } },
       { t: 0.38, y: -0.02, p: { Tronco: [8, -14, 0], Cabeca: [0, 10, 0], PernaE: [-24, 0, 0], PernaD: [12, 0, 0], AntebracoD: [-20, 0, 0] }, E: { hand: [-0.194, -0.139, 0.956], tip: [-0.069, 1.239, -0.03], edge: [0, 0, 1], short: { hand: [0.691, -0.101, 0.608], tip: [0.075, 0.987, -0.019], edge: [0.815, -0.052, 0.717] } } },
@@ -281,6 +332,143 @@ const POSES = {
     swing: 0.3,
   },
 };
+
+// ---------------------------------------------------------------------------------------
+// sequência Attack → Attack2 → Attack3 e Guard (um braço, arco e besta; os de duas mãos estão em POSES)
+// ---------------------------------------------------------------------------------------
+// Attack2 dura o mesmo que Attack e vai no sentido contrário, saindo do lado em que ele termina; Attack3 dura 1,12 ×
+// Attack e dá uma volta completa do corpo antes do contato. `impact` = contato (s).
+const RIGHT_STEP = { PernaD: [-22, 0, 0], PernaE: [12, 0, 0] }, LEFT_STEP = { PernaD: [12, 0, 0], PernaE: [-20, 0, 0] };
+const FEET_TOGETHER = { PernaD: [-6, 0, -3], PernaE: [8, 0, 3] };
+const OFF_ARM = (x, z, fore = -30) => ({ BracoE: [x, 0, z], AntebracoE: [fore, 0, 0] });
+/** Corte de volta: da esquerda, em baixo, para a direita, em cima (o fio à frente). */
+const slashBack = (dur, impact, reach = 1) => ({ dur, impact, keys: [
+  { t: 0, hold: true, p: { AntebracoE: [-8, 0, 0] } },
+  { t: impact * 0.6, y: -0.012, p: { Tronco: [5, 22, 0], Cabeca: [-4, -14, 0], ...OFF_ARM(10, 14), ...LEFT_STEP, PernaE: [-8, 0, 0], PernaD: [6, 0, 0] },
+    D: { hand: [0.02, -0.42, 0.86 * reach], tip: [0.92, 0, 0.4], edge: [-0.4, 0, 0.92] } },
+  { t: impact, y: -0.02, p: { Tronco: [4, 0, 0], Cabeca: [-3, 0, 0], ...OFF_ARM(18, 20), ...LEFT_STEP, Capa: [14, 0, 0] },
+    D: { hand: [-0.3, -0.3, 0.92 * reach], tip: [0.05, 0.12, 1], edge: [-1, 0, 0.05] } },
+  { t: impact * 1.28, y: -0.018, p: { Tronco: [0, -18, 0], Cabeca: [0, 12, 0], ...OFF_ARM(14, 24), ...LEFT_STEP, Capa: [16, 0, 0] },
+    D: { hand: [-0.8, -0.02, 0.55], tip: [-0.85, 0.4, 0.35], edge: [-0.35, 0, -0.9] } },
+  { t: impact * 1.55, y: -0.012, p: { Tronco: [0, -16, 0], Cabeca: [0, 11, 0], ...OFF_ARM(8, 18), PernaD: [8, 0, 0], PernaE: [-12, 0, 0], Capa: [10, 0, 0] },
+    D: { hand: [-0.8, -0.05, 0.5], tip: [-0.8, 0.5, 0.35], edge: [-0.35, 0, -0.9] } },
+  { t: dur, hold: true, p: { AntebracoE: [-8, 0, 0] } },
+] });
+/** Volta completa com a arma estendida à direita, que chega à frente no contato e segue para a esquerda. */
+const slashSpin = (dur, impact, reach = 1) => ({ dur, impact, spin: { from: impact * 0.18, to: impact * 1.08, hop: 0.05 }, keys: [
+  { t: 0, hold: true, p: { AntebracoE: [-8, 0, 0] } },
+  { t: impact * 0.38, p: { Tronco: [3, -20, 0], Cabeca: [0, 14, 0], ...OFF_ARM(-10, 40), ...FEET_TOGETHER, Capa: [20, 0, 0] },
+    D: { hand: [-0.85, -0.22, 0.4], tip: [-0.95, 0.1, 0.25], edge: [0.25, 0, 0.95] } },
+  { t: impact * 0.76, p: { Tronco: [4, -16, 0], Cabeca: [0, 12, 0], ...OFF_ARM(10, 44), ...FEET_TOGETHER, Capa: [30, 0, 0] },
+    D: { hand: [-0.85, -0.22, 0.4], tip: [-0.95, 0.1, 0.25], edge: [0.25, 0, 0.95] } },
+  { t: impact, y: -0.02, p: { Tronco: [8, 2, 0], Cabeca: [-6, 0, 0], ...OFF_ARM(22, 26), ...RIGHT_STEP, Capa: [26, 0, 0] },
+    D: { hand: [-0.36, -0.32, 0.92 * reach], tip: [-0.1, 0.05, 1], edge: [1, 0, 0.1] } },
+  { t: impact * 1.2, y: -0.024, p: { Tronco: [8, 18, 0], Cabeca: [-6, -12, 0], ...OFF_ARM(18, 20), PernaD: [-26, 0, 0], PernaE: [14, 0, 0], Capa: [18, 0, 0] },
+    D: { hand: [-0.05, -0.44, 0.88 * reach], tip: [0.8, -0.1, 0.55], edge: [0.55, 0, -0.8] } },
+  { t: impact * 1.36, y: -0.022, p: { Tronco: [7, 17, 0], Cabeca: [-6, -12, 0], ...OFF_ARM(16, 18), PernaD: [-24, 0, 0], PernaE: [13, 0, 0], Capa: [12, 0, 0] },
+    D: { hand: [-0.08, -0.46, 0.88 * reach], tip: [0.84, -0.12, 0.5], edge: [0.5, 0, -0.84] } },
+  { t: dur, hold: true, p: { AntebracoE: [-8, 0, 0] } },
+] });
+Object.assign(POSES.sword1H, { attack2: slashBack(0.9, 0.38), attack3: slashSpin(0.9 * 1.12, 0.52),
+  guard: { D: { hand: [-0.1, -0.3, 0.8], tip: [0.62, 0.78, 0.1], edge: [0.1, 0, 1] }, body: { Tronco: [6, 10, 0], Cabeca: [-4, -9, 0] } } });
+Object.assign(POSES.dagger, { attack2: slashBack(0.55, 0.22), attack3: slashSpin(0.55 * 1.12, 0.36),
+  guard: { D: { hand: [-0.1, -0.22, 0.75], tip: [0.5, 0.85, 0.15], edge: [0.1, 0, 1] }, body: { Tronco: [8, 8, 0], Cabeca: [-5, -7, 0] } } });
+// varinha: risca de volta e, no fim, gira e aponta
+Object.assign(POSES.wand, { attack2: slashBack(1.0, 0.44, 0.95), attack3: slashSpin(1.0 * 1.12, 0.6, 0.95),
+  guard: { D: { hand: [-0.15, -0.25, 0.78], tip: [0.3, 0.9, 0.3] }, body: { Tronco: [6, 8, 0], Cabeca: [-4, -7, 0] } } });
+// lança: varre com a haste para a direita; no fim, gira com a ponta à frente e estoca
+Object.assign(POSES.spear, {
+  attack2: { dur: 0.85, impact: 0.38, keys: [
+    { t: 0, hold: true, p: { AntebracoE: [-8, 0, 0] } },
+    { t: 0.22, y: -0.012, p: { Tronco: [4, 24, 0], Cabeca: [-3, -18, 0], ...OFF_ARM(8, 14), PernaD: [6, 0, 0], PernaE: [-10, 0, 0] },
+      D: { hand: [-0.3, -0.4, 0.85], tip: [0.55, 0.1, 0.83] } },
+    { t: 0.38, y: -0.02, p: { Tronco: [4, 0, 0], Cabeca: [-3, 0, 0], ...OFF_ARM(18, 20), ...LEFT_STEP, Capa: [14, 0, 0] },
+      D: { hand: [-0.42, -0.36, 0.9], tip: [0.05, 0.05, 1] } },
+    { t: 0.5, y: -0.018, p: { Tronco: [2, -26, 0], Cabeca: [-1, 20, 0], ...OFF_ARM(14, 24), ...LEFT_STEP, Capa: [16, 0, 0] },
+      D: { hand: [-0.62, -0.32, 0.72], tip: [-0.4, 0.15, 0.9] } },
+    { t: 0.6, y: -0.015, p: { Tronco: [2, -24, 0], Cabeca: [-1, 18, 0], ...OFF_ARM(10, 20), PernaD: [9, 0, 0], PernaE: [-14, 0, 0], Capa: [10, 0, 0] },
+      D: { hand: [-0.62, -0.34, 0.7], tip: [-0.36, 0.2, 0.9] } },
+    { t: 0.85, hold: true, p: { AntebracoE: [-8, 0, 0] } },
+  ] },
+  attack3: { dur: 0.85 * 1.12, impact: 0.54, spin: { from: 0.06, to: 0.48, hop: 0.05 }, keys: [
+    { t: 0, hold: true, p: { AntebracoE: [-8, 0, 0] } },
+    { t: 0.2, p: { Tronco: [2, -18, 0], Cabeca: [0, 16, 0], ...OFF_ARM(-30, 30), ...FEET_TOGETHER, Capa: [20, 0, 0] }, D: { hand: [-0.68, -0.48, 0.1], tip: [0.05, 0.15, 1] } },
+    { t: 0.42, p: { Tronco: [2, -20, 0], Cabeca: [0, 16, 0], ...OFF_ARM(-40, 20), ...FEET_TOGETHER, Capa: [30, 0, 0] }, D: { hand: [-0.68, -0.5, -0.02], tip: [0.05, 0.12, 1] } },
+    { t: 0.54, y: -0.035, p: { Tronco: [12, 16, 0], Cabeca: [-10, -14, 0], ...OFF_ARM(26, 14, -20), PernaD: [-32, 0, 0], PernaE: [18, 0, 0], Capa: [24, 0, 0] }, D: { hand: [-0.5, -0.36, 0.98], tip: [0.04, 0.03, 1] } },
+    { t: 0.68, y: -0.035, p: { Tronco: [12, 16, 0], Cabeca: [-10, -14, 0], ...OFF_ARM(26, 14, -20), PernaD: [-32, 0, 0], PernaE: [18, 0, 0], Capa: [16, 0, 0] }, D: { hand: [-0.5, -0.36, 0.98], tip: [0.04, 0.03, 1] } },
+    { t: 0.85 * 1.12, hold: true, p: { AntebracoE: [-8, 0, 0] } },
+  ] },
+  guard: { D: { hand: [-0.35, -0.35, 0.8], tip: [0.6, 0.75, 0.25] }, body: { Tronco: [6, 8, 0], Cabeca: [-4, -7, 0] } },
+});
+// cajado: varre com a gema para a direita; no fim, gira e bate de cima para a frente
+Object.assign(POSES.staff, {
+  attack2: { dur: 1.2, impact: 0.56, keys: [
+    { t: 0, hold: true },
+    { t: 0.32, y: -0.01, p: { Tronco: [4, 22, 0], Cabeca: [-3, -16, 0], ...OFF_ARM(8, 16), PernaD: [6, 0, 0], PernaE: [-10, 0, 0] }, D: { hand: [-0.35, -0.3, 0.85], tip: [0.6, 0.5, 0.62] } },
+    { t: 0.56, y: -0.02, p: { Tronco: [5, -2, 0], Cabeca: [-4, 2, 0], ...OFF_ARM(18, 22), ...LEFT_STEP, Capa: [14, 0, 0] }, D: { hand: [-0.45, -0.3, 0.88], tip: [0, 0.4, 0.92] } },
+    { t: 0.72, y: -0.02, p: { Tronco: [3, -26, 0], Cabeca: [-2, 20, 0], ...OFF_ARM(14, 26), ...LEFT_STEP, Capa: [16, 0, 0] }, D: { hand: [-0.68, -0.28, 0.68], tip: [-0.5, 0.5, 0.7] } },
+    { t: 0.86, y: -0.016, p: { Tronco: [3, -24, 0], Cabeca: [-2, 18, 0], ...OFF_ARM(10, 22), PernaD: [8, 0, 0], PernaE: [-14, 0, 0], Capa: [10, 0, 0] }, D: { hand: [-0.68, -0.32, 0.66], tip: [-0.45, 0.6, 0.65] } },
+    { t: 1.2, hold: true },
+  ] },
+  attack3: { dur: 1.2 * 1.12, impact: 0.76, spin: { from: 0.1, to: 0.7, hop: 0.06 }, keys: [
+    { t: 0, hold: true },
+    { t: 0.32, p: { Tronco: [-4, -12, 0], Cabeca: [-2, 10, 0], ...OFF_ARM(-40, 36), ...FEET_TOGETHER, Capa: [22, 0, 0] }, D: { hand: [-0.716, 0.1, 0.66], tip: [-0.2, 1, 0.2] } },
+    { t: 0.58, p: { Tronco: [-6, -12, 0], Cabeca: [-4, 10, 0], ...OFF_ARM(-50, 32), ...FEET_TOGETHER, Capa: [30, 0, 0] }, D: { hand: [-0.716, 0.2, 0.62], tip: [-0.1, 1, -0.1] } },
+    { t: 0.76, y: -0.03, p: { Tronco: [14, 8, 0], Cabeca: [-10, -6, 0], ...OFF_ARM(10, 26, -40), ...RIGHT_STEP, Capa: [24, 0, 0] }, D: { hand: [-0.5, -0.3, 0.85], tip: [0.04, 0.3, 1] } },
+    { t: 0.96, y: -0.03, p: { Tronco: [14, 8, 0], Cabeca: [-10, -6, 0], ...OFF_ARM(10, 24, -40), ...RIGHT_STEP, Capa: [14, 0, 0] }, D: { hand: [-0.5, -0.32, 0.84], tip: [0.04, 0.3, 1] } },
+    { t: 1.2 * 1.12, hold: true },
+  ] },
+  guard: { D: { hand: [-0.4, -0.35, 0.8], tip: [0.5, 0.85, 0.15] }, body: { Tronco: [6, 8, 0], Cabeca: [-4, -7, 0] } },
+});
+// escudo sozinho: varre para a esquerda com a face do escudo; no fim, gira e empurra. A guarda dele é a pose de Block.
+const SHOVE = { hand: [-0.12, -0.14, 0.96], tip: [-0.03, 1.1, 0.02], edge: [0, 0, 1], short: { hand: [0.67, -0.1, 0.61], tip: [0.04, 0.99, 0], edge: [0.77, -0.04, 0.71] } };
+Object.assign(POSES.shield, {
+  attack2: { dur: 0.7, impact: 0.36, keys: [
+    { t: 0, hold: true, p: { AntebracoD: [-8, 0, 0] } },
+    { t: 0.2, y: -0.01, p: { Tronco: [4, -22, 0], Cabeca: [-2, 17, 0], AntebracoD: [-30, 0, 0], BracoD: [10, 0, -10], PernaE: [8, 0, 0], PernaD: [-10, 0, 0] }, E: SHOVE },
+    { t: 0.36, y: -0.02, p: { Tronco: [5, 12, 0], Cabeca: [-3, -9, 0], AntebracoD: [-30, 0, 0], BracoD: [-16, 0, -14], ...RIGHT_STEP, Capa: [14, 0, 0] }, E: { hand: [0.35, -0.12, 0.9], tip: [0, 1, 0.05], edge: [0.55, 0, 0.83], short: { hand: [0.7, -0.1, 0.6], edge: [0.8, 0, 0.6] } } },
+    { t: 0.48, y: -0.02, p: { Tronco: [4, 24, 0], Cabeca: [-2, -18, 0], AntebracoD: [-30, 0, 0], BracoD: [-20, 0, -14], ...RIGHT_STEP, Capa: [12, 0, 0] }, E: { hand: [0.62, -0.12, 0.74], tip: [0, 1, 0.05], edge: [0.85, 0, 0.5] } },
+    { t: 0.7, hold: true, p: { AntebracoD: [-8, 0, 0] } },
+  ] },
+  attack3: { dur: 0.7 * 1.12, impact: 0.46, spin: { from: 0.06, to: 0.44, hop: 0.05, dir: -1 }, keys: [
+    { t: 0, hold: true, p: { AntebracoD: [-8, 0, 0] } },
+    { t: 0.18, p: { Tronco: [2, 16, 0], Cabeca: [0, -12, 0], AntebracoD: [-40, 0, 0], BracoD: [-6, 0, -28], ...FEET_TOGETHER, Capa: [20, 0, 0] }, E: { hand: [0.62, -0.2, 0.72], tip: [0, 1, 0.05], edge: [0.85, 0, 0.5] } },
+    { t: 0.34, p: { Tronco: [2, 20, 0], Cabeca: [0, -15, 0], AntebracoD: [-40, 0, 0], BracoD: [6, 0, -26], ...FEET_TOGETHER, Capa: [28, 0, 0] }, E: { hand: [0.6, -0.2, 0.74], tip: [0, 1, 0.05], edge: [0.8, 0, 0.55] } },
+    { t: 0.46, y: -0.025, p: { Tronco: [10, -14, 0], Cabeca: [-6, 10, 0], AntebracoD: [-24, 0, 0], BracoD: [18, 0, -12], PernaE: [-26, 0, 0], PernaD: [14, 0, 0], Capa: [22, 0, 0] }, E: SHOVE },
+    { t: 0.56, y: -0.025, p: { Tronco: [10, -14, 0], Cabeca: [-6, 10, 0], AntebracoD: [-24, 0, 0], BracoD: [18, 0, -12], PernaE: [-26, 0, 0], PernaD: [14, 0, 0], Capa: [14, 0, 0] }, E: SHOVE },
+    { t: 0.7 * 1.12, hold: true, p: { AntebracoD: [-8, 0, 0] } },
+  ] },
+});
+// arco: Attack2 bate com o arco (da direita para a esquerda); Attack3 gira e dispara (bowAttack)
+Object.assign(POSES.bow, {
+  attack2: { dur: 1.3, impact: 0.5, keys: [
+    { t: 0, hold: true, p: { BracoD: [0, 0, -4], AntebracoD: [-15, 0, 0] } },
+    { t: 0.3, y: -0.012, p: { Tronco: [4, -30, 0], Cabeca: [-2, 24, 0], BracoD: [12, 0, -12], AntebracoD: [-30, 0, 0], PernaE: [8, 0, 0], PernaD: [-8, 0, 0] }, E: { hand: [0.3, -0.35, 0.86], tip: [0, 0.72, 0.7], edge: [0.1, -0.7, 0.72] } },
+    { t: 0.5, y: -0.02, p: { Tronco: [5, 6, 0], Cabeca: [-3, -4, 0], BracoD: [-14, 0, -16], AntebracoD: [-30, 0, 0], ...RIGHT_STEP, Capa: [14, 0, 0] }, E: { hand: [0.5, -0.3, 0.86], tip: [0.1, 0.65, 0.75], edge: [0.25, -0.7, 0.67] } },
+    { t: 0.66, y: -0.02, p: { Tronco: [4, 26, 0], Cabeca: [-2, -20, 0], BracoD: [-20, 0, -16], AntebracoD: [-30, 0, 0], ...RIGHT_STEP, Capa: [14, 0, 0] }, E: { hand: [0.75, -0.3, 0.62], tip: [0.5, 0.65, 0.57], edge: [0.35, -0.7, 0.62] } },
+    { t: 0.86, y: -0.014, p: { Tronco: [3, 20, 0], Cabeca: [-2, -15, 0], BracoD: [-12, 0, -10], AntebracoD: [-24, 0, 0], PernaD: [-12, 0, 0], PernaE: [7, 0, 0], Capa: [8, 0, 0] }, E: { hand: [0.7, -0.4, 0.55], tip: [0.4, 0.65, 0.65], edge: [0.3, -0.7, 0.65] } },
+    { t: 1.3, hold: true, p: { BracoD: [0, 0, -4], AntebracoD: [-15, 0, 0] } },
+  ] },
+  guard: { E: { hand: [0.35, -0.25, 0.85], tip: [-0.35, 0.93, 0.1], edge: [0.35, 0, 0.93], short: { hand: [0.7, -0.25, 0.7], tip: [0.15, 1, 0.3] } }, body: { Tronco: [6, -10, 0], Cabeca: [-4, 9, 0], BracoD: [-38, 0, -6], AntebracoD: [-78, 0, 0] } },
+});
+// besta: Attack2 empurra com a besta, as duas mãos nela; Attack3 gira e dispara
+const AIM_X = POSES.crossbow.aim;
+Object.assign(POSES.crossbow, {
+  attack2: { dur: 1.0, impact: 0.42, keys: [
+    { t: 0, hold: true },
+    { t: 0.24, y: -0.01, p: { Tronco: [0, -52, 0], Cabeca: [0, 44, 0], PernaD: [10, 0, 0], PernaE: [-8, 0, 0] }, shortP: { Tronco: [0, -72, 0], Cabeca: [-6, 62, 0] }, D: { ...POSES.crossbow.hold.D, tip: [0.75, 0.2, 0.5], edge: [-0.1, 0.95, -0.2], short: { ...POSES.crossbow.hold.D.short, tip: [0.85, 0.1, 0.4], edge: [0, 1, 0] } } },
+    { t: 0.42, y: -0.025, p: { Tronco: [10, -18, 0], Cabeca: [-6, 14, 0], ...RIGHT_STEP, Capa: [16, 0, 0] }, shortP: { Tronco: [10, -48, 0], Cabeca: [-12, 42, 0] }, D: { hand: [0.02, -0.3, 0.8], mid: true, tip: [0.75, 0.15, 0.6], edge: [0, 1, 0], short: { hand: [-0.05, -0.25, 0.8], tip: [0.85, 0.1, 0.45], edge: [0, 1, 0] } } },
+    { t: 0.56, y: -0.025, p: { Tronco: [10, -16, 0], Cabeca: [-6, 12, 0], ...RIGHT_STEP, Capa: [12, 0, 0] }, shortP: { Tronco: [10, -46, 0], Cabeca: [-12, 40, 0] }, D: { hand: [0.02, -0.3, 0.8], mid: true, tip: [0.75, 0.15, 0.6], edge: [0, 1, 0], short: { hand: [-0.05, -0.25, 0.8], tip: [0.85, 0.1, 0.45], edge: [0, 1, 0] } } },
+    { t: 1.0, hold: true },
+  ] },
+  attack3: { dur: 1.12, impact: 0.66, spin: { from: 0.06, to: 0.54, hop: 0.05 }, keys: [
+    { t: 0, hold: true }, { t: 0.36, aim: true, p: FEET_TOGETHER }, { t: 0.64, aim: true, p: { PernaD: [8, 0, 0], PernaE: [-12, 0, 0] } },
+    { t: 0.69, linear: true, p: { Tronco: [-3, -45, 0], Cabeca: [-8, 28, 0], PernaD: [8, 0, 0], PernaE: [-12, 0, 0] }, shortP: { Tronco: [-3, -68, 0], Cabeca: [-10, 63, 0] },
+      D: { hand: [0.08, -0.32, 0.6], mid: true, tip: [0.68, 0.18, 0.68], edge: [-0.13, 0.98, -0.13], short: { ...AIM_X.D.short, tip: [0.85, 0.18, 0.48], edge: [-0.13, 0.98, -0.1] } } },
+    { t: 0.84, aim: true, p: { PernaD: [6, 0, 0], PernaE: [-8, 0, 0] } }, { t: 1.12, hold: true },
+  ] },
+  guard: { D: { hand: [0.05, -0.36, 0.64], mid: true, tip: [0.7, 0.5, 0.5], edge: [-0.3, 0.85, -0.4], short: { hand: [-0.05, -0.26, 0.76], tip: [0.85, 0.35, 0.4], edge: [-0.3, 0.93, -0.2] } }, body: { Tronco: [4, -42, 0], Cabeca: [-4, 34, 0] }, shortBody: { Tronco: [0, -68, 0], Cabeca: [-6, 60, 0] } },
+});
 
 // ---------------------------------------------------------------------------------------
 // utilidades de pose
@@ -310,7 +498,7 @@ function sampleKeys(keys, t) {
   return out;
 }
 
-const swapSide = (n) => (/(D|E)$/.test(n) && n !== 'Tronco' ? n.slice(0, -1) + (n.endsWith('D') ? 'E' : 'D') : n);
+function swapSide(n) { return /(D|E)$/.test(n) && n !== 'Tronco' ? n.slice(0, -1) + (n.endsWith('D') ? 'E' : 'D') : n; }
 /** Espelha ângulos (direita ↔ esquerda). */
 function mirrorPose(p) { const out = {}; for (const [n, r] of Object.entries(p)) out[swapSide(n)] = [r[0], -r[1], -r[2]]; return out; }
 const mirrorVec = (v) => v && [-v[0], v[1], v[2]];
@@ -480,17 +668,6 @@ function createSecondaryHand(root, fixed, free, arch) {
 // ---------------------------------------------------------------------------------------
 /** Algum alvo do arquétipo depende da altura do queixo (barba, franja)? */
 const usesChin = (id) => /"chin":/.test(JSON.stringify(POSES[id]));
-/** @type {WeakMap<object, () => object>} contexto → função que calcula (uma vez) a pose */
-const HELD = new WeakMap();
-/**
- * Mãos armadas deste personagem, para os clipes que não são de arma (gestos, trabalho, movimento) respeitarem o que
- * está nas mãos. null sem arma. Vale dentro de um clipe adiado (`Nome: () => clip`): roda depois de todas as fábricas.
- *  - hold: { D?, E? } → ângulos (graus) de Braco, Antebraco e Arma daquele lado na pose de segurar (só os lados armados)
- *  - holdBody: ângulos somados ao corpo na pose de segurar; both: arma de duas mãos; bow: arco; short: braço curto
- *  - sample(nome, dur, (t) => ({ t, x, y, z, p, sec }), loop): monta o clipe amostrado, com a mão secundária na pegada
- *    (`sec`: 0 = solta, 1 = na arma), as trilhas do arco e os ossos Arma*
- */
-export const heldArms = (ctx) => HELD.get(ctx)?.() ?? null;
 registerClips((ctx) => {
   const { root, cfg, clip, wings, tail, isFairy } = ctx;
   const hands = weaponsInHands(cfg, []);
@@ -537,9 +714,12 @@ registerClips((ctx) => {
   const secFor = (d, L) => { const al = d && d[L]; return al && (al.free || (short && al.short && al.short.free)) ? 0 : 1; };
 
   // amostra uma função de pose em [0, dur], com a mão secundária posta a cada amostra
-  function sample(name, dur, fn, loop = true, rate = SAMPLES_PER_SECOND, times = null) {
+  // `settle` (só nos clipes adiados): num laço, a mão secundária já começa na solução em que termina; num golpe, ela volta à
+  // solução do Idle (há mais de um jeito de o cotovelo dobrar até o mesmo ponto)
+  function sample(name, dur, fn, loop = true, rate = SAMPLES_PER_SECOND, times = null, settle = false) {
     const n = times ? times.length - 1 : Math.max(2, Math.round(dur * rate));
     const keys = [], state = {};
+    const back = settle && secondary && both ? settleHand(n, dur, fn, loop, state) : null;
     for (let i = 0; i <= n; i++) {
       const t = times ? times[i] : (i / n) * dur, pose = fn(t);
       for (const L of ['D', 'E']) if (hasWeapon[L] && !pose.p['Arma' + L]) pose.p['Arma' + L] = [0, 0, 0];
@@ -547,6 +727,7 @@ registerClips((ctx) => {
         const k = pose.sec ?? 1, loose = { BracoE: pose.p.BracoE || [0, 0, 0], AntebracoE: pose.p.AntebracoE || [0, 0, 0] };
         const error = state.error;
         secondary(pose, aD.secondaryGrip, state);
+        if (back) back(i, pose);
         if (k < 0.999) state.error = error;   // o erro só conta com a mão inteira na arma
         if (k < 1) for (const nn of ['BracoE', 'AntebracoE']) pose.p[nn] = loose[nn].map((v, j) => v + (pose.p[nn][j] - v) * k);
       }
@@ -564,6 +745,36 @@ registerClips((ctx) => {
     if (bow) bowTracks(c, keys);
     if (state.error !== undefined) c.userData.secondaryHandError = state.error;
     return c;
+  }
+
+  function settleHand(n, dur, fn, loop, state) {
+    const names = ['BracoE', 'AntebracoE'], solve = (i, st) => { const pose = fn((i / n) * dur); if ((pose.sec ?? 1) <= 0) return null; secondary(pose, aD.secondaryGrip, st); return names.map((b) => pose.p[b]); };
+    if (loop) {   // parte da dobra do Idle e dá três voltas antes, para assentar; o que sobrar na emenda some no último quarto
+      const st = {}; secondary({ p: { ...hold.D } }, aD.secondaryGrip, st);
+      for (let r = 0; r < 3; r++) for (let i = 0; i <= n; i++) solve(i, st);
+      state.x = st.x;
+      if (!st.x) return null;
+      const probe = { x: st.x }, first = solve(0, probe); let last = null; for (let i = 1; i <= n; i++) last = solve(i, probe);
+      return (i, pose) => {
+        const u = smooth(Math.max(0, (i / n - 0.75) * 4));
+        if (first && last && u > 0) names.forEach((b, j) => { pose.p[b] = pose.p[b].map((v, k) => v + (first[j][k] - last[j][k]) * u); });
+      };
+    }
+    const gap = (a, b) => a && b ? Math.max(...a.flatMap((r, j) => r.map((v, k) => Math.abs(v - b[j][k])))) : Infinity;
+    const fw = [], bw = [], sf = {}, sb = {};
+    for (let i = 0; i <= n; i++) fw.push(solve(i, sf));
+    const rest = solve(0, {});   // a pose do Idle
+    if (gap(fw[n], rest) < 3) return null;
+    sb.x = rest.flat().slice(0, 5);
+    for (let i = n; i >= 0; i--) bw[i] = solve(i, sb);
+    // troca de solução onde as duas mais se aproximam, em 1/10 do clipe
+    let at = n; for (let i = Math.round(n * 0.1); i <= n; i++) if (gap(fw[i], bw[i]) < gap(fw[at], bw[at])) at = i;
+    if (gap(fw[0], bw[0]) < 3) at = -n;
+    const half = Math.max(2, n * 0.05);
+    return (i, pose) => {
+      const u = smooth(Math.min(1, Math.max(0, (i - at + half) / (2 * half))));
+      if (u > 0 && bw[i]) names.forEach((b, j) => { pose.p[b] = pose.p[b].map((v, k) => v + (bw[i][j][k] - v) * u); });
+    };
   }
 
   // pose.bowstring = quanto a corda foi puxada (voxels); pose.arrow = flecha visível
@@ -632,7 +843,12 @@ registerClips((ctx) => {
     };
   }
   /** @type {Record<string, any>} */ const out = {
-    held: { hold, holdBody, both: !!both, bow: !!bow, short, sample },
+    held: {
+      hold, holdBody, both: !!both, bow: !!bow, short,
+      sample: (name, dur, fn, loop) => sample(name, dur, fn, loop, SAMPLES_PER_SECOND, null, true),
+      hands: { ...(aD ? { D: aD.id } : {}), ...(aE ? { E: aE.id } : {}) },
+      solve: (side, target) => resolve(side, { [side]: target }, holdX[side]).p,
+    },
     Idle: () => sample('Idle', 2, idle),
     Walk: () => sample('Walk', 1, step(1, 28, 17, 12, 0.02, 0, 14, hold, holdBody, secHold)),
     Run: () => sample('Run', 0.66, step(0.66, 45, 40, 70, 0.035, 10, 34, run, runBody, secRun)),
@@ -649,7 +865,7 @@ registerClips((ctx) => {
       if (short && k0.shortP) Object.assign(pk, mirror ? mirrorPose(k0.shortP) : k0.shortP);
       const k = { ...k0, p: {} };
       let def = k0[defaultSideOf(a)] ? { [side]: mirror ? mirrorTarget(k0[defaultSideOf(a)]) : k0[defaultSideOf(a)] } : null;
-      for (const name of ['hold', 'aim', 'block']) if (k0[name]) { def = poseDef(a, side, name); Object.assign(k.p, bodyOf(def)); }
+      for (const name of ['hold', 'aim', 'block', 'guard']) if (k0[name]) { def = poseDef(a, side, name); Object.assign(k.p, bodyOf(def)); }
       Object.assign(k.p, pk);
       // armas de duas mãos: uma chave 'hold' é exatamente a pose do Idle (o golpe parte dela e volta a ela)
       const same = both && k0.hold && side === 'D';
@@ -774,14 +990,14 @@ registerClips((ctx) => {
     const A = POSES[attackArch.id].attack;
     out.Attack = () => { const c = sample('Attack', A.dur, strike(A), false, 2 * SAMPLES_PER_SECOND); c.userData.impact = A.impact; return c; };
   } else if (attackArch.id === 'bow') {
-    out.Attack = () => sample('Attack', 1.3, bowAttack(false), false);
+    out.Attack = () => withImpact(sample('Attack', 1.3, bowAttack(false), false), BOW_RELEASE);
     out.Aim = () => sample('Aim', 0.8, bowAttack(true), false);
   } else out.Attack = () => {
     const A = POSES[attackArch.id].attack;
     const ch = keysFor(attackArch, attackSide, A.keys);
     if (!aE && attackSide === 'D' && !both) for (const k of ch) for (const [n, r] of Object.entries(FREE_ARM)) if (!k.p[n]) k.p[n] = r.slice();
     // o golpe de duas mãos é rápido: amostrado com o dobro de quadros (a mão esquerda não escapa da pegada entre eles)
-    return sample('Attack', A.dur, (t) => sampleKeys(ch, t), false, both && attackArch.id !== 'crossbow' ? 2 * SAMPLES_PER_SECOND : SAMPLES_PER_SECOND);
+    return withImpact(sample('Attack', A.dur, (t) => sampleKeys(ch, t), false, both && attackArch.id !== 'crossbow' ? 2 * SAMPLES_PER_SECOND : SAMPLES_PER_SECOND), A.impact);
   };
   // ---------- Aim (besta) ----------
   if (aD && aD.id === 'crossbow') out.Aim = () => {
@@ -794,10 +1010,52 @@ registerClips((ctx) => {
     return sample('Block', 0.3, (t) => sampleKeys(ch, t), false);
   };
 
+  // ---------- Attack2, Attack3 e Guard (adiados: só são criados quando usados) ----------
+  // Attack2 e Attack3 saem de POSES[arquétipo].attack2 / attack3; o arco e a besta batem com a própria arma no Attack2 e giram e disparam
+  // no Attack3. Guard: a arma (ou os braços) à frente; com escudo, é a pose de Block.
+  const spinning = (fn, spin) => {
+    if (!spin) return fn;
+    const sign = attackSide === defaultSideOf(attackArch) ? 1 : -1;   // arma na outra mão: o giro também é espelhado
+    return (t) => {
+      const k = fn(t), u = Math.min(1, Math.max(0, (t - spin.from) / (spin.to - spin.from))), a = smooth(u) * 360 * (spin.dir || 1) * sign;
+      const h = k.p.Quadril || [0, 0, 0];
+      k.p.Quadril = [h[0], h[1] + a, h[2]]; k.y = (k.y || 0) + (spin.hop || 0) * Math.sin(Math.PI * u);
+      return k;
+    };
+  };
+  // pés no chão: o quadril fica na altura que as pernas da pose pedem
+  let feet = null;
+  const grounded = (fn) => { feet ||= legGround(ctx); const z = [0, 0, 0]; return (t) => { const k = fn(t); k.y = feet(k.p.PernaD || z, k.p.PernaE || z); return k; }; };
+  // o golpe termina exatamente na pose de segurar (o solucionador pode achar outra dobra do braço para o mesmo alvo)
+  const homeKey = (ch) => { const k = ch[ch.length - 1]; for (const r of Object.values(hold)) Object.assign(k.p, r); return ch; };
+  const strikeClip = (name, A) => () => {
+    let fn;
+    if (A.arc) fn = strike(A);
+    else {
+      const ch = homeKey(keysFor(attackArch, attackSide, A.keys));
+      if (!aE && attackSide === 'D' && !both) for (const k of ch) for (const [n, r] of Object.entries(FREE_ARM)) if (!k.p[n]) k.p[n] = r.slice();
+      fn = (t) => sampleKeys(ch, t);
+    }
+    return withImpact(sample(name, A.dur, spinning(grounded(fn), A.spin), false, 2 * SAMPLES_PER_SECOND, null, true), A.impact);
+  };
+  const combo = POSES[attackArch.id];
+  if (combo.attack2) out.Attack2 = strikeClip('Attack2', combo.attack2);
+  if (combo.attack3) out.Attack3 = strikeClip('Attack3', combo.attack3);
+  if (bow) out.Attack3 = () => withImpact(sample('Attack3', 1.3 * 1.12, spinning(bowAttack(false, 1.12), { from: 0.05, to: 0.6, hop: 0.05 }), false), BOW_RELEASE * 1.12);
+  out.Guard = () => {
+    const [side, a, name] = aE && aE.id === 'shield' ? ['E', aE, 'block'] : [attackSide, attackArch, 'guard'];
+    const free = side === 'D' ? 'E' : 'D', legs = { PernaE: [-14, 0, 2], PernaD: [12, 0, -2], Capa: [4, 0, 0] };
+    const loose = hold[free] || both || bow ? {} : { ['Braco' + free]: [-38, 0, free === 'D' ? -6 : 6], ['Antebraco' + free]: [-78, 0, 0] };
+    const pose = { y: -0.014, [name]: true, p: { ...legs, ...loose } };
+    const ch = keysFor(a, side, [{ t: 0, hold: true, p: hold[free] || both ? {} : { ['Antebraco' + free]: [-8, 0, 0] } }, { t: 0.3, ...pose }, { t: 0.5, ...pose }]);
+    return sample('Guard', 0.5, grounded((t) => sampleKeys(ch, t)), false);
+  };
+
   // arco: preparar, puxar, (segurar), soltar, voltar. aimOnly = Aim (termina puxado).
   // bowstring = quanto a corda está puxada; hand = quanto a mão direita está atrás do arco (voxels);
   // w = peso da mão direita na corda (0 = braço solto, 1 = mão no entalhe)
-  function bowAttack(aimOnly) {
+  // slow: estica o tempo (Attack3 = 1,12 × Attack)
+  function bowAttack(aimOnly, slow = 1) {
     const sg = keysFor(aE, 'E', [{ t: 0, hold: true }])[0].p;
     const mi = keysFor(aE, 'E', [{ t: 0, aim: true }])[0].p;
     // passagem: o arco sobe à frente do corpo antes de virar para o alvo (a ponta de baixo não raspa a perna)
@@ -811,9 +1069,10 @@ registerClips((ctx) => {
       : [{ t: 0, p: { ...sg, ...free }, bowstring: 0, hand: 0, w: 0 }, { t: 0.15, p: up, bowstring: 0, hand: 0, w: 0.5 }, { t: 0.23, p: pass, bowstring: 0, hand: 0, w: 0.75 }, { t: 0.3, p: mi, bowstring: 0, hand: 0, w: 1 }, { t: 0.65, p: mi, bowstring: D, hand: D, w: 1 },
          { t: 0.8, p: mi, bowstring: D, hand: D, w: 1 }, { t: 0.83, linear: true, p: release, bowstring: 0, hand: D + 2, w: 1 },
          { t: 1.0, p: mi, bowstring: 0, hand: Math.max(0, D - 2), w: 1 }, { t: 1.07, p: pass, bowstring: 0, hand: 0, w: 0.75 }, { t: 1.15, p: up, bowstring: 0, hand: 0, w: 0.5 }, { t: 1.3, p: { ...sg, ...free }, bowstring: 0, hand: 0, w: 0 }];
-    const tArrow = k.find((x) => x.p === mi).t - 0.06, tRelease = aimOnly ? Infinity : 0.815;
-    return (t) => {
-      const pose = sampleKeys(k, t);
+    const tArrow = k.find((x) => x.p === mi).t - 0.06, tRelease = aimOnly ? Infinity : BOW_RELEASE;
+    return (time) => {
+      const t = time / slow, pose = sampleKeys(k, t);
+      pose.t = time;
       pose.arrow = t >= tArrow && t < tRelease;
       return pose;
     };
@@ -829,11 +1088,60 @@ registerClips((ctx) => {
   const names = ['Idle', 'Walk', 'Run', ...actions, 'Attack'];
   if (bow || (aD && aD.id === 'crossbow')) names.push('Aim');
   if (aE && aE.id === 'shield') names.push('Block');
+  const combo = POSES[attackArch.id], feetOnGround = [];
+  if (combo.attack2) feetOnGround.push('Attack2');
+  if (combo.attack3 || bow) feetOnGround.push('Attack3');
+  feetOnGround.push('Guard');
+  names.push(...feetOnGround);
   // os clipes de arma leem do corpo as medidas, os ossos, a saia, as armas e, nos alvos com `chin`, a altura do queixo
   let chinKey = null;
   const key = () => (chinKey ??= bodyClipKey(ctx) + '|' + ([aD, aE].some((a) => a && usesChin(a.id)) ? chinHeight(root) : ''));
-  return Object.fromEntries(names.map((n) => [n, actions.includes(n) ? () => make(n)() : lazyClip(() => make(n)(), key)]));
+  // estes apoiam os pés no chão: leem também a forma das pernas (botas, calças)
+  const legShape = () => ['PernaD', 'PernaE'].flatMap((n) => root.getObjectByName(n).children.filter((o) => o.isMesh).map((o) => o.geometry.userData.shapeKey || positionKey(o.geometry))).join();
+  const feetKey = () => key() + '|' + legShape();
+  return Object.fromEntries(names.map((n) => [n, actions.includes(n) ? () => make(n)() : lazyClip(() => make(n)(), feetOnGround.includes(n) ? feetKey : key)]));
 }, { name: 'weapons', priority: 100 });
 
+// ---------- mãos vazias: soco de volta, giro e guarda dos braços ----------
+registerClips((ctx) => {
+  const { clip, wings, tail, isFairy } = ctx, Z = [0, 0, 0];
+  let feet = null;
+  const ground = (p) => (feet ||= legGround(ctx))(p.PernaD || Z, p.PernaE || Z);   // pés no chão
+  const loose = (f) => ({ ...wings(f, isFairy), ...tail(f) }), REST = { BracoD: [0, 0, -3], BracoE: [0, 0, 3], AntebracoD: [-8, 0, 0], AntebracoE: [-8, 0, 0], Capa: [3, 0, 0] };
+  const make = (name, dur, keys) => { const n = Math.round(dur * 40), ks = keys.map((k) => ({ ...k, p: { ...REST, ...k.p } })); return clip(name, dur, Array.from({ length: n + 1 }, (_, i) => { const k = sampleKeys(ks, i / n * dur); return { ...k, y: ground(k.p), p: { ...loose(i / n), ...k.p } }; }), false); };
+  return {
+    // soco de esquerda: o corpo gira para o outro lado
+    Attack2: () => withImpact(make('Attack2', 0.92, [
+      { t: 0, p: {} },
+      { t: 0.24, y: -0.01, ease: 'out', p: { BracoE: [38, 0, 22], AntebracoE: [-95, 0, 0], BracoD: [-34, 0, -8], AntebracoD: [-70, 0, 0], Tronco: [2, 24, 0], Cabeca: [0, -18, 0], PernaE: [10, 0, 0], PernaD: [-10, 0, 0], Capa: [6, 0, 0] } },
+      { t: 0.36, y: -0.022, ease: 'in', p: { BracoE: [-86, 0, -6], AntebracoE: [-6, 0, 0], BracoD: [16, 0, -12], AntebracoD: [-80, 0, 0], Tronco: [10, -26, 0], Cabeca: [-6, 20, 0], PernaE: [-22, 0, 0], PernaD: [14, 0, 0], Capa: [18, 0, 0] } },
+      { t: 0.5, y: -0.022, p: { BracoE: [-82, 0, -8], AntebracoE: [-10, 0, 0], BracoD: [18, 0, -12], AntebracoD: [-78, 0, 0], Tronco: [10, -28, 0], Cabeca: [-6, 21, 0], PernaE: [-22, 0, 0], PernaD: [14, 0, 0], Capa: [14, 0, 0] } },
+      { t: 0.92, ease: 'inOut', p: {} },
+    ]), 0.36),
+    // giro completo e soco de direita estendido, no fim da volta
+    Attack3: () => {
+      const spin = (t) => { const u = Math.min(1, Math.max(0, (t - 0.1) / 0.44)); return { h: [0, 360 * smooth(u), 0], y: 0.05 * Math.sin(Math.PI * u) }; };
+      const keys = [
+        { t: 0, p: { ...REST } },
+        { t: 0.2, p: { BracoD: [-20, 0, -62], AntebracoD: [-50, 0, 0], BracoE: [-30, 0, 40], AntebracoE: [-70, 0, 0], Tronco: [4, -20, 0], Cabeca: [0, 14, 0], ...FEET_TOGETHER, Capa: [22, 0, 0] } },
+        { t: 0.4, p: { BracoD: [-10, 0, -82], AntebracoD: [-24, 0, 0], BracoE: [-20, 0, 40], AntebracoE: [-80, 0, 0], Tronco: [4, -22, 0], Cabeca: [0, 15, 0], ...FEET_TOGETHER, Capa: [32, 0, 0] } },
+        { t: 0.52, y: -0.025, p: { BracoD: [-92, 0, -4], AntebracoD: [-4, 0, 0], BracoE: [24, 0, 18], AntebracoE: [-80, 0, 0], Tronco: [12, 24, 0], Cabeca: [-8, -18, 0], PernaD: [-28, 0, 0], PernaE: [16, 0, 0], Capa: [26, 0, 0] } },
+        { t: 0.68, y: -0.025, p: { BracoD: [-86, 0, -2], AntebracoD: [-8, 0, 0], BracoE: [22, 0, 18], AntebracoE: [-76, 0, 0], Tronco: [12, 26, 0], Cabeca: [-8, -19, 0], PernaD: [-28, 0, 0], PernaE: [16, 0, 0], Capa: [16, 0, 0] } },
+        { t: 0.92 * 1.12, p: { ...REST } },
+      ];
+      const dur = 0.92 * 1.12, n = 62;
+      return withImpact(clip('Attack3', dur, Array.from({ length: n + 1 }, (_, i) => {
+        const k = sampleKeys(keys, i / n * dur), s = spin(k.t);
+        return { ...k, y: ground(k.p) + s.y, p: { ...loose(i / n), ...k.p, Quadril: s.h } };
+      }), false), 0.52);
+    },
+    Guard: () => {
+      const pose = { BracoD: [-52, 0, 8], BracoE: [-62, 0, -8], AntebracoD: [-88, 0, 0], AntebracoE: [-80, 0, 0], Tronco: [9, 8, 0], Cabeca: [-6, -7, 0], PernaD: [12, 0, -2], PernaE: [-14, 0, 2], Capa: [2, 0, 0] };
+      return make('Guard', 0.5, [{ t: 0, p: {} }, { t: 0.28, y: -0.014, ease: 'out', p: pose }, { t: 0.5, y: -0.014, p: pose }]);
+    },
+  };
+}, { name: 'unarmed', priority: 10, when: ({ cfg }) => { const h = weaponsInHands(cfg, []); return !h.D && !h.E; } });
+
+export { heldArms } from './held.js';
 /** Poses (alvos) de cada arquétipo, para consulta. */
 export { POSES as WEAPON_POSES };

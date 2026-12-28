@@ -24,10 +24,15 @@ const soltar = () => { console.warn = aviso; };
 // ---- fábricas do pacote ----
 assert.deepEqual(P.listClipFactories(), [
   { name: 'base', priority: 0, conditional: false },
-  { name: 'actions', priority: 10, conditional: false }, { name: 'gestures', priority: 10, conditional: false }, { name: 'work', priority: 10, conditional: false },
+  { name: 'movement', priority: 0, conditional: false },
+  { name: 'unarmed', priority: 10, conditional: true },
+  { name: 'actions', priority: 10, conditional: false },
+  { name: 'gestures', priority: 10, conditional: false },
+  { name: 'jumpAir', priority: 10, conditional: false },
+  { name: 'work', priority: 10, conditional: false },
   { name: 'weapons', priority: 100, conditional: false },
 ]);
-ok('fábricas do pacote têm nome e prioridade (base 0, actions 10, weapons 100)');
+ok('fábricas do pacote têm nome e prioridade (base e movement 0; ações, gestos, trabalho e mãos vazias 10; weapons 100)');
 
 // ---- prioridade ----
 {

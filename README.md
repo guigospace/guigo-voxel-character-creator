@@ -39,13 +39,28 @@ vida.say('Bem-vinda, viajante!');   // e, a cada quadro, vida.update(dt)
 Armas personalizadas: `registerWeapon({ id, archetype: 'sword2H', name, colors, build({ color1, color2, seed }) })`
 (veja `exemplos/espada_flamejante.js`); a arma herda o encaixe e as animações do arquétipo.
 
+**Movimento e luta** (criados só na primeira vez que são usados; valem com qualquer arma, escudo ou saia):
+
+| Clipe | Duração | |
+|---|---|---|
+| `Crouch` / `CrouchWalk` | 2 s / 1 s, laço | o quadril desce ~30% da perna, com os pés no chão (com saia longa, só o tronco se inclina) |
+| `Climb` | 1,05 s, laço | de frente para a parede; arma de duas mãos fica na direita e a esquerda escala |
+| `Swim` | 1,3 s, laço | crawl, cabeça fora da água; a altura do personagem é do jogo |
+| `JumpAir` | 0,8 s, fica no fim | só o voo; ajuste `action.timeScale = clip.duration / tempoNoAr` |
+| `Attack2` | = `Attack` | golpe no sentido contrário (sem arma, soco de esquerda; arco e besta batem com a própria arma) |
+| `Attack3` | 1,12 × `Attack` | uma volta completa do corpo e o golpe final (arco e besta giram e disparam) |
+| `Guard` | 0,5 s, fica no fim | arma ou braços à frente; com escudo, é a pose de `Block` |
+
+`Attack`, `Attack2` e `Attack3` trazem o instante do contato em `clip.userData.impact` (s). Para encadear, comece o próximo logo depois
+dele com uma transição curta (`crossFadeTo(proximo, 0.08)`). Correndo com escudo, ele cobre a frente do corpo.
+
 **Golpes de duas mãos** (`sword2H` — e armas do mesmo arquétipo, como a espada flamejante — e `axe2H`): o `Attack` tem
 antecipação, golpe rápido, contato, segue com uma pausa curta e recuperação, sempre cortando de fio. O instante do contato fica
 em `clip.userData.impact` (segundos), para o jogo sincronizar dano, som e *hit-stop*:
 
 ```js
 const atk = p.clips.Attack;               // userData.loop === false: LoopOnce + clampWhenFinished
-atk.userData.impact;                      // espada 0,46 s de 0,95 s; machado 0,58 s de 1,18 s (undefined nas outras armas)
+atk.userData.impact;                      // espada 0,46 s de 0,95 s; machado 0,58 s de 1,18 s
 mixer.addEventListener('finished', …);    // e, no seu laço, dispare o dano quando action.time cruzar atk.userData.impact
 ```
 
@@ -233,7 +248,7 @@ unregisterClips('meu-jogo/aceno');                     // remove a fábrica (per
 listClipFactories();                                   // [{ name, priority, conditional }], da menor para a maior prioridade
 ```
 
-- **Prioridade**: as fábricas do pacote são `base` (0: Idle, Walk, Run, Attack), `actions` (10: Jump, Roll, Hit, Death, PickUp, Sit), `gestures` e
+- **Prioridade**: as fábricas do pacote são `base` (0: Idle, Walk, Run, Attack), `movement` (0: Crouch, CrouchWalk, Climb, Swim), `jumpAir` (10), `unarmed` (10: Attack2, Attack3 e Guard sem arma), `actions` (10: Jump, Roll, Hit, Death, PickUp, Sit), `gestures` e
   `work` (10: os gestos em pé e o trabalho, abaixo)
   e `weapons` (100: poses de arma). Quando duas fábricas devolvem o mesmo clipe, vence a de maior prioridade; em **empate** vence a
   última registrada e o pacote avisa no console (dê prioridades diferentes). `registerClips(fabrica)` sem opções continua valendo.

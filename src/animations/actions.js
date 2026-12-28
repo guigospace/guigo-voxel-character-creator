@@ -20,7 +20,7 @@
 
 import * as THREE from 'three';
 import { S } from '../common.js';
-import { registerClips } from './base.js';
+import { registerClips, moveClip, legGround } from './base.js';
 import { limitLegQuaternion } from '../skirt.js';
 import { gestureKit, track, pulse } from './gestures.js';
 
@@ -360,3 +360,26 @@ const gestureClips = (ctx) => ({
   })),
 });
 registerClips(gestureClips, { name: 'gestures', priority: 10 });
+// ---------------- JumpAir: só o voo do pulo (adiado) ----------------
+// Sem agachar antes e sem sair do lugar: o jogo sobe o personagem e ajusta a velocidade do clipe ao tempo do pulo
+// (action.timeScale = clip.duration / tempo no ar). Fica na última pose (pernas prontas para o chão): na aterrissagem,
+// misture com o laço seguinte.
+registerClips((ctx) => ({
+  JumpAir: () => {
+    const { wings, tail } = ctx, ground = legGround(ctx);
+    // [fração, pose]: impulso, joelhos recolhidos, topo, queda, pernas prontas
+    const keys = [
+      [0, { PernaD: [14, 0, -2], PernaE: [-8, 0, 2], Tronco: [6, 0, 0], Cabeca: [-6, 0, 0], BracoD: [10, 0, -8], BracoE: [-10, 0, 8], AntebracoD: [-14, 0, 0], AntebracoE: [-14, 0, 0], Capa: [4, 0, 0] }],
+      [0.2, { PernaD: [-44, 0, -5], PernaE: [20, 0, 5], Tronco: [10, 5, 0], Cabeca: [-8, -4, 0], BracoD: [34, 0, -22], BracoE: [-62, 0, 18], AntebracoD: [-32, 0, 0], AntebracoE: [-44, 0, 0], Capa: [14, 0, 0] }],
+      [0.55, { PernaD: [-52, 0, -6], PernaE: [16, 0, 6], Tronco: [9, 3, 0], Cabeca: [-4, -2, 0], BracoD: [6, 0, -48], BracoE: [-34, 0, 44], AntebracoD: [-24, 0, 0], AntebracoE: [-28, 0, 0], Capa: [32, 0, 0] }],
+      [1, { PernaD: [-16, 0, -5], PernaE: [8, 0, 5], Tronco: [5, 0, 0], Cabeca: [5, 0, 0], BracoD: [-16, 0, -38], BracoE: [-16, 0, 38], AntebracoD: [-18, 0, 0], AntebracoE: [-18, 0, 0], Capa: [46, 0, 0] }],
+    ];
+    return moveClip(ctx, 'JumpAir', 0.8, 24, (f) => {
+      const i = Math.max(1, keys.findIndex(([t]) => f <= t + 1e-9)), [ta, a] = keys[i - 1], [tb, b] = keys[i];
+      const v = Math.min(1, Math.max(0, (f - ta) / (tb - ta))), u = i === 1 ? 1 - (1 - v) * (1 - v) : v * v * (3 - 2 * v);   // sai do chão já em velocidade
+      const p = { ...wings(f, true), ...tail(f) };
+      for (const n in a) p[n] = a[n].map((x, k) => x + (b[n][k] - x) * u);
+      return { y: Math.max(0, ground(p.PernaD, p.PernaE)), p };
+    }, { shift: (L, f) => -8 * Math.sin(Math.min(1, f * 1.6) * Math.PI), loop: false });
+  },
+}), { name: 'jumpAir', priority: 10 });
