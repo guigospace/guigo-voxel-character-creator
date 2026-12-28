@@ -13,7 +13,7 @@ const dados = join(pasta, 'casos.js');
 writeFileSync(dados, 'const KNOWN_CASES = ' + readFileSync('testes/colisao_armas_excecoes.json', 'utf8').replace(/\r\n/g, '\n').trim() + ';\n');
 const libs = [
   MOTOR + 'colors.js', MOTOR + 'voxel.js', MOTOR + 'cache.js',
-  RIG + 'common.js', RIG + 'animations.js', RIG + 'weaponMesh.js', RIG + 'archetypes.js', RIG + 'sockets.js', RIG + 'weapons.js', RIG + 'cache.js', RIG + 'swap.js',
+  RIG + 'common.js', RIG + 'lazyClips.js', RIG + 'animations.js', RIG + 'weaponMesh.js', RIG + 'archetypes.js', RIG + 'sockets.js', RIG + 'weapons.js', RIG + 'cache.js', RIG + 'swap.js',
   // mesma ordem do criador (options.js usa WEAPON_DEFAULTS ao ser avaliado)
   'src/common.js', 'src/animations/base.js', 'src/weapons/archetypes.js', 'src/weapons/registry.js',
   'src/legacyConfig.js', 'src/parts/store.js', 'src/options.js', 'src/face.js', 'src/bust.js', 'src/head.js', 'src/facewear.js', 'src/clothing.js', 'src/skirt.js',
