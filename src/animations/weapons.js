@@ -477,6 +477,17 @@ function createSecondaryHand(root, fixed, free, arch) {
 // ---------------------------------------------------------------------------------------
 // fábrica de clipes
 // ---------------------------------------------------------------------------------------
+/** @type {WeakMap<object, object>} */
+const HELD = new WeakMap();
+/**
+ * Mãos armadas deste personagem, para os clipes que não são de arma (gestos, trabalho, movimento) respeitarem o que
+ * está nas mãos. null sem arma. Vale dentro de um clipe adiado (`Nome: () => clip`): roda depois de todas as fábricas.
+ *  - hold: { D?, E? } → ângulos (graus) de Braco, Antebraco e Arma daquele lado na pose de segurar (só os lados armados)
+ *  - holdBody: ângulos somados ao corpo na pose de segurar; both: arma de duas mãos; bow: arco; short: braço curto
+ *  - sample(nome, dur, (t) => ({ t, x, y, z, p, sec }), loop): monta o clipe amostrado, com a mão secundária na pegada
+ *    (`sec`: 0 = solta, 1 = na arma), as trilhas do arco e os ossos Arma*
+ */
+export const heldArms = (ctx) => HELD.get(ctx) || null;
 registerClips((ctx) => {
   const { root, cfg, clip, wings, tail, isFairy } = ctx;
   const hands = weaponsInHands(cfg, []);
@@ -613,6 +624,8 @@ registerClips((ctx) => {
       return { t, y: rise * up, sec, p: withArms(p, heldPose, arm * ph * swingScale.D, -arm * ph * swingScale.E) };
     };
   }
+  HELD.set(ctx, { hold, holdBody, both: !!both, bow: !!bow, short, sample });
+
   const out = {
     Idle: sample('Idle', 2, idle),
     Walk: sample('Walk', 1, step(1, 28, 17, 12, 0.02, 0, 14, hold, holdBody, secHold)),
