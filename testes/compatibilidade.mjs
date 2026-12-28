@@ -4,7 +4,8 @@
 // cada preset, personagem pronto, conjunto, NPC, config aleatória, arma e peça do rosto, a config no formato
 // antigo e o hash da geometria e dos clipes que o código antigo produzia com ela.
 // Aqui cada config antiga passa por createCharacter() (que chama normalize()) e o resultado tem de ser
-// idêntico (a malha da arma se chama 'Arma_' + id e o id mudou: o nome volta ao antigo só para o hash).
+// idêntico; clipes criados depois (que o código antigo não tinha) ficam fora da comparação. Nos casos com escudo, `clipes` foi
+// regravado quando o Run passou a levar o escudo à frente (só o Run mudou) (a malha da arma se chama 'Arma_' + id e o id mudou: o nome volta ao antigo só para o hash).
 // Para os casos dos instantâneos, presets, NPCs e configs aleatórias confere também que
 // normalize(config antiga) === normalize(config nova), com a config nova feita pelo código novo.
 //
@@ -30,7 +31,7 @@ const completa = (c) => {
 
 const ARMA_ANTIGA = Object.fromEntries(Object.entries(LEGACY_VALUES.weapon).map(([a, n]) => [n, a]));
 
-function resumo(cfg, bake, expressao) {
+function resumo(cfg, bake, expressao, nomes) {
   const avisos = [];
   const orig = console.warn; console.warn = (m) => avisos.push(String(m));
   try {
@@ -41,8 +42,9 @@ function resumo(cfg, bake, expressao) {
     p.group.traverse((o) => { const id = o.name.startsWith('Arma_') && ARMA_ANTIGA[o.name.slice(5)]; if (id) { nomesAntigos.push([o, o.name]); o.name = 'Arma_' + id; } });
     const geo = resumoNumeros(resumoObjeto(p.group));
     for (const [o, n] of nomesAntigos) o.name = n;
-    const clipes = Object.fromEntries(Object.entries(p.clips).map(([k, c]) => [k, resumoClipe(c).hash]));
-    return { p, geo, clipes: resumoNumeros(clipes), nomesClipes: Object.keys(p.clips).join(','), avisos: avisos.length };
+    const conhecidos = nomes.split(',').filter((k) => k in p.clips);   // na ordem antiga
+    const clipes = Object.fromEntries(conhecidos.map((k) => [k, p.clips[k]]).map(([k, c]) => [k, resumoClipe(c).hash]));
+    return { p, geo, clipes: resumoNumeros(clipes), nomesClipes: conhecidos.join(','), avisos: avisos.length };
   } finally { console.warn = orig; }
 }
 
@@ -71,7 +73,7 @@ let comparadasNovas = 0;
 for (const c of casos) {
   const cfg = completa(c);
   let r;
-  try { r = resumo(cfg, c.assar, c.expressao); } catch (e) { falhas.push(`${c.id}: erro ${e.message}`); continue; }
+  try { r = resumo(cfg, c.assar, c.expressao, c.nomesClipes); } catch (e) { falhas.push(`${c.id}: erro ${e.message}`); continue; }
   for (const k of ['geo', 'clipes', 'nomesClipes', 'avisos']) if (r[k] !== c[k]) falhas.push(`${c.id}: ${k} ${c[k]} → ${r[k]}`);
   // a config devolvida já está no formato novo: nenhuma chave antiga sobra
   for (const k of Object.keys(r.p.config)) if (k in ANTIGAS) falhas.push(`${c.id}: sobrou a chave antiga "${k}"`);
