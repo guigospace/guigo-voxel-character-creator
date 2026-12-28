@@ -139,7 +139,7 @@ Para dezenas ou centenas de NPCs, crie-os com um cache e, se a câmera se afasta
 import { crowd, createCharacter, createCharacterLOD, characterCache } from 'guigo-voxel-character-creator';
 
 const cache = characterCache();                         // ou { cache: true }: o cache compartilhado do módulo
-const gente = crowd(200, 'praça').map((cfg) => createCharacterLOD(cfg, { cache, distances: [12, 35] }));
+const gente = crowd(200, 'praça').map((cfg) => createCharacterLOD(cfg, { cache, distances: [40, 90] }));
 for (const p of gente) {
   cena.add(p.group);
   p.mixer = new THREE.AnimationMixer(p.group);
@@ -160,11 +160,14 @@ for (const p of gente) p.dispose();                     // devolve as geometrias
   mesmo conjunto de `AnimationClip` sem rodar `createClips`, e cada clipe idêntico a um já criado é trocado por ele
   (Idle/Walk/Run/Attack se repetem muito; Roll/Death/Sit dependem do contorno exato do corpo e quase sempre são únicos).
   Uma fábrica de clipes nova que leia outro campo da configuração deve entrar em `CLIP_CONFIG_FIELDS`.
-- **LOD** — `createCharacterLOD(cfg, { distances, factors, hysteresis, hideBeyond, shadows, cache })`: nível 0 é o
+- **LOD** — `createCharacterLOD(cfg, { distances, factors, hysteresis, hideBeyond, shadows, screenSize, fade, cache })`: nível 0 é o
   personagem completo; cada nível seguinte é **uma** `SkinnedMesh` com as partes reduzidas por `Voxels.reduce`
-  (padrão ½ a partir de 12 m e ¼ a partir de 35 m, histerese de 10%), presa aos mesmos ossos — a troca não
-  interrompe a animação. A cabeça vira um bloco de pele (sem os detalhes pequenos do rosto). Armas continuam como
-  estão em todos os níveis. `p.lod.triangles` e `p.lod.drawCalls` dizem o custo de cada nível.
+  (padrão ½ a partir de 40 m e ¼ a partir de 90 m, histerese de 10%), presa aos mesmos ossos — a troca não
+  interrompe a animação. O **rosto fica inteiro em todos os níveis** (a mesma malha: expressão, fala e piscar valem de
+  longe) e o cabelo é reduzido em volta dele; armas também continuam como estão. As distâncias valem para uma câmera de
+  50°: com `p.lod.update(camera)` o nível considera o campo de visão, o zoom e a escala (uma mira com zoom traz o detalhe de
+  volta); `update(ponto)` ou `screenSize: false` usam só metros. A troca é suave: por `fade` segundos (padrão 0,25; 0
+  desliga) os dois níveis se misturam ponto a ponto. `setLevel()` troca na hora. `p.lod.triangles` e `p.lod.drawCalls` dizem o custo de cada nível.
 
 `exemplos/multidao.html` (gerado por `npm run montar:multidao`; abre do disco) mostra 50 a 300 NPCs de `crowd()`
 andando num chão, com FPS, chamadas de desenho, triângulos, memória e o botão "Medir os 3 modos" (sem cache/LOD,

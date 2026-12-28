@@ -206,6 +206,19 @@ for (const [k, { a, g, v, rotulo }] of casos.entries()) {
 }
 
 // ---------------------------------------------------------------------------------------
+// 2b. giro: trocar de arma ou de roupa não mexe em rotation.y (nem na ordem) de quem olha além de 90°
+// ---------------------------------------------------------------------------------------
+for (const ordem of ['XYZ', 'YXZ']) for (const lod of [false, true]) {
+  const p = (lod ? P.createCharacterLOD : P.createCharacter)({ ...P.DEFAULT_CONFIG }), m = new THREE.AnimationMixer(p.group), g = p.group.rotation;
+  m.clipAction(p.clips.Idle).play(); m.update(0.1); g.order = ordem; g.y = 2.5;
+  for (const v of [{ rightWeapon: 'sword1H' }, { bottom: 'longSkirt' }, { height: 'tall' }]) p.updateConfig(v, { mixer: m });
+  ok(g.x === 0 && g.y === 2.5 && g.z === 0 && g.order === ordem, `[giro] ${ordem}: ${g.toArray()}`);
+  g.y = 2; const f = new THREE.Vector3(0, 0, 1).applyQuaternion(p.group.quaternion);
+  ok(Math.abs(Math.atan2(f.x, f.z) - 2) < 1e-9, `[giro] ${ordem}: olha para o lado errado`);
+  p.dispose();
+}
+
+// ---------------------------------------------------------------------------------------
 // 3. LOD: os níveis acompanham (igual a createCharacterLOD(b)), no nível em que estavam
 // ---------------------------------------------------------------------------------------
 {

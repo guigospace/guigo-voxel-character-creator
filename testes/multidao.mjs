@@ -11,7 +11,8 @@ import * as THREE from 'three';
 import { createCharacter, crowd, randomNpc, NPC_RACES, NPC_ROLES, OPTIONS, DEFAULT_CONFIG, RACES } from '../src/index.js';
 import { createClips } from '../src/animations/base.js';
 import { characterCache } from '../src/characterCache.js';
-import { createCharacterLOD } from '../src/lod.js';
+import { cellInHead } from '../src/face.js';
+import { createCharacterLOD, reduceHair } from '../src/lod.js';
 
 const falhas = [];
 const falha = (m) => { if (falhas.length < 40) falhas.push(m); };
@@ -137,11 +138,12 @@ const amostra = [
   const v = new THREE.Vector3(), r = new THREE.Vector3();
   let niveis = 0;
   for (const { id, cfg } of casos) {
-    const p = createCharacterLOD(cfg, { cache });
+    const p = createCharacterLOD(cfg, { cache, distances: [12, 35], fade: 0 });
     const { lod } = p;
     ok(lod.count === 3, `${id}: ${lod.count} níveis`);
     ok(lod.triangles.every((t) => t > 0), `${id}: nível vazio ${lod.triangles}`);
-    ok(lod.triangles[1] < lod.triangles[0] && lod.triangles[2] < lod.triangles[1], `${id}: níveis não reduzem ${lod.triangles}`);
+    // o rosto inteiro (~200 triângulos) está em todos os níveis: num corpo liso (orc careca) o ½ pode passar um pouco do completo; o ganho ali é de chamadas de desenho
+    ok(lod.triangles[1] < lod.triangles[0] * 1.15 && lod.triangles[2] < lod.triangles[0] && lod.triangles[2] < lod.triangles[1] && lod.drawCalls[1] < lod.drawCalls[0] / 2, `${id}: níveis não reduzem ${lod.triangles}`);
     for (const nome of ['LOD1', 'LOD2']) {
       const sm = p.group.getObjectByName(nome);
       if (!sm) { falha(`${id}: sem ${nome}`); continue; }
@@ -150,7 +152,7 @@ const amostra = [
       const si = sm.geometry.getAttribute('skinIndex'), usados = new Set();
       for (let k = 0; k < si.count; k++) usados.add(si.getX(k));
       ok(usados.size === sm.skeleton.bones.length, `${id}/${nome}: ${sm.skeleton.bones.length - usados.size} osso(s) sem vértices`);
-      for (const n of ['Tronco', 'Cabeca', 'PernaD', 'PernaE', 'BracoD', 'AntebracoE'])
+      for (const n of ['Tronco', ...(sm.parent.getObjectByName('Cabeca').children.filter((o) => o.isMesh).length > 1 ? ['Cabeca'] : []), 'PernaD', 'PernaE', 'BracoD', 'AntebracoE'])
         ok(sm.skeleton.bones.some((b) => b.name === n), `${id}/${nome}: sem o osso ${n}`);
       // em repouso, a malha esfolada fica onde a geometria diz (bind certo)
       p.group.updateMatrixWorld(true); sm.skeleton.update();
@@ -174,12 +176,39 @@ const amostra = [
     ok(em(5) === 0 && em(12.5) === 0 && em(14) === 1 && em(11) === 1 && em(10) === 0, `${id}: histerese do nível 0/1 errada`);
     ok(em(40) === 2 && em(33) === 2 && em(30) === 1, `${id}: histerese do nível 1/2 errada`);
     const vis = () => p.group.children.filter((o) => o.isSkinnedMesh && o.visible).map((o) => o.name).join();
-    ok(em(40) === 2 && vis() === 'LOD2' && !p.group.getObjectByName('Rosto').visible, `${id}: visibilidade do nível 2 errada`);
+    ok(em(40) === 2 && vis() === 'LOD2' && p.group.getObjectByName('Rosto').visible && !p.group.getObjectByName('Tronco').children[0].visible, `${id}: visibilidade do nível 2 errada`);
     ok(em(1) === 0 && vis() === '' && p.group.getObjectByName('Rosto').visible, `${id}: visibilidade do nível 0 errada`);
     p.dispose();
   }
+  // o rosto fica em todos os níveis: a expressão, a vida no rosto e a troca de peças valem de longe
+  {
+    const p = createCharacterLOD({ ...DEFAULT_CONFIG, hair: 'long' }, { cache, level: 2 }), rosto = p.group.getObjectByName('Rosto');
+    const antes = rosto.geometry; p.setExpression('angry');
+    ok(rosto.visible && rosto.geometry !== antes, 'rosto de longe: a expressão não mudou no nível 2');
+    p.createFaceLife({ seed: 1 }).update(0.1);
+    p.setPart('face', { eyes: p.config.eyes === 'round' ? 'wide' : 'round' });
+    p.setPart('head', { hair: 'short', headwear: 'wizardHat' });
+    ok(p.lod.level === 2 && rosto.visible && p.group.getObjectByName('Rosto') === rosto, 'rosto de longe: sumiu depois de setPart');
+    ok(!p.group.getObjectByName('Tronco').children[0].visible && p.lod.drawCalls[2] === 2, 'rosto de longe: nível 2 errado depois de setPart');
+    p.dispose();
+  }
+  // o cabelo reduzido não cobre o rosto além do que já cobria, nem entra na cabeça
+  for (const [cabelo] of OPTIONS.hair) for (const f of [2, 4]) {
+    const fontes = new Map(), p = createCharacter({ ...DEFAULT_CONFIG, hair: cabelo }, { sources: fontes });
+    const malha = p.group.getObjectByName('Cabeca').children.find((o) => o.isMesh && o.name !== 'Rosto');
+    if (malha) {
+      const B = fontes.get(malha.geometry).voxels, R = reduceHair(B, f), frente = new Set();
+      for (const { x, y, z } of B.cells.values()) if (z >= 7) frente.add(x + ',' + y);
+      let cobre = 0, dentro = 0;
+      for (const { x, y, z } of R.cells.values()) { if (cellInHead(x, y, z)) dentro++; if (z >= 7 && cellInHead(x, y, 0) && !frente.has(x + ',' + y)) cobre++; }
+      ok(R.cells.size > 0 && !cobre && !dentro, `cabelo ${cabelo} ÷${f}: ${cobre} voxels sobre o rosto, ${dentro} dentro da cabeça`);
+      const [a, b] = [B.bounds(), R.bounds()];
+      ok(JSON.stringify(a) === JSON.stringify(b), `cabelo ${cabelo} ÷${f}: tamanho mudou`);
+    }
+    p.dispose();
+  }
   // esconder além de uma distância e níveis personalizados
-  const q = createCharacterLOD(DEFAULT_CONFIG, { distances: [20], factors: [3], hideBeyond: 60, cache: false });
+  const q = createCharacterLOD(DEFAULT_CONFIG, { distances: [20], factors: [3], hideBeyond: 60, cache: false, fade: 0 });
   const cam = new THREE.Vector3();
   ok(q.lod.count === 2 && q.lod.update(cam.set(0, 0, 25)) === 1 && q.lod.update(cam.set(0, 0, 70)) === -1, 'níveis personalizados / hideBeyond');
   let visiveis = 0; q.group.traverse((o) => { if (o.isMesh && o.visible) visiveis++; });
