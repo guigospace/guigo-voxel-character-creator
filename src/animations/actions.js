@@ -1,6 +1,6 @@
 // animations/actions.js — animações gerais de ação, para todo personagem:
 //   Jump (pular), Roll (rolar/esquivar), Hit (levar dano), Death (morrer),
-//   Interact (interagir/pegar item) e Sit (sentar). Todas tocam uma vez (loop = false);
+//   PickUp (abaixar e pegar algo do chão) e Sit (sentar). Todas tocam uma vez (loop = false);
 //   Death e Sit terminam numa pose que se mantém (use LoopOnce + clampWhenFinished).
 //
 // As animações ficam no lugar: o jogo move o personagem. O Quadril sobe, desce, gira e se desloca
@@ -12,6 +12,9 @@
 // seguram o corpo no ar: eles é que giram (em X) o mínimo necessário para não atravessar o chão.
 // As chaves são calculadas uma vez, na criação do personagem (alguns milissegundos).
 //
+// Os gestos em pé — Interact (porta, botão, mesa), Talk, TalkBig, Give, Receive, Wave e Nod — ficam no fim do
+// arquivo, numa fábrica à parte (gestureClips): não medem o chão nem passam pelas armas de duas mãos (veja gestures.js).
+//
 // Ligação: em src/index.js, `import './animations/actions.js';` (depois de base.js), ou
 // importe-o em qualquer lugar antes de createCharacter(). Exporta a fábrica (actionClips) para as armas de duas mãos.
 
@@ -19,6 +22,7 @@ import * as THREE from 'three';
 import { S } from '../common.js';
 import { registerClips } from './base.js';
 import { limitLegQuaternion } from '../skirt.js';
+import { gestureKit, track, pulse } from './gestures.js';
 
 const ACTION_BONES = ['Quadril', 'Tronco', 'Cabeca', 'BracoD', 'BracoE', 'AntebracoD', 'AntebracoE', 'PernaD', 'PernaE', 'Capa', 'AsaD', 'AsaE', 'Rabo'];
 const LOOSE_PARTS = ['Capa', 'AsaD', 'AsaE', 'Rabo'];   // partes soltas: giram para não atravessar o chão
@@ -120,7 +124,7 @@ function createMeter(root, m, baseY) {
 /** @type {WeakMap<object, Record<string, () => THREE.AnimationClip>>} */
 const madeFor = new WeakMap();
 /**
- * Fábrica das animações de ação (Jump, Roll, Hit, Death, Interact, Sit). Exportada para as armas de duas mãos
+ * Fábrica das animações de ação (Jump, Roll, Hit, Death, PickUp, Sit). Exportada para as armas de duas mãos
  * (animations/weapons.js), que refazem esses clipes com as duas mãos na arma. O resultado fica guardado por contexto
  * (createClips passa o mesmo ctx a todas as fábricas). Cada clipe é uma função que o cria (uma vez só) ao ser chamada.
  * @type {import('./base.js').ClipFactory}
@@ -222,18 +226,18 @@ function buildActionClips({ root, m, baseY, clip, wings, tail, isFairy }) {
     key(DUR_HIT, {}, { phase: 1 }),
   ];
 
-  // ---------------- Interact: abaixa, estende o braço direito para a frente e para baixo e volta ----------------
-  const DUR_INTERACT = 1.1;
+  // ---------------- PickUp: abaixa, estende o braço direito para a frente e para baixo e volta ----------------
+  const DUR_PICKUP = 1.1;
   const reach = (b, a) => ({ Tronco: [46, 0, 0], Cabeca: [-36, 0, 0], PernaD: [-32, 0, -9], PernaE: [-32, 0, 9],
     BracoD: [b, 0, -8], BracoE: [26, 0, 14], AntebracoD: [-a, 0, 0], AntebracoE: [-24, 0, 0] });
-  const interact = [
+  const pickUp = [
     key(0, {}),
     key(0.28, reach(-72, 10), { zMode: 'feet', cape: 2 }),
     key(0.46, reach(-88, 6), { zMode: 'feet', cape: 4 }),
     key(0.58, reach(-88, 8), { zMode: 'feet', cape: 4 }),
     key(0.82, { Tronco: [14, 0, 0], Cabeca: [-6, 0, 0], PernaD: [-8, 0, -3], PernaE: [-8, 0, 3],
       BracoD: [-48, 0, -10], BracoE: [8, 0, 8], AntebracoD: [-78, 0, 0], AntebracoE: [-10, 0, 0] }, { zMode: 'feet', cape: 6 }),
-    key(DUR_INTERACT, {}, { phase: 1 }),
+    key(DUR_PICKUP, {}, { phase: 1 }),
   ];
 
   // ---------------- Sit: senta no chão com as pernas para a frente; a pose final se mantém ----------------
@@ -276,8 +280,83 @@ function buildActionClips({ root, m, baseY, clip, wings, tail, isFairy }) {
     Roll: mk('Roll', DUR_ROLL, roll, 0.008),
     Hit: mk('Hit', DUR_HIT, hit),
     Death: mk('Death', DUR_DEATH, death),
-    Interact: mk('Interact', DUR_INTERACT, interact),
+    PickUp: mk('PickUp', DUR_PICKUP, pickUp),
     Sit: mk('Sit', DUR_SIT, sit),
   };
 }
 registerClips(actionClips, { name: 'actions', priority: 10 });
+
+// ======================================================================================
+// gestos em pé: pés parados, quadril na altura de sempre. Coreografia para a mão direita (gestures.js explica as
+// coordenadas e o que muda com armas nas mãos).
+// ======================================================================================
+const TAU = Math.PI * 2;
+/** @type {import('./base.js').ClipFactory} */
+const gestureClips = (ctx) => ({
+  // toca à frente, na altura do peito: recua um nada, estende com o ombro, encosta e recolhe
+  Interact: () => gestureKit(ctx).once('Interact', 0.8, (t) => {
+    const go = (d) => track(t - d, [[0, 0], [0.08, -0.12], [0.3, 1], [0.44, 1], [0.76, 0]]), a = go(0), h = go(0.03);
+    return {
+      w: track(t, [[0, 0], [0.16, 1], [0.6, 1], [0.8, 0]]), wOther: 0,
+      lead: track(t, [[0, [0.05, -0.85, 0.2]], [0.14, [0.1, -0.45, 0.42]], [0.32, [0.3, -0.14, 0.98], 'out'], [0.38, [0.3, -0.16, 1.02]], [0.46, [0.3, -0.14, 0.97]], [0.64, [0.12, -0.5, 0.5]], [0.8, [0.05, -0.9, 0.15]]]),
+      lunge: 0.7 * Math.max(0, a), body: { Tronco: [7 * a, 9 * a, 0], Cabeca: [1 * h, -7 * h, 0], Capa: [3 * a, 0, 0] },
+    };
+  }),
+  // conversa: duas ênfases de cada mão por laço, de tamanhos diferentes; a cabeça responde logo depois
+  Talk: () => gestureKit(ctx).loop('Talk', 2.4, (f) => {
+    const a = f * TAU, r1 = pulse(f, 0.16, 0.3), r2 = pulse(f, 0.4, 0.22), l1 = pulse(f, 0.64, 0.3), l2 = pulse(f, 0.88, 0.22);
+    const beat = pulse(f, 0.2, 0.22) + 0.6 * pulse(f, 0.44, 0.2) + pulse(f, 0.68, 0.22) + 0.6 * pulse(f, 0.92, 0.2);
+    const R = r1 + 0.55 * r2, E = l1 + 0.55 * l2;
+    return {
+      torso: true, lead: [0.24 - 0.26 * R, -0.62 + 0.24 * R, 0.52 + 0.14 * R], other: [0.24 - 0.26 * E, -0.62 + 0.24 * E, 0.52 + 0.14 * E],
+      sway: 0.6 * Math.sin(a - 0.2),
+      body: { Tronco: [1.5 + 1.2 * beat, 4 * Math.sin(a), 0], Cabeca: [-2 + 4.5 * beat, 6 * Math.sin(a - 0.4), 3 * Math.sin(a + 0.5)] },
+    };
+  }),
+  // discurso: recolhe as mãos, abre os braços para todos, varre a plateia e ergue a direita
+  TalkBig: () => gestureKit(ctx).loop('TalkBig', 2.8, (f) => {
+    const a = f * TAU, late = (f + 0.96) % 1;
+    const lead = [[0, [0.12, -0.36, 0.66]], [0.24, [-0.62, -0.02, 0.56], 'out'], [0.38, [-0.66, -0.06, 0.5]], [0.52, [0, -0.3, 0.7]], [0.68, [-0.42, 0.42, 0.56], 'out'], [0.8, [-0.44, 0.36, 0.6]], [1, [0.12, -0.36, 0.66]]];
+    const other = [[0, [0.12, -0.36, 0.66]], [0.24, [-0.62, -0.02, 0.56], 'out'], [0.4, [-0.7, -0.1, 0.46]], [0.68, [-0.4, -0.38, 0.62]], [0.82, [-0.46, -0.32, 0.6]], [1, [0.12, -0.36, 0.66]]];
+    const open = track(late, [[0, 0], [0.24, 1], [0.38, 1], [0.54, 0.2], [0.7, 0.9], [0.82, 0.8], [1, 0]]);
+    return {
+      torso: true, lead: track(f, lead), other: track(late, other), sway: 0.8 * Math.sin(a), stance: 2,
+      body: { Tronco: [4 - 8 * open, 8 * Math.sin(a), 0], Cabeca: [4 - 10 * open, 12 * Math.sin(a - 0.35), 0], Capa: [4 * open, 0, 0] },
+    };
+  }),
+  // entrega: traz a coisa ao peito, estende com um passo do corpo, espera e recolhe
+  Give: () => gestureKit(ctx).once('Give', 1.2, (t) => {
+    const go = (d) => track(t - d, [[0, 0], [0.16, -0.1], [0.44, 1, 'out'], [0.76, 1], [1.12, 0]]), a = go(0), h = go(0.05);
+    return {
+      w: track(t, [[0, 0], [0.18, 1], [1.0, 1], [1.2, 0]]), wOther: 0,
+      lead: track(t, [[0, [0.05, -0.85, 0.2]], [0.2, [0.3, -0.42, 0.5]], [0.46, [0.36, -0.28, 0.94], 'out'], [0.6, [0.36, -0.3, 0.95]], [0.76, [0.36, -0.28, 0.94]], [0.98, [0.16, -0.6, 0.5]], [1.2, [0.05, -0.9, 0.15]]]),
+      lunge: 0.8 * Math.max(0, a), body: { Tronco: [6 * a, 6 * a, 0], Cabeca: [track(t, [[0, 0], [0.24, 7], [0.5, 1], [0.64, 7], [0.8, 0], [1.2, 0]]), -5 * h, 0], Capa: [2 * a, 0, 0] },
+    };
+  }),
+  // recebe: as duas mãos em concha à frente, o peso chega (cedem um pouco) e vêm ao peito
+  Receive: () => gestureKit(ctx).once('Receive', 1.2, (t) => {
+    const hands = track(t, [[0, [0.05, -0.85, 0.2]], [0.32, [0.34, -0.4, 0.86], 'out'], [0.44, [0.34, -0.38, 0.86]], [0.54, [0.34, -0.46, 0.84], 'out'], [0.78, [0.34, -0.3, 0.42]], [0.92, [0.34, -0.32, 0.42]], [1.2, [0.05, -0.9, 0.15]]]);
+    const reach = track(t, [[0, 0], [0.34, 1, 'out'], [0.54, 0.9], [0.8, -0.3], [1.15, 0]]);
+    return {
+      w: track(t, [[0, 0], [0.18, 1], [0.98, 1], [1.2, 0]]), lead: hands, other: hands, lunge: 0.7 * reach,
+      body: { Tronco: [6 * reach, 0, 0], Cabeca: [track(t, [[0, 0], [0.36, 6], [0.56, 10], [0.84, 8], [1.02, -2], [1.2, 0]]), 0, 0], Capa: [2 * Math.max(0, reach), 0, 0] },
+    };
+  }),
+  // aceno: ergue o braço por fora da cabeça, dois acenos e baixa
+  Wave: () => gestureKit(ctx).once('Wave', 1.4, (t) => {
+    const up = track(t, [[0, 0], [0.32, 1], [1.02, 1], [1.34, 0]]), head = track(t - 0.05, [[0, 0], [0.32, 1], [1.02, 1], [1.34, 0]]);
+    const out = [-0.78, 0.52, 0.24], inn = [-0.56, 0.68, 0.3];
+    return {
+      w: track(t, [[0, 0], [0.2, 1], [1.14, 1], [1.4, 0]]), wOther: 0,
+      lead: track(t, [[0, [-0.02, -0.85, 0.2]], [0.17, [-0.3, -0.25, 0.62]], [0.36, out], [0.52, inn], [0.68, out], [0.84, inn], [1.0, out], [1.2, [-0.34, -0.3, 0.6]], [1.4, [-0.02, -0.9, 0.15]]]),
+      sway: 0.7 * up, body: { Tronco: [-2 * up, 0, -4 * up], Cabeca: [-3 * head, 0, 6 * head] },
+    };
+  }),
+  Nod: () => gestureKit(ctx).once('Nod', 0.8, (t) => ({
+    body: {
+      Tronco: [track(t, [[0, 0], [0.2, 2.5], [0.36, 1], [0.54, 2], [0.8, 0]]), 0, 0],
+      Cabeca: [track(t, [[0, 0], [0.06, -2], [0.2, 15], [0.37, -2], [0.54, 11], [0.8, 0]]), 0, 0],
+    },
+  })),
+});
+registerClips(gestureClips, { name: 'gestures', priority: 10 });

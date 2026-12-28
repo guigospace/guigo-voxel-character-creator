@@ -264,3 +264,9 @@ O teste `npm run testar:compat` confere que 893 configs gravadas com o código a
 - **Papel (NPCs: role)**: `guarda` → `guard`, `campones` → `peasant`, `mago` → `mage`, `mercador` → `merchant`, `nobre` → `noble`, `ladino` → `rogue`, `clerigo` → `cleric`, `cacador` → `hunter`, `barbaro` → `barbarian`.
 - **Idade (NPCs: age)**: `jovem` → `young`, `adulto` → `adult`, `idoso` → `elder`.
 - **Cicatriz** `true` (formato bem antigo) continua valendo `'eye'`.
+
+## `Interact` virou dois clipes
+
+O `Interact` antigo (abaixa até o chão) agora se chama `PickUp`, sem nenhuma mudança nos valores. `Interact` passou a ser um toque em pé,
+na altura do peito, de 0,8 s (era 1,1 s). Quem usa `Interact` para pegar algo do chão deve trocar por `PickUp`; para portas, botões,
+alavancas e mesas, não precisa mudar nada além de conferir o tempo.

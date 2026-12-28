@@ -4,7 +4,7 @@
 //   const p = createCharacter({ ...DEFAULT_CONFIG, ...RACES.elf.config, hair: 'long' });
 //   cena.add(p.group);
 //   const mixer = new THREE.AnimationMixer(p.group);
-//   mixer.clipAction(p.clips.Walk).play();     // Idle, Walk, Run, Attack, Jump, Roll, Hit, Death, Interact, Sit
+//   mixer.clipAction(p.clips.Walk).play();     // Idle, Walk, Run, Attack, Jump, Roll, Hit, Death, PickUp, Sit, Interact, Talk…
 //   const vida = p.createFaceLife({ seed: 7 });   // piscar e fala; chame vida.update(dt) a cada quadro
 //   p.setPart('head', { headwear: 'wizardHat' }, { mixer });   // troca peças sem recriar (swap.js); a animação segue
 //   p.dispose();                                    // tira da cena e libera as geometrias
@@ -26,7 +26,8 @@ import { headGeometry, buildFace } from './face.js';
 import { context, torsoMeshes, capePart, legPart, armPart, headPart, wingParts, tailPart, skirtPart } from './parts.js';
 import { limitLegs, legLimits, skirtInfo } from './skirt.js';
 import { createClips } from './animations/base.js';
-import './animations/actions.js';   // registra Jump, Roll, Hit, Death, Interact e Sit
+import './animations/actions.js';   // registra Jump, Roll, Hit, Death, PickUp, Sit e os gestos (Interact, Talk, Give…)
+import './animations/work.js';      // registra WorkHammer, WorkHands, WorkStir, WorkSaw e WorkPull
 import { attachWeapons, HUMANOID_SOCKETS } from './weapons/index.js';   // registra as armas básicas e as animações de arma
 import { createFaceLife } from './faceLife.js';
 import { cachedGeometries, sharedCharacterCache, clipKey } from './characterCache.js';
