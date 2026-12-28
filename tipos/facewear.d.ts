@@ -1,3 +1,7 @@
+/** Desenha um lado da armação. side -1 = olho direito (x -8..-2), +1 = esquerdo (espelho). */
+export function lensFrame(V: any, rows: any, s: any, frame: any, lens: any, rim: any): void;
+/** Haste: da lateral da armação até a frente da orelha (y = 7). Por fora do cabelo, se houver. */
+export function temple(V: any, s: any, frame: any, y?: number, z0?: number): void;
 /** Chapéus que escondem os óculos (cobrem as laterais do rosto). */
 export const GLASSES_HIDDEN_BY: Set<string>;
 /** Camada dos óculos: uma à frente do rosto (o rosto é o plano z = 7). */

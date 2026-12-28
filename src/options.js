@@ -5,6 +5,7 @@ import { WEAPON_DEFAULTS, normalizeWeapons } from './weapons/registry.js';
 import { fromLegacy } from './legacyConfig.js';
 import { partOptions, randomOptions, extraRandomParts } from './parts/store.js';
 import { normalizeParts } from './parts/registry.js';
+import { SCAR_OPTIONS, FACE_PAINT_OPTIONS } from './face.js';
 import './parts/builtin.js';   // registra as peças do pacote
 
 // ======================================================================================
@@ -27,9 +28,14 @@ export const OPTIONS = {
   /** @returns {Array<[string, string]>} */ get earrings() { return partOptions('earrings'); },
   /** @returns {Array<[string, string]>} acessórios de todos os encaixes (cabeça, asas, rabo, capa, corpo) */
   get accessories() { return partOptions('accessories'); },
+  /** @returns {Array<[string, string]>} cabeças de animais */ get animalHeads() { return partOptions('animalHead'); },
+  /** @returns {Array<[string, string]>} */ get scars() { return /** @type {any} */ (SCAR_OPTIONS); },
+  /** @returns {Array<[string, string]>} */ get facePaints() { return /** @type {any} */ (FACE_PAINT_OPTIONS); },
   outfits: [['adventurer', 'Aventureira'], ['peasant', 'Camponês'], ['knight', 'Cavaleiro'], ['mage', 'Mago'],
     ['rogue', 'Ladino'], ['dress', 'Vestido'], ['barbarian', 'Bárbaro'], ['cleric', 'Clérigo'], ['noble', 'Nobre'], ['hunter', 'Caçador'], ['gothic', 'Gótica'],
-    ['adventurerDetailed', 'Aventureira detalhada'], ['mageDetailed', 'Mago detalhado'], ['adventurerPlayer', 'Aventureira completa'], ['magePlayer', 'Mago completo']],
+    ['adventurerDetailed', 'Aventureira detalhada'], ['mageDetailed', 'Mago detalhado'], ['adventurerPlayer', 'Aventureira completa'], ['magePlayer', 'Mago completo'],
+    // mundo moderno
+    ['street', 'Urbano'], ['biker', 'Motoqueiro'], ['office', 'Executivo'], ['soldier', 'Soldado'], ['scientist', 'Cientista'], ['student', 'Estudante'], ['athlete', 'Esportista'], ['builder', 'Construção']],
   heights: [['short', 'Baixa'], ['medium', 'Média'], ['tall', 'Alta']],
   widths: [['narrow', 'Estreita'], ['medium', 'Média'], ['wide', 'Larga']],
   busts: [['small', 'Pequeno'], ['medium', 'Médio'], ['large', 'Grande']],
@@ -60,6 +66,15 @@ export const OUTFITS = {
   mageDetailed: { P: '5B3A8E', Q: 'C9A227', top: ['robeBrooch', 'P', 'Q'], bottom: ['panelSkirt', 'P', 'Q'], shoes: ['shoes', '3A2E28'], gloves: ['none'], headwear: ['buckledHat', 'P', 'Q'], tier: 'detailed', upgradeOf: 'mage' },
   adventurerPlayer: { P: '3F7D3A', Q: 'A8282C', top: ['tunicWide', 'P', 'Q'], bottom: ['layeredSkirt', 'P', '4A3B33'], shoes: ['cuffedBoots', '8B5A2B'], gloves: ['bracers', '8B5A2B'], headwear: ['none'], cape: 'wideCape', tier: 'player', upgradeOf: 'adventurer' },
   magePlayer: { P: '5B3A8E', Q: 'C9A227', top: ['robeOpen', 'P', 'Q'], bottom: ['openRobeSkirt', 'P', 'Q'], shoes: ['shoes', '3A2E28'], gloves: ['none'], headwear: ['featherHat', 'P', 'Q'], tier: 'player', upgradeOf: 'mage' },
+  // mundo moderno (parts/modern.js)
+  street: { P: '3B3F4A', Q: 'E8E2D0', top: ['hoodie', 'P', 'Q'], bottom: ['jeans', '3E5F8A', '2B2B33'], shoes: ['sneakers', 'A8282C'], gloves: ['none'], headwear: ['baseballCap', 'A8282C', '2B2B33'], theme: 'modern' },
+  biker: { P: '2B2B33', Q: 'E8E2D0', top: ['bikerJacket', 'P', 'Q'], bottom: ['rippedJeans', '35445A', '1E1E24'], shoes: ['combatBoots', '2A2422'], gloves: ['fingerless', '2B2B33'], headwear: ['none'], theme: 'modern' },
+  office: { P: '2F3A52', Q: 'A8282C', top: ['suit', 'P', 'Q'], bottom: ['dressPants', 'P', '1E1E24'], shoes: ['dressShoes', '3A2418'], gloves: ['wristwatch', '6B4423'], headwear: ['none'], theme: 'modern' },
+  soldier: { P: '6B7048', Q: '8F8A62', top: ['tacticalVest', 'P', 'Q'], bottom: ['camoPants', '7A7D52', '4A3B33'], shoes: ['combatBoots', '4A3B33'], gloves: ['tacticalGloves', '3A3D34'], headwear: ['tacticalHelmet', 'P', '3A3D34'], theme: 'modern' },
+  scientist: { P: 'F2F1EC', Q: '5E8FB5', top: ['labCoat', 'P', 'Q'], bottom: ['dressPants', '4A4F5A', '2B2B33'], shoes: ['dressShoes', '2B2B33'], gloves: ['none'], headwear: ['none'], theme: 'modern' },
+  student: { P: '2F4F8F', Q: 'A8282C', top: ['sailor', 'P', 'Q'], bottom: ['schoolSkirt', 'P', 'C0392B'], shoes: ['highTops', '2B2B33'], gloves: ['none'], headwear: ['none'], theme: 'modern' },
+  athlete: { P: '1F6F6A', Q: 'F2F1EC', top: ['trackJacket', 'P', 'Q'], bottom: ['trackPants', '2B2B33', 'Q'], shoes: ['sneakers', 'D9742C'], gloves: ['none'], headwear: ['none'], theme: 'modern' },
+  builder: { P: 'B5482A', Q: '2B2B33', top: ['plaidShirt', 'P', 'Q'], bottom: ['cargoPants', '8A6E48', '4A3324'], shoes: ['laceBoots', '8B5A2B'], gloves: ['leather', 'C9A15A'], headwear: ['hardHat', 'E8B923', '3A3D44'], theme: 'modern' },
 };
 /**
  * A versão de um conjunto num nível de detalhe, ou o próprio se não houver.
@@ -150,7 +165,8 @@ export function measurements(cfg) {
 
 // opções novas que ficam fora dos sorteios (randomConfig, NPCs): sementes já usadas continuam dando o mesmo personagem.
 // Nas peças, quem decide é o campo `random` de cada definição (randomOptions); esta lista vale para os conjuntos.
-export const EXCLUDED_FROM_RANDOM = new Set(['voluminous', 'cross', 'wide', 'gothic', 'adventurerDetailed', 'mageDetailed', 'adventurerPlayer', 'magePlayer']);
+export const EXCLUDED_FROM_RANDOM = new Set(['voluminous', 'cross', 'wide', 'gothic', 'adventurerDetailed', 'mageDetailed', 'adventurerPlayer', 'magePlayer',
+  'street', 'biker', 'office', 'soldier', 'scientist', 'student', 'athlete', 'builder']);
 
 // Personagens prontos (configs completas, como um JSON salvo)
 export const CHARACTERS = {

@@ -38,6 +38,7 @@ import { HEAD_SPACE, hairColorFn, trim } from '../head.js';
  * @property {'basic' | 'detailed' | 'player'} [tier] nível de detalhe (padrão 'basic'): 'detailed' = versão para NPCs com
  *   `detail: 'detailed'`; 'player' = exclusiva do jogador e de personagens importantes (não pode ter `random`).
  *   O jogador pode usar peças de qualquer nível
+ * @property {'modern'} [theme] tema da peça (os menus podem agrupar por ele): 'modern' = mundo moderno
  * @property {string} [upgradeOf] id da peça mais simples (do mesmo encaixe) de que esta é a versão melhor
  * @property {boolean} [menu] false = não aparece nos menus (ex.: bocas que só as expressões usam)
  */
@@ -159,11 +160,13 @@ import { HEAD_SPACE, hairColorFn, trim } from '../head.js';
  * @typedef {PartBase & {
  *   mouth?: (mouthId: string, mouthDef: MouthPart | undefined) => string,
  *   eyes?: 'noBottom' | 'angry' | 'sad', eyesOverride?: string,
- *   brow?: (column: number) => number, lid?: 0 | 1, flush?: boolean, blush?: boolean
+ *   brow?: (column: number) => number, lid?: 0 | 1, flush?: boolean, blush?: boolean,
+ *   wink?: boolean, marks?: Array<[number, number, string]>
  * }} ExpressionPart
  *   mouth: id da boca a usar; eyes: variação dos olhos; eyesOverride: troca o olho (ex.: 'happy');
  *   brow: deslocamento vertical de cada coluna da sobrancelha; lid: 1 = pálpebra meio fechada;
- *   flush: rubor forte; blush: liga o rubor
+ *   flush: rubor forte; blush: liga o rubor; wink: olho esquerdo fechado;
+ *   marks: pixels a mais [x -8..7, y 0..15, 'hex'] (lágrimas, suor), nunca sobre os olhos
  */
 /**
  * Receita de roupa: campos lidos pelos pintores do tronco, braços e pernas. Tokens de cor: S1/S2 (parte
@@ -200,8 +203,20 @@ import { HEAD_SPACE, hairColorFn, trim } from '../head.js';
  * @typedef {PartBase & { draw: (ctx: BodyDrawContext) => void }} BodyAccessoryPart
  */
 /**
+ * Cabeça de animal: o rosto (olhos, boca, expressões, fala) continua sendo o do personagem. Códigos de cor: f pelagem,
+ * l clara, m manchas, e dentro da orelha, n nariz, h chifres, d pelagem escura, w branco.
+ * @typedef {PartBase & { colors: Record<'f'|'l'|'m'|'e'|'n'|'h', string>,
+ *   face?: (ax: number, y: number, x: number) => string, relief?: (ax: number, y: number, x: number) => number,
+ *   coat?: (x: number, y: number, z: number) => string, hideMouth?: boolean,
+ *   draw?: (ctx: HeadDrawContext & { animal: Record<string, RGB> }) => void }} AnimalHeadPart
+ *   colors: cores próprias (furColor, furColor2, furMarkColor, furEarColor, furNoseColor e furHornColor trocam);
+ *   face: cor de cada célula do rosto (ax 0 = meio … 7 = borda, y 0 = queixo … 15); relief: quanto o focinho sai do
+ *   plano do rosto (0..9); coat: cor da camada de pelo nos lados, alto e nuca; hideMouth: boca só na fala (bico);
+ *   draw: orelhas, chifres, juba (no modelo do cabelo, por cima dele)
+ */
+/**
  * @typedef {HairPart | HeadAccessoryPart | HeadwearPart | GlassesPart | EarringsPart | EyesPart | EyebrowsPart | MouthPart | ExpressionPart |
- *   ClothingPart | WingsPart | TailPart | CapePart | BodyAccessoryPart} PartDefinition
+ *   ClothingPart | WingsPart | TailPart | CapePart | BodyAccessoryPart | AnimalHeadPart} PartDefinition
  */
 
 // ---------------------------------------------------------------------------------------
@@ -212,6 +227,7 @@ export const SLOT_BOUNDS = {
   hair:          { min: [-24, -28, -22], max: [24, 32, 18] },
   headAccessory: { min: [-16, -8, -14], max: [16, 26, 12] },
   headwear:      { min: [-20, -6, -22], max: [20, 36, 16] },
+  animalHead:    { min: [-18, -8, -18], max: [18, 32, 18] },
   glasses:       { min: [-16, -8, -14], max: [16, 26, 12] },
   earrings:      { min: [-18, -8, -14], max: [18, 26, 12] },
   wings:         { min: [-24, -18, -6], max: [24, 18, 6] },
@@ -399,6 +415,17 @@ export function validatePart(slot, def) {
       if (d.eyesOverride !== undefined && typeof d.eyesOverride !== 'string') errors.push('eyesOverride tem de ser o id de um olho');
       if (d.brow !== undefined && (!isFn(d.brow) || !Number.isFinite(d.brow(0)))) errors.push('brow tem de ser uma função (coluna) => deslocamento');
       if (d.lid !== undefined && d.lid !== 0 && d.lid !== 1) errors.push('lid: use 0 ou 1');
+      if (d.marks !== undefined && (!Array.isArray(d.marks) || d.marks.some((p) => !Array.isArray(p) || !isInt(p[0]) || !isInt(p[1]) || p[0] < -8 || p[0] > 7 || p[1] < 0 || p[1] > 15 || !/^[0-9a-fA-F]{6}$/.test(p[2])))) errors.push("marks: lista de [x -8..7, y 0..15, 'hex']");
+    } else if (slot === 'animalHead' && d.id !== 'none') {
+      for (const k of 'flmenh') if (!d.colors || !/^[0-9a-fA-F]{6}$/.test(d.colors[k])) errors.push(`colors.${k}: cor hexadecimal ausente`);
+      if (errors.length) return errors;
+      const A = Object.fromEntries([...'flmenhdw'].map((k) => [k, color(d.colors[k] || 'FFFFFF')]));
+      for (let y = 0; y < 16; y++) for (let ax = 0; ax < 8; ax++) for (const x of [ax, -1 - ax]) {
+        const c = d.face ? d.face(ax, y, x) : 'f', r = d.relief ? d.relief(ax, y, x) || 0 : 0;
+        if (!A[c]) errors.push(`face: código "${c}" desconhecido em ${x},${y}`);
+        if (!isInt(r) || r < 0 || r > 9) errors.push(`relief: use inteiros de 0 a 9 (${x},${y}: ${r})`);
+      }
+      if (d.draw) { const e = outside(sampleHead((c) => d.draw({ ...c, animal: A })), SLOT_BOUNDS.animalHead, 'da cabeça de animal'); if (e) errors.push(e); }
     }
   } catch (e) {
     errors.push('desenho falhou: ' + (e && e.message));
@@ -440,12 +467,12 @@ export function unregisterPart(slot, id) {
 /**
  * Peças registradas num encaixe, na ordem dos menus.
  * @param {PartSlot} slot
- * @returns {Array<{ id: string, name: string, slot: PartSlot, random: boolean, menu: boolean, tier: 'basic' | 'detailed' | 'player', upgradeOf?: string }>}
+ * @returns {Array<{ id: string, name: string, slot: PartSlot, random: boolean, menu: boolean, tier: 'basic' | 'detailed' | 'player', upgradeOf?: string, theme?: string }>}
  */
 export function listParts(slot) {
   if (!SLOTS[slot]) throw new Error(`encaixe inexistente: "${slot}"`);
   return partDefinitions(slot).map((d) => ({ id: d.id, name: d.name, slot, random: !!d.random, menu: d.menu !== false,
-    tier: d.tier || 'basic', ...(d.upgradeOf ? { upgradeOf: d.upgradeOf } : {}) }));
+    tier: d.tier || 'basic', ...(d.upgradeOf ? { upgradeOf: d.upgradeOf } : {}), ...(d.theme ? { theme: d.theme } : {}) }));
 }
 
 export { getPart, SLOTS, SLOT_IDS, PART_TIERS, partTier, partAtTier };

@@ -22,7 +22,7 @@
 import { mix, darken } from 'guigo-voxel-engine';
 
 /** Chapéus que escondem os óculos (cobrem as laterais do rosto). */
-export const GLASSES_HIDDEN_BY = new Set(['helmet', 'hood']);
+export const GLASSES_HIDDEN_BY = new Set(['helmet', 'hood', 'motoHelmet']);
 /** Camada dos óculos: uma à frente do rosto (o rosto é o plano z = 7). */
 export const GLASSES_Z = 8;
 
@@ -39,7 +39,7 @@ const SHAPES = {
 };
 
 /** Desenha um lado da armação. side -1 = olho direito (x -8..-2), +1 = esquerdo (espelho). */
-function lensFrame(V, rows, s, frame, lens, rim) {
+export function lensFrame(V, rows, s, frame, lens, rim) {
   rows.forEach((row, i) => {
     const y = 9 - i;
     for (let j = 0; j < 7; j++) {
@@ -54,7 +54,7 @@ function lensFrame(V, rows, s, frame, lens, rim) {
 }
 
 /** Haste: da lateral da armação até a frente da orelha (y = 7). Por fora do cabelo, se houver. */
-function temple(V, s, frame, y = 7, z0 = 0) {
+export function temple(V, s, frame, y = 7, z0 = 0) {
   const out = (k) => (s < 0 ? -9 - k : 8 + k);
   const k = V.has(out(0), y, 3) || V.has(out(0), y, 5) ? 1 : 0;
   for (let i = 0; i <= k; i++) V.set(out(i), y, GLASSES_Z, darken(frame, 0.9));

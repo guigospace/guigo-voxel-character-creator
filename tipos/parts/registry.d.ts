@@ -28,7 +28,7 @@ export function unregisterPart(slot: PartSlot, id: string): boolean;
 /**
  * Peças registradas num encaixe, na ordem dos menus.
  * @param {PartSlot} slot
- * @returns {Array<{ id: string, name: string, slot: PartSlot, random: boolean, menu: boolean, tier: 'basic' | 'detailed' | 'player', upgradeOf?: string }>}
+ * @returns {Array<{ id: string, name: string, slot: PartSlot, random: boolean, menu: boolean, tier: 'basic' | 'detailed' | 'player', upgradeOf?: string, theme?: string }>}
  */
 export function listParts(slot: PartSlot): Array<{
     id: string;
@@ -38,6 +38,7 @@ export function listParts(slot: PartSlot): Array<{
     menu: boolean;
     tier: "basic" | "detailed" | "player";
     upgradeOf?: string;
+    theme?: string;
 }>;
 /**
  * Troca as peças não registradas pela padrão do encaixe (com aviso) e tira da lista de acessórios os que
@@ -72,35 +73,41 @@ export namespace SLOT_BOUNDS {
         let max_2: number[];
         export { max_2 as max };
     }
-    namespace glasses {
+    namespace animalHead {
         let min_3: number[];
         export { min_3 as min };
         let max_3: number[];
         export { max_3 as max };
     }
-    namespace earrings {
+    namespace glasses {
         let min_4: number[];
         export { min_4 as min };
         let max_4: number[];
         export { max_4 as max };
     }
-    namespace wings {
+    namespace earrings {
         let min_5: number[];
         export { min_5 as min };
         let max_5: number[];
         export { max_5 as max };
     }
-    namespace tail {
+    namespace wings {
         let min_6: number[];
         export { min_6 as min };
         let max_6: number[];
         export { max_6 as max };
     }
-    namespace cape {
+    namespace tail {
         let min_7: number[];
         export { min_7 as min };
         let max_7: number[];
         export { max_7 as max };
+    }
+    namespace cape {
+        let min_8: number[];
+        export { min_8 as min };
+        let max_8: number[];
+        export { max_8 as max };
     }
 }
 export namespace FACE_AREAS {
@@ -164,6 +171,10 @@ export type PartBase = {
      * O jogador pode usar peças de qualquer nível
      */
     tier?: "basic" | "detailed" | "player";
+    /**
+     * tema da peça (os menus podem agrupar por ele): 'modern' = mundo moderno
+     */
+    theme?: "modern";
     /**
      * id da peça mais simples (do mesmo encaixe) de que esta é a versão melhor
      */
@@ -405,7 +416,8 @@ export type MouthPart = PartBase & {
 /**
  * mouth: id da boca a usar; eyes: variação dos olhos; eyesOverride: troca o olho (ex.: 'happy');
  * brow: deslocamento vertical de cada coluna da sobrancelha; lid: 1 = pálpebra meio fechada;
- * flush: rubor forte; blush: liga o rubor
+ * flush: rubor forte; blush: liga o rubor; wink: olho esquerdo fechado;
+ * marks: pixels a mais [x -8..7, y 0..15, 'hex'] (lágrimas, suor), nunca sobre os olhos
  */
 export type ExpressionPart = PartBase & {
     mouth?: (mouthId: string, mouthDef: MouthPart | undefined) => string;
@@ -415,6 +427,8 @@ export type ExpressionPart = PartBase & {
     lid?: 0 | 1;
     flush?: boolean;
     blush?: boolean;
+    wink?: boolean;
+    marks?: Array<[number, number, string]>;
 };
 /**
  * Receita de roupa: campos lidos pelos pintores do tronco, braços e pernas. Tokens de cor: S1/S2 (parte
@@ -461,7 +475,23 @@ export type CapePart = PartBase & {
 export type BodyAccessoryPart = PartBase & {
     draw: (ctx: BodyDrawContext) => void;
 };
-export type PartDefinition = HairPart | HeadAccessoryPart | HeadwearPart | GlassesPart | EarringsPart | EyesPart | EyebrowsPart | MouthPart | ExpressionPart | ClothingPart | WingsPart | TailPart | CapePart | BodyAccessoryPart;
+/**
+ * colors: cores próprias (furColor, furColor2, furMarkColor, furEarColor, furNoseColor e furHornColor trocam);
+ * face: cor de cada célula do rosto (ax 0 = meio … 7 = borda, y 0 = queixo … 15); relief: quanto o focinho sai do
+ * plano do rosto (0..9); coat: cor da camada de pelo nos lados, alto e nuca; hideMouth: boca só na fala (bico);
+ * draw: orelhas, chifres, juba (no modelo do cabelo, por cima dele)
+ */
+export type AnimalHeadPart = PartBase & {
+    colors: Record<"f" | "l" | "m" | "e" | "n" | "h", string>;
+    face?: (ax: number, y: number, x: number) => string;
+    relief?: (ax: number, y: number, x: number) => number;
+    coat?: (x: number, y: number, z: number) => string;
+    hideMouth?: boolean;
+    draw?: (ctx: HeadDrawContext & {
+        animal: Record<string, RGB>;
+    }) => void;
+};
+export type PartDefinition = HairPart | HeadAccessoryPart | HeadwearPart | GlassesPart | EarringsPart | EyesPart | EyebrowsPart | MouthPart | ExpressionPart | ClothingPart | WingsPart | TailPart | CapePart | BodyAccessoryPart | AnimalHeadPart;
 import { getPart } from './store.js';
 import { SLOTS } from './store.js';
 import { SLOT_IDS } from './store.js';

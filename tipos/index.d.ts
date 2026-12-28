@@ -1,6 +1,8 @@
 export { createCharacter } from "./character.js";
 export { loadClipsFromGLB } from "./clipsGLB.js";
 export * from "./weapons/index.js";
+export { EXTRA_PARTS } from "./parts/extraHead.js";
+export { ANIMAL_TAILS } from "./parts/tails.js";
 export { createCharacterLOD } from "./lod.js";
 export { createClipPreloader } from "./clipPreloader.js";
 export { lazyClip } from "guigo-voxel-rig/lazyClips";
@@ -35,7 +37,7 @@ export { createFaceLife, mouthShapesFromText } from "./faceLife.js";
 export { randomNpc, crowd, NPC_RACES, NPC_ROLES } from "./npc.js";
 export { LEGACY_KEYS, LEGACY_VALUES, fromLegacy, legacyValue } from "./legacyConfig.js";
 export { portrait, portraitPNG, portraitBatch, disposePortraits } from "./portrait.js";
-export { MOUTH_SHAPES, SCARS, FACE_PAINTS, buildFace, faceGeometries } from "./face.js";
+export { MOUTH_SHAPES, SCARS, FACE_PAINTS, buildFace, faceGeometries, FUR_FIELDS, animalHeadDef } from "./face.js";
 export { context, torsoMeshes, capePart, legPart, skirtPart, armPart, headPart, faceMesh, hairMesh, wingParts, tailPart, SLOT_BUILDERS, headDrawContext, bodyDrawContext, DIRECT_GEOMETRIES } from "./parts.js";
 export { registerPart, unregisterPart, listParts, getPart, validatePart, normalizeParts, SLOTS, SLOT_IDS, SLOT_BOUNDS, FACE_AREAS, RECIPE_KEYS, PART_TIERS, partTier, partAtTier } from "./parts/registry.js";
 export { characterCache, sharedCharacterCache, cachedGeometries, headContentKey, voxelKey, positionKey, animationClipKey, clipKey, CLIP_CONFIG_FIELDS } from "./characterCache.js";

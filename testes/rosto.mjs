@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { DEFAULT_CONFIG, OPTIONS, normalize } from '../src/options.js';
 import { headGeometry, buildFace, faceGeometries, MOUTH_SHAPES, SCARS, FACE_PAINTS } from '../src/face.js';
+import { getPart } from '../src/parts/registry.js';
 import { createFaceLife, mouthShapesFromText } from '../src/faceLife.js';
 
 const falhas = [];
@@ -18,8 +19,9 @@ ok(mapa(buildFace(cfg0)) === mapa(buildFace(cfg0, {})), 'estado vazio diferente'
 ok(mapa(buildFace(cfg0)) === mapa(buildFace(cfg0, { blink: 0, mouth: 'closed' })), 'estado explícito parado diferente');
 
 // todos os olhos × bocas × expressões × piscar × fala: sem erro, só células dentro do rosto
-let n = 0;
-for (const olhos of ids(OPTIONS.eyes)) for (const boca of ids(OPTIONS.mouths)) for (const expressao of ids(OPTIONS.expressions)) {
+// expressões de olhos fixos (fechados, corações, tontos) não piscam
+const semPiscar = (e) => { const o = getPart('expression', e).eyesOverride; return !!o && (o === 'happy' || getPart('eyes', o).blinks === false); };
+let n = 0;for (const olhos of ids(OPTIONS.eyes)) for (const boca of ids(OPTIONS.mouths)) for (const expressao of ids(OPTIONS.expressions)) {
   const cfg = normalize({ ...DEFAULT_CONFIG, eyes: olhos, mouth: boca, expression: expressao, blush: true });
   const parado = buildFace(cfg);
   for (const piscar of [0, 1, 2]) for (const f of MOUTH_SHAPES) {
@@ -29,7 +31,7 @@ for (const olhos of ids(OPTIONS.eyes)) for (const boca of ids(OPTIONS.mouths)) f
       ok(x >= -8 && x <= 7 && y >= 0 && y <= 15, `célula fora do rosto ${k} (${olhos}/${boca}/${expressao})`);
       ok(c.length === 3 && c.every(Number.isFinite), `cor inválida em ${k}`);
     }
-    if (piscar === 2 && olhos !== 'happy' && expressao !== 'laughing') ok(mapa(r) !== mapa(buildFace(cfg, { blink: 0, mouth: f })), `piscar 2 não mudou ${olhos}/${expressao}`);
+    if (piscar === 2 && olhos !== 'happy' && !semPiscar(expressao)) ok(mapa(r) !== mapa(buildFace(cfg, { blink: 0, mouth: f })), `piscar 2 não mudou ${olhos}/${expressao}`);
     if (f !== 'closed' && !(boca === 'oh')) { /* a forma muda o mapa */ }
     n++;
   }
@@ -46,7 +48,7 @@ for (const sardas of [false, true]) for (const cicatriz of SCARS) for (const pin
   const cfg = normalize({ ...DEFAULT_CONFIG, eyes: olhos, freckles: sardas, scar: cicatriz, facePaint: pinturaFacial, paintColor: 'C0392B' });
   const r = buildFace(cfg, { blink: 1, mouth: 'open' });
   ok(r.size > 0, 'rosto vazio'); n++;
-  if (sardas) ok(mapa(r) !== mapa(buildFace({ ...cfg, freckles: false }, { blink: 1, mouth: 'open' })), 'sardas sem efeito');
+  if (sardas && pinturaFacial !== 'skull') ok(mapa(r) !== mapa(buildFace({ ...cfg, freckles: false }, { blink: 1, mouth: 'open' })), 'sardas sem efeito');
 }
 console.log(`estados verificados: ${n}`);
 

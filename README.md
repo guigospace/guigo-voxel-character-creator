@@ -378,9 +378,32 @@ Hoje têm versões: os cabelos `ponytail` e `long`, o chapéu `wizardHat`, a cap
 Uma peça do jogo com `tier: 'detailed'` e `upgradeOf` entra do mesmo jeito. Regra de desenho: **um destaque por região**
 (cabeça, peito, cintura, saia) e o resto liso. `avaliar/niveis.html` (`npm run montar:niveis`) mostra os três níveis lado a lado.
 
+### Cabeças de animais (furry)
+
+`animalHead` escolhe uma de 20 cabeças: `dog`, `cat`, `mouse`, `fox`, `dragon`, `wolf`, `rabbit`, `bear`, `panda`, `tiger`, `lion`, `cow`,
+`pig`, `deer`, `horse`, `raccoon`, `owl`, `crocodile`, `sheep`, `koala`. O focinho é relevo na malha do rosto: olhos, boca, piscar, fala e
+expressões continuam funcionando na ponta dele. A pelagem substitui a cor da pele no corpo todo. Cores (ausentes ou `''` = as do
+animal): `furColor` (pelagem), `furColor2` (focinho e partes claras), `furMarkColor` (manchas, listras, juba), `furEarColor` (dentro da
+orelha), `furNoseColor`, `furHornColor`. Campos **fora de `DEFAULT_CONFIG`**: configs antigas não mudam.
+
+```js
+createCharacter({ ...DEFAULT_CONFIG, animalHead: 'fox', hair: 'bald', furColor: '4A7BD8', accessories: [ANIMAL_TAILS.fox] });
+```
+
+`ANIMAL_TAILS` diz a cauda de cada animal (o acessório é à parte: dá para trocar ou tirar). As caudas (`src/parts/tails.js`) saem para
+trás e para baixo e nunca chegam à nuca (`npm run testar:caudas`).
+
+### Mundo moderno
+
+Peças com `theme: 'modern'` (`src/parts/modern.js`): roupas, sapatos, luvas, chapéus, óculos e acessórios atuais, num grupo próprio
+do criador, e os conjuntos `street`, `biker`, `office`, `soldier`, `scientist`, `student`, `athlete` e `builder`. O coldre (`holster`), a
+cartucheira (`ammoBelt`) e o colete (`tacticalVest`) já existem à espera das armas de fogo.
+
+Nenhuma peça de `EXTRA_PARTS` (extras, animais e modernas) entra nos sorteios de `randomNpc`, `crowd` ou `randomConfig`.
+
 ### Óculos e brincos
 
-Campos `glasses` (`none`, `round`, `square`, `halfMoon`, `monocle`, `sun`, `eyepatch`) e `glassesColor`; `earrings` (`none`, `hoop`, `stud`,
+Campos `glasses` (`none`, `round`, `square`, `halfMoon`, `monocle`, `sun`, `eyepatch`, `aviator`, `techVisor`) e `glassesColor`; `earrings` (`none`, `hoop`, `stud`,
 `drop`, `many`) e `earringsColor`. Ficam **fora de `DEFAULT_CONFIG`**: ausentes = `none` (cores padrão `2B2B33` e `C9A227`), então `normalize()`
 não acrescenta campos e configs antigas e JSON salvos continuam idênticos; um valor não registrado vira `none`, com aviso. As peças vão para o
 mesmo modelo de voxels do cabelo (`src/facewear.js`, registradas em `parts/builtin.js`), desenhadas depois do chapéu:
@@ -406,6 +429,7 @@ mesmo modelo de voxels do cabelo (`src/facewear.js`, registradas em `parts/built
 
 - `src/`: `options.js` (opções, paletas, raças, conjuntos, `normalize`, `randomConfig`), `legacyConfig.js` (leitura do formato
   antigo da configuração), `face.js` e `faceLife.js` (rosto e vida no rosto), `bust.js`, `head.js` (cabelos, acessórios, chapéus), `facewear.js` (óculos e brincos),
+  `parts/` (registro e desenhos: `detail.js` níveis de detalhe, `extraHead.js`, `extraClothes.js`, `extraFace.js`, `tails.js`, `animalHeads.js`, `modern.js`),
   `clothing.js`, `parts.js` (construtores de cada parte), `character.js` (montagem, `createCharacter`), `npc.js` (`randomNpc`, `crowd`),
   `portrait.js` (retratos), `characterCache.js` (cache por parte e clipes compartilhados), `lod.js` (`createCharacterLOD`), `animations/` (`base.js` com `clip()`, `registerClips` e os clipes básicos; `actions.js`; `weapons.js`)
   e `weapons/` (arquétipos, registro e as 10 armas básicas).

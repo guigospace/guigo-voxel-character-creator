@@ -10,6 +10,7 @@
 // normalize(config antiga) === normalize(config nova), com a config nova feita pelo código novo.
 //
 //   node testes/compatibilidade.mjs [--lib caminho]
+import { CAUDAS_ANTIGAS } from './caudas_antigas.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { lerArgs, carregar, PASTA_TESTES, resumoObjeto, resumoClipe, resumoNumeros, formatarTempo, ant } from './comum.mjs';
@@ -31,6 +32,8 @@ const completa = (c) => {
 
 const ARMA_ANTIGA = Object.fromEntries(Object.entries(LEGACY_VALUES.weapon).map(([a, n]) => [n, a]));
 
+// as caudas de antes foram redesenhadas (src/parts/tails.js): aqui valem os desenhos antigos
+for (const [id, draw] of Object.entries(CAUDAS_ANTIGAS)) P.registerPart('tail', { ...P.getPart('tail', id), draw });
 function resumo(cfg, bake, expressao, nomes) {
   const avisos = [];
   const orig = console.warn; console.warn = (m) => avisos.push(String(m));
@@ -68,7 +71,8 @@ for (const role of P.NPC_ROLES) nova(`npc:papel:${ant('role', role)}`, P.randomN
 P.crowd(12, 'vila').forEach((c, i) => nova(`npc:multidao:${i}`, c));
 for (let s = 41; s <= 60; s++) nova(`aleatorio:${s}`, P.randomConfig(s));
 // as versões em níveis de detalhe (parts/detail.js) não existiam no formato antigo: não há com o que comparar
-const semAntiga = (c) => { const n = P.normalize(c.cfg); return ['hair', 'headwear', 'top', 'bottom', 'shoes', 'gloves'].some((k) => P.getPart(k, n[k])?.upgradeOf); };
+const EXTRA = new Set(P.EXTRA_PARTS.map(([s, d]) => s + '/' + d.id));
+const semAntiga = (c) => { const n = P.normalize(c.cfg); return c.id?.startsWith('personagem:extra:') || ['expression', 'mouth', 'hair', 'headwear', 'top', 'bottom', 'shoes', 'gloves'].some((k) => EXTRA.has(k + '/' + n[k])) || ['hair', 'headwear', 'top', 'bottom', 'shoes', 'gloves'].some((k) => P.getPart(k, n[k])?.upgradeOf); };
 for (const [id, c] of novas) if (semAntiga(c)) novas.delete(id);
 const totalNovas = novas.size;
 

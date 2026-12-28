@@ -22,11 +22,13 @@ export function headGeometry(face, skin, bake) {
     for (const p of pts) { P.push(p[0] * S, p[1] * S, p[2] * S); N.push(...n); C.push(c[0] * f, c[1] * f, c[2] * f); }
     if (pts.length === 4) I.push(base, base + 1, base + 2, base, base + 2, base + 3); else I.push(base, base + 1, base + 2);
   };
+  // cabeça de animal (buildFace): a cor da pelagem no lugar da pele e o focinho em relevo na frente
+  const relief = /** @type {any} */ (face).relief;
+  if (relief) skin = relief.skin;
   const shade = (y) => y < 2 ? darken(skin, 0.93) : skin;
   const nz = (x, y, z) => bake ? 1 + (hash(x, y, z, 11) * 2 - 1) * bake : 1;
   // frente e trás
   for (const side of [1, -1]) {
-    const z = side * HZ;
     for (let y = 0; y < 16; y++) {
       let x = -8;
       while (x < 8) {
@@ -35,16 +37,29 @@ export function headGeometry(face, skin, bake) {
         const n = inside.filter(Boolean).length;
         if (n < 3) { x++; continue; }
         const c = (side > 0 && face.get(x + ',' + y)) || shade(y);
+        const lift = relief && side > 0 ? relief.depth(x, y) : 0, z = side * (HZ + lift);
         if (n === 3) { quad(cs.filter((_, i) => inside[i]).map(([a, b]) => [a, b, z]), [0, 0, side], c, nz(x, y, side)); x++; continue; }
         let w = 1;
         if (!bake) while (x + w < 8) {
           const c2 = (side > 0 && face.get((x + w) + ',' + y)) || shade(y);
           const ok = [[x + w + 1, y], [x + w + 1, y + 1]].every(([a, b]) => inHead(a, b));
-          if (c2 !== c || !ok) break; w++;
+          if (c2 !== c || !ok || (relief && side > 0 && relief.depth(x + w, y) !== lift)) break; w++;
         }
         quad([[x, y, z], [x + w, y, z], [x + w, y + 1, z], [x, y + 1, z]], [0, 0, side], c, nz(x, y, side));
         x += w;
       }
+    }
+  }
+  // paredes do focinho: onde uma célula está à frente da vizinha
+  if (relief) for (let y = 0; y < 16; y++) for (let x = -8; x < 8; x++) {
+    const d = relief.depth(x, y);
+    if (!d) continue;
+    const c = relief.color(x, y);
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const e = relief.depth(x + dx, y + dy);
+      if (e >= d) continue;
+      const a = dx > 0 ? x + 1 : x, b = dy > 0 ? y + 1 : y, z1 = HZ + e, z2 = HZ + d;
+      quad(dx ? [[a, y, z1], [a, y + 1, z1], [a, y + 1, z2], [a, y, z2]] : [[x, b, z1], [x + 1, b, z1], [x + 1, b, z2], [x, b, z2]], [dx, dy, 0], c, nz(x, y, d));
     }
   }
   // laterais, topo, base (inteiros; com 'bake', célula a célula)
@@ -154,8 +169,37 @@ const SPEECH = {
   open:      [[-1, 2, 'S'], [0, 2, 'S'], [-1, 1, 'e'], [0, 1, 'e'], [-1, 0, 'l'], [0, 0, 'l']],
   o:           [[-1, 2, 'e'], [0, 2, 'e'], [-1, 1, 'e'], [0, 1, 'e'], [-1, 0, 'm'], [0, 0, 'm']],
 };
-export const SCARS = ['none', 'eye', 'cheek', 'chin'];
-export const FACE_PAINTS = ['none', 'tribal', 'band', 'dots', 'stripes'];
+/** Cicatrizes e pinturas faciais: [id, nome], para os menus. */
+export const SCAR_OPTIONS = [['none', 'Nenhuma'], ['eye', 'No olho'], ['cheek', 'Bochecha'], ['chin', 'Queixo'],
+  ['cross', 'Em X'], ['nose', 'Sobre o nariz'], ['brow', 'Na sobrancelha'], ['claw', 'Garras'], ['burn', 'Queimadura']];
+export const FACE_PAINT_OPTIONS = [['none', 'Nenhuma'], ['tribal', 'Tribal'], ['band', 'Faixa'], ['dots', 'Pontos'], ['stripes', 'Riscas'],
+  ['whiskers', 'Bigodes de gato'], ['star', 'Estrela'], ['half', 'Meio rosto'], ['skull', 'Caveira'], ['harlequin', 'Arlequim']];
+export const SCARS = SCAR_OPTIONS.map(([id]) => id);
+export const FACE_PAINTS = FACE_PAINT_OPTIONS.map(([id]) => id);
+
+// ---------------- cabeça de animal (encaixe animalHead, parts/animalHeads.js) ----------------
+/** Campos de cor da pelagem → código usado nos desenhos. Vazio ou ausente = a cor do próprio animal. */
+export const FUR_FIELDS = { furColor: 'f', furColor2: 'l', furMarkColor: 'm', furEarColor: 'e', furNoseColor: 'n', furHornColor: 'h' };
+/** Definição da cabeça de animal escolhida, ou null (cabeça comum). */
+export function animalHeadDef(cfg) {
+  const d = cfg.animalHead && cfg.animalHead !== 'none' ? getPart('animalHead', cfg.animalHead) : null;
+  return d && d.id !== 'none' ? d : null;
+}
+/** Cores de uma cabeça de animal: as da configuração, ou as do animal. */
+export function animalColors(cfg, def) {
+  const A = {};
+  for (const [field, k] of Object.entries(FUR_FIELDS)) A[k] = color(cfg[field] || def.colors[k]);
+  A.d = darken(A.f, 0.7); A.w = color('F6F2E8');
+  return A;
+}
+/** A configuração com a pelagem no lugar da pele (a mesma, sem cabeça de animal). */
+export function furConfig(cfg) {
+  const def = animalHeadDef(cfg);
+  return def ? { ...cfg, skin: cfg.furColor || def.colors.f } : cfg;
+}
+const furAx = (x) => (x < 0 ? -1 - x : x);   // 0 no meio … 7 na borda
+/** Quantos voxels o focinho sai do plano do rosto em cada célula. */
+export const animalDepth = (def) => (x, y) => (def.relief && x >= -8 && x < 8 && y >= 0 && y < 16 ? def.relief(furAx(x), y, x) || 0 : 0);
 
 /** Definição da expressão da configuração (a padrão, 'neutral', se não estiver registrada). */
 export const expressionDef = (cfg) => partOrFallback('expression', cfg.expression) || {};
@@ -204,7 +248,14 @@ function lid(rows, blink, def) {
  */
 export function buildFace(cfg, state = {}) {
   const { blink, mouth: mouthShape } = normalizeState(cfg, state);
+  const animal = animalHeadDef(cfg);
+  if (animal) cfg = furConfig(cfg);
   const r = new Map(), skin = color(cfg.skin), iris = color(cfg.eyeColor), hairCol = color(cfg.hairColor);
+  if (animal) {   // pelagem por baixo do rosto e o focinho
+    const A = animalColors(cfg, animal), code = (x, y) => animal.face(furAx(x), y, x) || 'f';
+    for (let y = 0; y < 16; y++) for (let x = -8; x < 8; x++) { const c = code(x, y); if (c !== 'f') r.set(x + ',' + y, A[c]); }
+    /** @type {any} */ (r).relief = { key: animal.id, skin, depth: animalDepth(animal), color: (x, y) => A[code(x, y)] };
+  }
   const ex = expressionDef(cfg);
   const o = eyeDef(cfg);
   const extra = {};
@@ -228,12 +279,15 @@ export function buildFace(cfg, state = {}) {
   for (const { i, row } of lids.rows) row.forEach((ch, j) => {
     if (ch === '.') return;
     const y = o.y - i;
-    r.set((-6 + j) + ',' + y, pal[ch]); r.set((5 - j) + ',' + y, palL[ch]);
+    r.set((-6 + j) + ',' + y, pal[ch]); if (!ex.wink) r.set((5 - j) + ',' + y, palL[ch]);
     eyes.add((-6 + j) + ',' + y); eyes.add((5 - j) + ',' + y);
   });
+  if (ex.wink) for (const { i, row } of lid(rows, 2, o).rows) row.forEach((ch, j) => { if (ch !== '.') r.set((5 - j) + ',' + (o.y - i), palL[ch]); });   // olho esquerdo fechado
+  const muzzle = animal && /** @type {any} */ (r).relief;
+  if (muzzle) for (const k of eyes) { const [x, y] = k.split(',').map(Number); if (muzzle.depth(x, y)) r.set(k, muzzle.color(x, y)); }   // o focinho fica na frente do canto do olho
   if (o.lash && ex.eyes !== 'angry' && ex.eyes !== 'sad') {
     const yc = o.y - lids.top;
-    for (const x of [-7, 6]) { r.set(x + ',' + yc, pal.L); r.set(x + ',' + (yc + 1), pal.L); eyes.add(x + ',' + yc); eyes.add(x + ',' + (yc + 1)); }
+    for (const x of ex.wink ? [-7] : [-7, 6]) { r.set(x + ',' + yc, pal.L); r.set(x + ',' + (yc + 1), pal.L); eyes.add(x + ',' + yc); eyes.add(x + ',' + (yc + 1)); }
   }
   const brow = darken(mix(hairCol, [0.05, 0.03, 0.02], 0.4), 0.9);
   const browBase = o.browY ?? (o.y >= 8 ? 10 : 9);
@@ -260,6 +314,18 @@ export function buildFace(cfg, state = {}) {
     }
     case 'dots': dab(mirror([[-7, 4], [-6, 2], [-4, 2]]).concat([[-1, 12], [0, 12]]), paint); break;
     case 'stripes': dab(mirror([[-6, bottom - 1], [-6, bottom - 2], [-6, bottom - 3], [-4, bottom - 1], [-4, bottom - 2]]).filter(([, y]) => y >= 1), paint); break;
+    case 'whiskers': dab(mirror([[-8, 4], [-7, 3], [-6, 3], [-8, 1], [-7, 1], [-6, 1]]).concat([[-1, 4], [0, 4]]), paint); break;
+    case 'star': dab([[5, 4], [4, 3], [5, 3], [6, 3], [5, 2], [4, 1], [6, 1]], paint); break;
+    case 'half': for (let y = 0; y < 16; y++) for (let x = 0; x < 8; x++) if (free(x, y)) r.set(x + ',' + y, paint); break;
+    case 'harlequin': dab(mirror([[-5, bottom - 1], [-4, bottom - 1], [-5, bottom - 2], [-4, bottom - 2], [-5, bottom - 3], [-5, o.y + 3], [-4, o.y + 3], [-5, o.y + 4], [-4, o.y + 4], [-5, o.y + 5]]).filter(([, y]) => y >= 0), paint); break;
+    case 'skull': {   // rosto todo pintado, órbitas escuras, nariz e dentes
+      const dark = darken(paint, 0.12);
+      for (let y = 0; y < 16; y++) for (let x = -8; x < 8; x++) if (free(x, y)) {
+        const ax = x < 0 ? -1 - x : x, socket = ((ax - 3.5) / 3.6) ** 2 + ((y - (o.y - 1.5)) / 3.4) ** 2 < 1;
+        r.set(x + ',' + y, socket || (ax === 0 && (y === 3 || y === 4)) || (y <= 1 && ax >= 2 && ax <= 5 && ax % 2 === 1) ? dark : paint);
+      }
+      break;
+    }
   }
   // cicatriz
   const scarKind = cfg.scar === true ? 'eye' : cfg.scar;
@@ -267,12 +333,20 @@ export function buildFace(cfg, state = {}) {
   if (scarKind === 'eye') for (const [x, y] of [[4, o.y + 1], [4, o.y], [3, o.y - 1], [3, o.y - 2], [2, o.y - 3]]) r.set(x + ',' + y, scarColor);
   else if (scarKind === 'cheek') dab([[-7, 4], [-6, 3], [-5, 2], [-4, 1]], scarColor);
   else if (scarKind === 'chin') dab([[3, 2], [3, 1], [3, 0]], scarColor);
+  else if (scarKind === 'cross') dab([[-7, 4], [-5, 4], [-6, 3], [-7, 2], [-5, 2]], scarColor);
+  else if (scarKind === 'nose') dab([[-4, 4], [-3, 4], [-2, 4], [-1, 4], [0, 4], [1, 4], [2, 4], [3, 4], [-2, 5], [1, 3]], scarColor);
+  else if (scarKind === 'brow') dab([[-6, o.y + 5], [-6, o.y + 4], [-5, o.y + 3], [-5, o.y + 2], [-4, o.y + 1]], scarColor);
+  else if (scarKind === 'claw') dab([[3, 3], [3, 2], [4, 1], [5, 3], [5, 2], [6, 1], [7, 3], [7, 2]], scarColor);
+  else if (scarKind === 'burn') { const b = mix(skin, '8A3428', 0.62), b2 = mix(b, skin, 0.4);
+    for (let y = 1; y < 11; y++) for (let x = 3; x < 8; x++) if (free(x, y) && x + (hash(x, y, 4) - 0.5) * 2.4 > 4.4 + Math.abs(y - 5) * 0.35) r.set(x + ',' + y, hash(x, y, 8) > 0.6 ? b2 : b); }
+  // lágrimas, suor… da expressão
+  if (ex.marks) for (const [x, y, c] of ex.marks) if (free(x, y)) r.set(x + ',' + y, color(c));
   // boca (por último: nunca é coberta por detalhes)
   const bc = { m: darken(mix(skin, 'A0403C', 0.6), 0.9), e: [0.12, 0.02, 0.02], l: color('D9666E'), d: [0.95, 0.95, 0.92], g: [0.05, 0.035, 0.05] };
   const mouthName = ex.mouth ? ex.mouth(cfg.mouth, getPart('mouth', cfg.mouth)) : cfg.mouth;
   const mouthDef = getPart('mouth', mouthName);
   const base = (mouthDef || partOrFallback('mouth', mouthName)).pixels;
-  if (mouthShape === 'closed') { for (const [x, y, t] of base) r.set(x + ',' + y, bc[t]); }
+  if (mouthShape === 'closed') { if (!(animal && animal.hideMouth)) for (const [x, y, t] of base) r.set(x + ',' + y, bc[t]); }
   else {
     // mantém os cantos/presas da boca atual (fora das 2 colunas centrais) e abre o meio
     for (const [x, y, t] of base) if (x < -1 || x > 0) r.set(x + ',' + y, bc[t]);

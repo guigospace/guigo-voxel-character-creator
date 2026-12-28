@@ -30,7 +30,7 @@
   .bt{background:#3a2d1e;border:1px solid #6a5032;color:var(--txt);border-radius:7px;padding:8px 6px;cursor:pointer;font-weight:600;font-size:13px}
   .bt:hover{background:#4a3926} .bt.ouro{background:#6b4f1c;border-color:var(--ouro)}
   #vista{position:relative}
-  #barra{position:absolute;top:12px;left:50%;transform:translateX(-50%);display:flex;gap:6px;background:#0008;padding:6px;border-radius:10px}
+  #barra{position:absolute;top:12px;left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100% - 24px);gap:6px;background:#0008;padding:6px;border-radius:10px}
   #info{position:absolute;bottom:12px;right:14px;color:#fff;font:12px monospace;text-shadow:0 1px 2px #000;text-align:right}
   canvas{display:block}
 </style>
@@ -51,6 +51,16 @@
       <div id="bustoBox"><div class="rot">Tamanho do busto</div><div class="grade" id="bust"></div></div>
       <div class="rot">Cor da pele</div><div class="cores" id="skin"></div>
     </div></details>
+    <details open><summary>Cabeça de animal</summary><div class="sec"><div class="grade" id="animalHead"></div>
+      <div id="peloBox">
+        <div class="sub" style="margin-top:8px">A pelagem cobre o corpo todo. A primeira amostra de cada cor volta para a do animal.</div>
+        <div class="rot">Pelagem</div><div class="cores" id="furColor"></div>
+        <div class="rot">Focinho e partes claras</div><div class="cores" id="furColor2"></div>
+        <div class="rot">Manchas, listras, juba e pontas</div><div class="cores" id="furMarkColor"></div>
+        <div class="rot">Dentro da orelha</div><div class="cores" id="furEarColor"></div>
+        <div class="rot">Nariz</div><div class="cores" id="furNoseColor"></div>
+        <div class="rot">Chifres</div><div class="cores" id="furHornColor"></div>
+      </div></div></details>
     <details open><summary>Cabelo</summary><div class="sec"><div class="grade" id="hair"></div>
       <div class="rot">Cor</div><div class="cores" id="hairColor"></div>
       <div class="rot">Cor das pontas (degradê)</div><div class="cores" id="hairColor2"></div>
@@ -103,8 +113,8 @@
       <div class="sub" id="avisoArmas" style="margin-top:8px"></div>
     </div></details>
     <details><summary>Acessórios</summary><div class="sec"><div class="grade" id="accessories"></div>
-      <div class="rot">Cor (chifres, asas)</div><div class="cores" id="accessoryColor"></div>
-      <div class="rot">Segunda cor (chifre esquerdo dos chifres curvos)</div><div class="cores" id="accessoryColor2"></div></div></details>
+      <div class="rot">Cor principal (chifres, antenas, contorno das asas)</div><div class="cores" id="accessoryColor"></div>
+      <div class="rot">Segunda cor (flor, laço, asas, mochila… e o chifre esquerdo dos curvos)</div><div class="cores" id="accessoryColor2"></div></div></details>
   </div>
   <div id="vista">
     <div id="barra"></div>
@@ -197,10 +207,12 @@ function tocar(n, imediato) {
 // ---------- controles ----------
 const $ = (id) => document.getElementById(id);
 // nivel(id) → 'basic' | 'detailed' | 'player': separa os botões por nível de detalhe (o jogador pode usar todos)
-const NIVEIS = { basic: 'Simples', detailed: 'Detalhados (também em NPCs)', player: 'Exclusivos do jogador' };
+const NIVEIS = { basic: 'Simples', detailed: 'Detalhados (também em NPCs)', player: 'Exclusivos do jogador', modern: 'Mundo moderno' };
+// o tema vem antes do nível: as peças modernas ficam num grupo só delas
+const grupoDe = (encaixe) => (v) => getPart(encaixe === 'accessories' ? accessorySlot(v) : encaixe, v)?.theme || partTier(encaixe, v);
 function grupoOpcoes(id, lista, chave, multi = false, nivel = null) {
   const el = $(id); el.innerHTML = '';
-  if (nivel) lista = PART_TIERS.flatMap((t) => lista.filter(([v]) => nivel(v) === t));   // estável dentro do nível
+  if (nivel) lista = [...PART_TIERS, 'modern'].flatMap((t) => lista.filter(([v]) => nivel(v) === t));   // estável dentro do nível
   const varios = nivel && new Set(lista.map(([v]) => nivel(v))).size > 1;
   let anterior = null;
   for (const [v, rot] of lista) {
@@ -256,27 +268,44 @@ document.querySelectorAll('#racas .op').forEach(b => b.onclick = () => {
 grupoOpcoes('height', OPTIONS.heights, 'height');
 grupoOpcoes('width', OPTIONS.widths, 'width');
 grupoOpcoes('bust', OPTIONS.busts, 'bust');
-grupoOpcoes('hair', OPTIONS.hair, 'hair', false, (v) => partTier('hair', v));
+grupoOpcoes('hair', OPTIONS.hair, 'hair', false, grupoDe('hair'));
 grupoOpcoes('expression', OPTIONS.expressions, 'expression');
 grupoOpcoes('eyes', OPTIONS.eyes, 'eyes');
 grupoOpcoes('brows', OPTIONS.brows, 'brows');
 grupoOpcoes('mouth', OPTIONS.mouths, 'mouth');
-grupoOpcoes('scar', [['none', 'Nenhuma'], ['eye', 'No olho'], ['cheek', 'Bochecha'], ['chin', 'Queixo']], 'scar');
-grupoOpcoes('facePaint', [['none', 'Nenhuma'], ['tribal', 'Tribal'], ['band', 'Faixa'], ['dots', 'Pontos'], ['stripes', 'Riscas']], 'facePaint');
+grupoOpcoes('scar', OPTIONS.scars, 'scar');
+grupoOpcoes('facePaint', OPTIONS.facePaints, 'facePaint');
+grupoOpcoes('animalHead', OPTIONS.animalHeads, 'animalHead');
+// trocar de animal volta às cores próprias dele; sai de careca e volta com o cabelo que tinha
+let cabeloAntes = '';
+document.querySelectorAll('#animalHead .op').forEach(b => b.onclick = () => {
+  const era = animalHeadDef(cfg), novo = b.dataset.v;
+  if (!era && novo !== 'none') { cabeloAntes = cfg.hair; cfg.hair = 'bald'; }
+  else if (era && novo === 'none' && cfg.hair === 'bald' && cabeloAntes) cfg.hair = cabeloAntes;
+  // cada animal traz a cauda dele (dá para trocar ou tirar em Acessórios)
+  const semCauda = cfg.accessories.filter((a) => accessorySlot(a) !== 'tail');
+  if (novo !== 'none') cfg.accessories = [...semCauda, ANIMAL_TAILS[novo]];
+  else if (era && cfg.accessories.includes(ANIMAL_TAILS[era.id])) cfg.accessories = semCauda;
+  for (const k of Object.keys(FUR_FIELDS)) delete cfg[k];
+  if (novo === 'none') delete cfg.animalHead; else cfg.animalHead = novo;
+  sincronizar(); aplicar();
+});
+const PELOS = ['F4EFE8', 'E6CB8A', 'D9742C', 'A8693C', '7A4E30', '3A2618', 'B4AEAA', '6C7380', '2A2A30', 'F2AEAA', '3F8F62', '4A7BD8', '8A5AB8', 'B53A2E'];
+for (const k of Object.keys(FUR_FIELDS)) grupoCores(k, PELOS, k, true);
 grupoOpcoes('glasses', OPTIONS.glasses, 'glasses');
 grupoOpcoes('earrings', OPTIONS.earrings, 'earrings');
-grupoOpcoes('top', OPTIONS.tops, 'top', false, (v) => partTier('top', v));
-grupoOpcoes('bottom', OPTIONS.bottoms, 'bottom', false, (v) => partTier('bottom', v));
-grupoOpcoes('shoes', OPTIONS.shoes, 'shoes', false, (v) => partTier('shoes', v));
-grupoOpcoes('gloves', OPTIONS.gloves, 'gloves', false, (v) => partTier('gloves', v));
-grupoOpcoes('headwear', OPTIONS.headwear, 'headwear', false, (v) => partTier('headwear', v));
-grupoOpcoes('outfit', OPTIONS.outfits, 'outfit', false, (v) => OUTFITS[v].tier || 'basic');
+grupoOpcoes('top', OPTIONS.tops, 'top', false, grupoDe('top'));
+grupoOpcoes('bottom', OPTIONS.bottoms, 'bottom', false, grupoDe('bottom'));
+grupoOpcoes('shoes', OPTIONS.shoes, 'shoes', false, grupoDe('shoes'));
+grupoOpcoes('gloves', OPTIONS.gloves, 'gloves', false, grupoDe('gloves'));
+grupoOpcoes('headwear', OPTIONS.headwear, 'headwear', false, grupoDe('headwear'));
+grupoOpcoes('outfit', OPTIONS.outfits, 'outfit', false, (v) => OUTFITS[v].theme || OUTFITS[v].tier || 'basic');
 document.querySelectorAll('#outfit .op').forEach(b => b.onclick = () => {
   const r = outfit(b.dataset.v), acc = new Set((cfg.accessories || []).filter(a => accessorySlot(a) !== 'cape' && a !== 'quiver'));
   if (r._cape) acc.add(r._cape === true ? 'cape' : r._cape); if (r._quiver) acc.add('quiver'); delete r._cape; delete r._quiver;
   cfg = { ...cfg, ...r, accessories: [...acc] }; sincronizar(); aplicar();
 });
-grupoOpcoes('accessories', OPTIONS.accessories, 'accessories', true, (v) => partTier('accessories', v));
+grupoOpcoes('accessories', OPTIONS.accessories, 'accessories', true, grupoDe('accessories'));
 // armas: a lista vem do registro (inclui armas personalizadas registradas, como a espada flamejante)
 const armasDaMao = (lado) => [['', 'Nenhuma'], ...listWeapons().filter(a => ARCHETYPES[a.archetype].allowedHands.includes(lado)).map(a => [a.id, a.name])];
 for (const [L, lado] of [['D', 'right'], ['E', 'left']]) {
@@ -301,7 +330,7 @@ grupoCores('eyeColor2', PALETTES.eyes, 'eyeColor2', true);
 grupoCores('hairColor2', PALETTES.hair, 'hairColor2', true);
 grupoCores('streakColor', ['E8E8EE', 'C9C9D2', '2B1E1A', 'D84A8A', '4A7BD8', 'C9A15A'], 'streakColor', true);
 grupoCores('paintColor', ['B53A2E', '1E1E24', 'E8E2D0', '2F4F8F', '3F7D3A', 'C9A227', '6E2C8A', 'D86A2A'], 'paintColor');
-for (const k of ['topColor1', 'topColor2', 'bottomColor1', 'bottomColor2', 'shoeColor', 'gloveColor', 'headwearColor1', 'headwearColor2']) grupoCores(k, PALETTES.clothes, k);
+for (const k of ['topColor1', 'topColor2', 'bottomColor1', 'bottomColor2', 'shoeColor', 'gloveColor', 'headwearColor1', 'headwearColor2']) grupoCores(k, [...PALETTES.clothes, '3E5F8A', '1E1E24', 'F2F1EC', '6B7048', 'D9742C', 'F2B8C6'], k);   // as da paleta e as das roupas modernas
 grupoCores('accessoryColor', ['3A2A3A', '2B1E2A', 'E8D8C0', 'A8E6FF', 'F2B8E6', 'C8F0A0', '7A1A1F', '4A4A5A'], 'accessoryColor');
 grupoCores('glassesColor', ['2B2B33', '1E1E24', 'C9A227', 'B9C1CA', '7A1A1F', '2F4F8F', '6B4423', 'EFE9DC'], 'glassesColor');
 grupoCores('earringsColor', ['C9A227', 'B9C1CA', 'B87333', 'EFE9DC', '7A1A1F', '2F4F8F', '3F7D3A', '2B2B33'], 'earringsColor');
@@ -327,16 +356,17 @@ function sincronizar() {
   $('bustoBox').style.display = cfg.breasts ? '' : 'none'; marcar('hair', cfg.hair);
   marcar('eyes', cfg.eyes); marcar('mouth', cfg.mouth); marcar('glasses', cfg.glasses || 'none'); marcar('earrings', cfg.earrings || 'none'); marcar('accessories', cfg.accessories);
   marcar('scar', cfg.scar || 'none'); marcar('facePaint', cfg.facePaint || 'none');
+  const animal = animalHeadDef(cfg); marcar('animalHead', animal ? animal.id : 'none'); $('peloBox').style.display = animal ? '' : 'none';
   marcar('expression', cfg.expression || 'neutral'); marcar('brows', cfg.brows || 'thin');
   for (const k of ['top', 'bottom', 'shoes', 'gloves', 'headwear', 'outfit', 'rightWeapon', 'leftWeapon']) marcar(k, cfg[k] || '');
   const avisos = []; weaponsInHands(cfg, avisos); $('avisoArmas').textContent = avisos.join(' · ');
   // Defender só com escudo; Mirar só com arco ou besta
   const tem = (id) => [cfg.rightWeapon, cfg.leftWeapon].some(x => x && weaponDefinition(x)?.archetype === id);
   for (const [v, ok] of [['Block', tem('shield')], ['Aim', tem('bow') || tem('crossbow')]]) { const b = document.querySelector(`#barra .op[data-v="${v}"]`); if (b) b.style.display = ok ? '' : 'none'; }
-  for (const k of ['skin', 'hairColor', 'hairColor2', 'streakColor', 'eyeColor', 'eyeColor2', 'paintColor', 'accessoryColor', 'accessoryColor2', 'glassesColor', 'earringsColor', 'topColor1', 'topColor2', 'bottomColor1', 'bottomColor2', 'shoeColor', 'gloveColor', 'headwearColor1', 'headwearColor2', 'rightWeaponColor1', 'rightWeaponColor2', 'leftWeaponColor1', 'leftWeaponColor2']) {
+  for (const k of [...Object.keys(FUR_FIELDS), 'skin', 'hairColor', 'hairColor2', 'streakColor', 'eyeColor', 'eyeColor2', 'paintColor', 'accessoryColor', 'accessoryColor2', 'glassesColor', 'earringsColor', 'topColor1', 'topColor2', 'bottomColor1', 'bottomColor2', 'shoeColor', 'gloveColor', 'headwearColor1', 'headwearColor2', 'rightWeaponColor1', 'rightWeaponColor2', 'leftWeaponColor1', 'leftWeaponColor2']) {
     const v = String(cfg[k] || '').toUpperCase();
     document.querySelectorAll('#' + k + ' .amostra').forEach(a => a.classList.toggle('on', a.dataset.v.toUpperCase() === v));
-    const inp = document.querySelector('#' + k + ' input'); if (inp) inp.value = '#' + (v || '000000');
+    const inp = document.querySelector('#' + k + ' input'); if (inp) inp.value = '#' + (v || (animal && FUR_FIELDS[k] && animal.colors[FUR_FIELDS[k]]) || '000000');
   }
   $('breasts').checked = !!cfg.breasts; $('blush').checked = !!cfg.blush; $('freckles').checked = !!cfg.freckles; $('name').value = cfg.name || '';
 }

@@ -1,4 +1,13 @@
 export function headGeometry(face: any, skin: any, bake: any): THREE.BufferGeometry<THREE.NormalBufferAttributes, THREE.BufferGeometryEventMap>;
+/** Definição da cabeça de animal escolhida, ou null (cabeça comum). */
+export function animalHeadDef(cfg: any): any;
+/** Cores de uma cabeça de animal: as da configuração, ou as do animal. */
+export function animalColors(cfg: any, def: any): {
+    d: number[];
+    w: number[];
+};
+/** A configuração com a pelagem no lugar da pele (a mesma, sem cabeça de animal). */
+export function furConfig(cfg: any): any;
 /** Normaliza o estado: piscar 0|1|2 (olhos que já são fechados, blinks: false, ignoram) e boca em MOUTH_SHAPES. */
 export function normalizeState(cfg: any, state?: {}): {
     blink: number;
@@ -206,8 +215,20 @@ export namespace EXPRESSIONS {
 }
 /** Formas da boca durante a fala (além de 'fechada', que é a boca da config/expressão). */
 export const MOUTH_SHAPES: string[];
+/** Cicatrizes e pinturas faciais: [id, nome], para os menus. */
+export const SCAR_OPTIONS: string[][];
+export const FACE_PAINT_OPTIONS: string[][];
 export const SCARS: string[];
 export const FACE_PAINTS: string[];
+export namespace FUR_FIELDS {
+    let furColor: string;
+    let furColor2: string;
+    let furMarkColor: string;
+    let furEarColor: string;
+    let furNoseColor: string;
+    let furHornColor: string;
+}
+export function animalDepth(def: any): (x: any, y: any) => any;
 export function expressionDef(cfg: any): any;
 export function eyeStyle(cfg: any): any;
 export function eyeDef(cfg: any): any;

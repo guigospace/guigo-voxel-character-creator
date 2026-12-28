@@ -71,7 +71,8 @@ import { partOrFallback, accessorySlot, isPackagePart } from './parts/store.js';
  */
 export const PART_GROUPS = {
   body: ['height', 'width', 'breasts', 'bust', 'skin'],
-  head: ['hair', 'hairColor', 'hairColor2', 'streakColor', 'headwear', 'headwearColor1', 'headwearColor2', 'glasses', 'glassesColor', 'earrings', 'earringsColor'],
+  head: ['hair', 'hairColor', 'hairColor2', 'streakColor', 'headwear', 'headwearColor1', 'headwearColor2', 'glasses', 'glassesColor', 'earrings', 'earringsColor',
+    'animalHead', 'furColor', 'furColor2', 'furMarkColor', 'furEarColor', 'furNoseColor', 'furHornColor'],   // refazem tudo (a pelagem cobre o corpo)
   face: ['expression', 'eyes', 'eyeColor', 'eyeColor2', 'brows', 'mouth', 'blush', 'freckles', 'scar', 'facePaint', 'paintColor'],
   top: ['top', 'topColor1', 'topColor2'],
   bottom: ['bottom', 'bottomColor1', 'bottomColor2'],

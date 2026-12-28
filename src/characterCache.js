@@ -68,6 +68,7 @@ function bustCells(tx0, tx1, z0, tL, size, frontColor) {
 export function headContentKey(face, skin, bake = 0) {
   const h = contentHasher();
   for (const [k, c] of face) h.str(k).num(c[0]).num(c[1]).num(c[2]).item();
+  if (/** @type {any} */ (face).relief) h.str('relevo:' + /** @type {any} */ (face).relief.key).item();
   h.num(skin[0]).num(skin[1]).num(skin[2]).num(bake || 0).str('cabeca').item();
   return 'h:' + h.key();
 }

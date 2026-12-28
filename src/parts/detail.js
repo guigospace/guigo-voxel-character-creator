@@ -16,12 +16,12 @@ import { cellInHead, HZ } from '../face.js';
 export const DETAIL_PARTS = [];
 const dtAdd = (slot, def) => { DETAIL_PARTS.push([slot, def]); };
 
-const DT_GOLD = 'D9AE3C', DT_WHITE = 'EFE9DC', DT_LEATHER = '7A4E28';
-const dtLight = (c, t) => mix(c, 'FFFFFF', t);
+export const DT_GOLD = 'D9AE3C', DT_WHITE = 'EFE9DC', DT_LEATHER = '7A4E28';
+export const dtLight = (c, t) => mix(c, 'FFFFFF', t);
 
 // ---------------- cabelo: tons ----------------
 /** Poucos tons: 5 faixas de altura, com a borda desencontrada por mecha, e 2 brilhos de mecha. */
-function dtMidTone(cfg) {
+export function dtMidTone(cfg) {
   const base = color(cfg.hairColor), tips = cfg.hairColor2 ? color(cfg.hairColor2) : darken(base, 0.62);
   const bands = [dtLight(base, 0.13), base, mix(base, tips, 0.32), mix(base, tips, 0.65), mix(base, tips, 0.92)];
   const tones = [1, 0.9].map((k) => bands.map((c) => darken(c, k)));
@@ -30,16 +30,16 @@ function dtMidTone(cfg) {
     return tones[lock & 1][b];
   };
 }
-const dtLock = (x, z) => (Math.abs(x + 0.5) > 8 ? 60 + Math.floor((z + 42) / 3) : Math.floor((x + 41) / 3));
+export const dtLock = (x, z) => (Math.abs(x + 0.5) > 8 ? 60 + Math.floor((z + 42) / 3) : Math.floor((x + 41) / 3));
 
-function dtShell(H, paint, cond, g = 1) {
+export function dtShell(H, paint, cond, g = 1) {
   for (let x = -10 - g; x < 10 + g; x++) for (let y = -1; y < 18 + g; y++) for (let z = -HZ - g - 1; z < HZ + g + 1; z++) {
     if (cellInHead(x, y, z) || !(headSdf(x, y, z, 8 + g, 8 + g, 7 + g, 4 + g) <= 0 || touchesHead(x, y, z))) continue;
     if (cond(x, y, z)) H.set(x, y, z, paint(x, y, z));
   }
 }
 /** Franja em duas camadas: [x0, largura, ponta]. */
-function dtBangs(H, paint, locks, layer = 3) {
+export function dtBangs(H, paint, locks, layer = 3) {
   locks.forEach(([x0, w, b], i) => {
     for (let x = x0; x < x0 + w; x++) {
       for (let y = b; y < 17; y++) H.set(x, y, HZ, paint(x, y, HZ, i));
@@ -47,11 +47,11 @@ function dtBangs(H, paint, locks, layer = 3) {
     }
   });
 }
-const DT_BANGS = [[-8, 2, 4], [-6, 2, 9], [-4, 2, 11], [-2, 2, 9], [0, 2, 7], [2, 2, 11], [4, 2, 9], [6, 2, 4]];
+export const DT_BANGS = [[-8, 2, 4], [-6, 2, 9], [-4, 2, 11], [-2, 2, 9], [0, 2, 7], [2, 2, 11], [4, 2, 9], [6, 2, 4]];
 const DT_BANGS_FINE = [[-8, 1, 2], [-7, 1, 4], [-6, 1, 8], [-5, 2, 11], [-3, 1, 10], [-2, 1, 8], [-1, 1, 6], [0, 1, 8], [1, 2, 11], [3, 1, 10], [4, 1, 9], [5, 1, 10], [6, 1, 4], [7, 1, 2]];
 
 /** Mechas da frente, caindo sobre os ombros (blocos retos nos NPCs, onda no jogador). */
-function dtFrontLocks(H, paint, end, wavy) {
+export function dtFrontLocks(H, paint, end, wavy) {
   for (const s of [-1, 1]) for (let y = end; y < 11; y++) {
     const off = wavy ? Math.round(Math.sin(y * 0.45) * 1.2) : y < 0 ? 1 : 0, w = y > 2 ? 3 : y > end + 2 ? 2 : 1;
     for (let k = 0; k < w; k++) for (let z = y < 1 ? 5 : 2; z < HZ + 1; z++) {   // embaixo, à frente do ombro
@@ -60,7 +60,7 @@ function dtFrontLocks(H, paint, end, wavy) {
     }
   }
 }
-function dtBow(H, c, y, z, big) {
+export function dtBow(H, c, y, z, big) {
   const d = darken(c, 0.72), l = dtLight(c, 0.15);
   for (const s of [-1, 1]) {
     const b = (x0, x1, y0, y1, z0, z1, k) => H.box(s < 0 ? -x1 : x0, y0, z0, s < 0 ? -x0 : x1, y1, z1, k);
@@ -70,7 +70,7 @@ function dtBow(H, c, y, z, big) {
   }
   H.box(-1, y, z - 1, 1, y + 3, z + 2, l);
 }
-const DT_COVER = (x, y, z) => y >= 12 || (z <= 0 && y >= 0) || ((x <= -9 || x >= 8) && y >= 1);
+export const DT_COVER = (x, y, z) => y >= 12 || (z <= 0 && y >= 0) || ((x <= -9 || x >= 8) && y >= 1);
 
 dtAdd('hair', { id: 'ponytailLayered', name: 'Rabo de cavalo em camadas', tier: 'detailed', upgradeOf: 'ponytail', draw({ voxels: H, cfg }) {
   const tone = dtMidTone(cfg), paint = (x, y, z) => tone(dtLock(x, z), y);
@@ -149,13 +149,13 @@ dtAdd('hair', { id: 'longBraided', name: 'Longo com trança', tier: 'player', up
 // ---------------- roupas: ajudas ----------------
 /** Roupa cujo desenho depende do corpo já montado (o validador chama com o modelo vazio: nada a fazer). */
 const dtClothing = (slot, def) => dtAdd(slot, { ...def, draw: (c) => { if (c.voxels.cells.size) def.draw(c); } });
-function dtBounds(V) {
+export function dtBounds(V) {
   const b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
   for (const { x, y, z } of V.cells.values()) [x, y, z].forEach((v, i) => { b[i] = Math.min(b[i], v); b[i + 3] = Math.max(b[i + 3], v + 1); });
   return { x0: b[0], y0: b[1], z0: b[2], x1: b[3], y1: b[4], z1: b[5] };
 }
 /** Limites de cada fileira da saia. */
-function dtRows(V) {
+export function dtRows(V) {
   const r = new Map();
   for (const { x, y, z } of V.cells.values()) {
     const e = r.get(y) || r.set(y, { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 }).get(y);
@@ -164,7 +164,7 @@ function dtRows(V) {
   return r;
 }
 /** Pregas verticais (juntam na vertical) e barras. bands: [altura a partir da barra, cor] */
-function dtPleats(V, c, width, bands) {
+export function dtPleats(V, c, width, bands) {
   const rows = dtRows(V), y0 = Math.min(...rows.keys()), dk = darken(c, 0.8);
   V.paint((x, y, z) => {
     for (const [h, k] of bands) if (y - y0 === h) return k;

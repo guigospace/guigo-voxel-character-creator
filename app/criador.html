@@ -30,7 +30,7 @@
   .bt{background:#3a2d1e;border:1px solid #6a5032;color:var(--txt);border-radius:7px;padding:8px 6px;cursor:pointer;font-weight:600;font-size:13px}
   .bt:hover{background:#4a3926} .bt.ouro{background:#6b4f1c;border-color:var(--ouro)}
   #vista{position:relative}
-  #barra{position:absolute;top:12px;left:50%;transform:translateX(-50%);display:flex;gap:6px;background:#0008;padding:6px;border-radius:10px}
+  #barra{position:absolute;top:12px;left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100% - 24px);gap:6px;background:#0008;padding:6px;border-radius:10px}
   #info{position:absolute;bottom:12px;right:14px;color:#fff;font:12px monospace;text-shadow:0 1px 2px #000;text-align:right}
   canvas{display:block}
 </style>
@@ -51,6 +51,16 @@
       <div id="bustoBox"><div class="rot">Tamanho do busto</div><div class="grade" id="bust"></div></div>
       <div class="rot">Cor da pele</div><div class="cores" id="skin"></div>
     </div></details>
+    <details open><summary>Cabeça de animal</summary><div class="sec"><div class="grade" id="animalHead"></div>
+      <div id="peloBox">
+        <div class="sub" style="margin-top:8px">A pelagem cobre o corpo todo. A primeira amostra de cada cor volta para a do animal.</div>
+        <div class="rot">Pelagem</div><div class="cores" id="furColor"></div>
+        <div class="rot">Focinho e partes claras</div><div class="cores" id="furColor2"></div>
+        <div class="rot">Manchas, listras, juba e pontas</div><div class="cores" id="furMarkColor"></div>
+        <div class="rot">Dentro da orelha</div><div class="cores" id="furEarColor"></div>
+        <div class="rot">Nariz</div><div class="cores" id="furNoseColor"></div>
+        <div class="rot">Chifres</div><div class="cores" id="furHornColor"></div>
+      </div></div></details>
     <details open><summary>Cabelo</summary><div class="sec"><div class="grade" id="hair"></div>
       <div class="rot">Cor</div><div class="cores" id="hairColor"></div>
       <div class="rot">Cor das pontas (degradê)</div><div class="cores" id="hairColor2"></div>
@@ -103,8 +113,8 @@
       <div class="sub" id="avisoArmas" style="margin-top:8px"></div>
     </div></details>
     <details><summary>Acessórios</summary><div class="sec"><div class="grade" id="accessories"></div>
-      <div class="rot">Cor (chifres, asas)</div><div class="cores" id="accessoryColor"></div>
-      <div class="rot">Segunda cor (chifre esquerdo dos chifres curvos)</div><div class="cores" id="accessoryColor2"></div></div></details>
+      <div class="rot">Cor principal (chifres, antenas, contorno das asas)</div><div class="cores" id="accessoryColor"></div>
+      <div class="rot">Segunda cor (flor, laço, asas, mochila… e o chifre esquerdo dos curvos)</div><div class="cores" id="accessoryColor2"></div></div></details>
   </div>
   <div id="vista">
     <div id="barra"></div>
@@ -3199,7 +3209,7 @@ function fromLegacy(cfg) {
  * não existe (`fallback`) e o que precisa ser remontado quando a peça muda (`rebuilds`: malhas/ossos),
  * para a futura troca de equipamento.
  * @typedef {'hair' | 'headAccessory' | 'headwear' | 'eyes' | 'eyebrows' | 'mouth' | 'expression' |
- *   'glasses' | 'earrings' | 'top' | 'bottom' | 'shoes' | 'gloves' | 'wings' | 'tail' | 'cape' | 'bodyAccessory'} PartSlot
+ *   'glasses' | 'earrings' | 'top' | 'bottom' | 'shoes' | 'gloves' | 'wings' | 'tail' | 'cape' | 'bodyAccessory' | 'animalHead'} PartSlot
  */
 
 /**
@@ -3231,6 +3241,8 @@ const SLOTS = {
   tail:          { key: 'accessories', multi: true, options: 'accessories', rebuilds: ['Rabo'], label: 'Rabo' },
   cape:          { key: 'accessories', multi: true, options: 'accessories', rebuilds: ['Capa'], label: 'Capa' },
   bodyAccessory: { key: 'accessories', multi: true, options: 'accessories', rebuilds: ['Tronco'], label: 'Acessório do corpo' },
+  // cabeça de animal: a pelagem vira a cor do corpo todo
+  animalHead:    { key: 'animalHead', multi: false, fallback: 'none', options: 'animalHeads', rebuilds: ['Quadril'], label: 'Cabeça de animal' },
 };
 const SLOT_IDS = /** @type {PartSlot[]} */ (Object.keys(SLOTS));
 
@@ -3380,9 +3392,14 @@ const OPTIONS = {
   /** @returns {Array<[string, string]>} */ get earrings() { return partOptions('earrings'); },
   /** @returns {Array<[string, string]>} acessórios de todos os encaixes (cabeça, asas, rabo, capa, corpo) */
   get accessories() { return partOptions('accessories'); },
+  /** @returns {Array<[string, string]>} cabeças de animais */ get animalHeads() { return partOptions('animalHead'); },
+  /** @returns {Array<[string, string]>} */ get scars() { return /** @type {any} */ (SCAR_OPTIONS); },
+  /** @returns {Array<[string, string]>} */ get facePaints() { return /** @type {any} */ (FACE_PAINT_OPTIONS); },
   outfits: [['adventurer', 'Aventureira'], ['peasant', 'Camponês'], ['knight', 'Cavaleiro'], ['mage', 'Mago'],
     ['rogue', 'Ladino'], ['dress', 'Vestido'], ['barbarian', 'Bárbaro'], ['cleric', 'Clérigo'], ['noble', 'Nobre'], ['hunter', 'Caçador'], ['gothic', 'Gótica'],
-    ['adventurerDetailed', 'Aventureira detalhada'], ['mageDetailed', 'Mago detalhado'], ['adventurerPlayer', 'Aventureira completa'], ['magePlayer', 'Mago completo']],
+    ['adventurerDetailed', 'Aventureira detalhada'], ['mageDetailed', 'Mago detalhado'], ['adventurerPlayer', 'Aventureira completa'], ['magePlayer', 'Mago completo'],
+    // mundo moderno
+    ['street', 'Urbano'], ['biker', 'Motoqueiro'], ['office', 'Executivo'], ['soldier', 'Soldado'], ['scientist', 'Cientista'], ['student', 'Estudante'], ['athlete', 'Esportista'], ['builder', 'Construção']],
   heights: [['short', 'Baixa'], ['medium', 'Média'], ['tall', 'Alta']],
   widths: [['narrow', 'Estreita'], ['medium', 'Média'], ['wide', 'Larga']],
   busts: [['small', 'Pequeno'], ['medium', 'Médio'], ['large', 'Grande']],
@@ -3413,6 +3430,15 @@ const OUTFITS = {
   mageDetailed: { P: '5B3A8E', Q: 'C9A227', top: ['robeBrooch', 'P', 'Q'], bottom: ['panelSkirt', 'P', 'Q'], shoes: ['shoes', '3A2E28'], gloves: ['none'], headwear: ['buckledHat', 'P', 'Q'], tier: 'detailed', upgradeOf: 'mage' },
   adventurerPlayer: { P: '3F7D3A', Q: 'A8282C', top: ['tunicWide', 'P', 'Q'], bottom: ['layeredSkirt', 'P', '4A3B33'], shoes: ['cuffedBoots', '8B5A2B'], gloves: ['bracers', '8B5A2B'], headwear: ['none'], cape: 'wideCape', tier: 'player', upgradeOf: 'adventurer' },
   magePlayer: { P: '5B3A8E', Q: 'C9A227', top: ['robeOpen', 'P', 'Q'], bottom: ['openRobeSkirt', 'P', 'Q'], shoes: ['shoes', '3A2E28'], gloves: ['none'], headwear: ['featherHat', 'P', 'Q'], tier: 'player', upgradeOf: 'mage' },
+  // mundo moderno (parts/modern.js)
+  street: { P: '3B3F4A', Q: 'E8E2D0', top: ['hoodie', 'P', 'Q'], bottom: ['jeans', '3E5F8A', '2B2B33'], shoes: ['sneakers', 'A8282C'], gloves: ['none'], headwear: ['baseballCap', 'A8282C', '2B2B33'], theme: 'modern' },
+  biker: { P: '2B2B33', Q: 'E8E2D0', top: ['bikerJacket', 'P', 'Q'], bottom: ['rippedJeans', '35445A', '1E1E24'], shoes: ['combatBoots', '2A2422'], gloves: ['fingerless', '2B2B33'], headwear: ['none'], theme: 'modern' },
+  office: { P: '2F3A52', Q: 'A8282C', top: ['suit', 'P', 'Q'], bottom: ['dressPants', 'P', '1E1E24'], shoes: ['dressShoes', '3A2418'], gloves: ['wristwatch', '6B4423'], headwear: ['none'], theme: 'modern' },
+  soldier: { P: '6B7048', Q: '8F8A62', top: ['tacticalVest', 'P', 'Q'], bottom: ['camoPants', '7A7D52', '4A3B33'], shoes: ['combatBoots', '4A3B33'], gloves: ['tacticalGloves', '3A3D34'], headwear: ['tacticalHelmet', 'P', '3A3D34'], theme: 'modern' },
+  scientist: { P: 'F2F1EC', Q: '5E8FB5', top: ['labCoat', 'P', 'Q'], bottom: ['dressPants', '4A4F5A', '2B2B33'], shoes: ['dressShoes', '2B2B33'], gloves: ['none'], headwear: ['none'], theme: 'modern' },
+  student: { P: '2F4F8F', Q: 'A8282C', top: ['sailor', 'P', 'Q'], bottom: ['schoolSkirt', 'P', 'C0392B'], shoes: ['highTops', '2B2B33'], gloves: ['none'], headwear: ['none'], theme: 'modern' },
+  athlete: { P: '1F6F6A', Q: 'F2F1EC', top: ['trackJacket', 'P', 'Q'], bottom: ['trackPants', '2B2B33', 'Q'], shoes: ['sneakers', 'D9742C'], gloves: ['none'], headwear: ['none'], theme: 'modern' },
+  builder: { P: 'B5482A', Q: '2B2B33', top: ['plaidShirt', 'P', 'Q'], bottom: ['cargoPants', '8A6E48', '4A3324'], shoes: ['laceBoots', '8B5A2B'], gloves: ['leather', 'C9A15A'], headwear: ['hardHat', 'E8B923', '3A3D44'], theme: 'modern' },
 };
 /**
  * A versão de um conjunto num nível de detalhe, ou o próprio se não houver.
@@ -3503,7 +3529,8 @@ function measurements(cfg) {
 
 // opções novas que ficam fora dos sorteios (randomConfig, NPCs): sementes já usadas continuam dando o mesmo personagem.
 // Nas peças, quem decide é o campo `random` de cada definição (randomOptions); esta lista vale para os conjuntos.
-const EXCLUDED_FROM_RANDOM = new Set(['voluminous', 'cross', 'wide', 'gothic', 'adventurerDetailed', 'mageDetailed', 'adventurerPlayer', 'magePlayer']);
+const EXCLUDED_FROM_RANDOM = new Set(['voluminous', 'cross', 'wide', 'gothic', 'adventurerDetailed', 'mageDetailed', 'adventurerPlayer', 'magePlayer',
+  'street', 'biker', 'office', 'soldier', 'scientist', 'student', 'athlete', 'builder']);
 
 // Personagens prontos (configs completas, como um JSON salvo)
 const CHARACTERS = {
@@ -3550,11 +3577,13 @@ function headGeometry(face, skin, bake) {
     for (const p of pts) { P.push(p[0] * S, p[1] * S, p[2] * S); N.push(...n); C.push(c[0] * f, c[1] * f, c[2] * f); }
     if (pts.length === 4) I.push(base, base + 1, base + 2, base, base + 2, base + 3); else I.push(base, base + 1, base + 2);
   };
+  // cabeça de animal (buildFace): a cor da pelagem no lugar da pele e o focinho em relevo na frente
+  const relief = /** @type {any} */ (face).relief;
+  if (relief) skin = relief.skin;
   const shade = (y) => y < 2 ? darken(skin, 0.93) : skin;
   const nz = (x, y, z) => bake ? 1 + (hash(x, y, z, 11) * 2 - 1) * bake : 1;
   // frente e trás
   for (const side of [1, -1]) {
-    const z = side * HZ;
     for (let y = 0; y < 16; y++) {
       let x = -8;
       while (x < 8) {
@@ -3563,16 +3592,29 @@ function headGeometry(face, skin, bake) {
         const n = inside.filter(Boolean).length;
         if (n < 3) { x++; continue; }
         const c = (side > 0 && face.get(x + ',' + y)) || shade(y);
+        const lift = relief && side > 0 ? relief.depth(x, y) : 0, z = side * (HZ + lift);
         if (n === 3) { quad(cs.filter((_, i) => inside[i]).map(([a, b]) => [a, b, z]), [0, 0, side], c, nz(x, y, side)); x++; continue; }
         let w = 1;
         if (!bake) while (x + w < 8) {
           const c2 = (side > 0 && face.get((x + w) + ',' + y)) || shade(y);
           const ok = [[x + w + 1, y], [x + w + 1, y + 1]].every(([a, b]) => inHead(a, b));
-          if (c2 !== c || !ok) break; w++;
+          if (c2 !== c || !ok || (relief && side > 0 && relief.depth(x + w, y) !== lift)) break; w++;
         }
         quad([[x, y, z], [x + w, y, z], [x + w, y + 1, z], [x, y + 1, z]], [0, 0, side], c, nz(x, y, side));
         x += w;
       }
+    }
+  }
+  // paredes do focinho: onde uma célula está à frente da vizinha
+  if (relief) for (let y = 0; y < 16; y++) for (let x = -8; x < 8; x++) {
+    const d = relief.depth(x, y);
+    if (!d) continue;
+    const c = relief.color(x, y);
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const e = relief.depth(x + dx, y + dy);
+      if (e >= d) continue;
+      const a = dx > 0 ? x + 1 : x, b = dy > 0 ? y + 1 : y, z1 = HZ + e, z2 = HZ + d;
+      quad(dx ? [[a, y, z1], [a, y + 1, z1], [a, y + 1, z2], [a, y, z2]] : [[x, b, z1], [x + 1, b, z1], [x + 1, b, z2], [x, b, z2]], [dx, dy, 0], c, nz(x, y, d));
     }
   }
   // laterais, topo, base (inteiros; com 'bake', célula a célula)
@@ -3682,8 +3724,37 @@ const SPEECH = {
   open:      [[-1, 2, 'S'], [0, 2, 'S'], [-1, 1, 'e'], [0, 1, 'e'], [-1, 0, 'l'], [0, 0, 'l']],
   o:           [[-1, 2, 'e'], [0, 2, 'e'], [-1, 1, 'e'], [0, 1, 'e'], [-1, 0, 'm'], [0, 0, 'm']],
 };
-const SCARS = ['none', 'eye', 'cheek', 'chin'];
-const FACE_PAINTS = ['none', 'tribal', 'band', 'dots', 'stripes'];
+/** Cicatrizes e pinturas faciais: [id, nome], para os menus. */
+const SCAR_OPTIONS = [['none', 'Nenhuma'], ['eye', 'No olho'], ['cheek', 'Bochecha'], ['chin', 'Queixo'],
+  ['cross', 'Em X'], ['nose', 'Sobre o nariz'], ['brow', 'Na sobrancelha'], ['claw', 'Garras'], ['burn', 'Queimadura']];
+const FACE_PAINT_OPTIONS = [['none', 'Nenhuma'], ['tribal', 'Tribal'], ['band', 'Faixa'], ['dots', 'Pontos'], ['stripes', 'Riscas'],
+  ['whiskers', 'Bigodes de gato'], ['star', 'Estrela'], ['half', 'Meio rosto'], ['skull', 'Caveira'], ['harlequin', 'Arlequim']];
+const SCARS = SCAR_OPTIONS.map(([id]) => id);
+const FACE_PAINTS = FACE_PAINT_OPTIONS.map(([id]) => id);
+
+// ---------------- cabeça de animal (encaixe animalHead, parts/animalHeads.js) ----------------
+/** Campos de cor da pelagem → código usado nos desenhos. Vazio ou ausente = a cor do próprio animal. */
+const FUR_FIELDS = { furColor: 'f', furColor2: 'l', furMarkColor: 'm', furEarColor: 'e', furNoseColor: 'n', furHornColor: 'h' };
+/** Definição da cabeça de animal escolhida, ou null (cabeça comum). */
+function animalHeadDef(cfg) {
+  const d = cfg.animalHead && cfg.animalHead !== 'none' ? getPart('animalHead', cfg.animalHead) : null;
+  return d && d.id !== 'none' ? d : null;
+}
+/** Cores de uma cabeça de animal: as da configuração, ou as do animal. */
+function animalColors(cfg, def) {
+  const A = {};
+  for (const [field, k] of Object.entries(FUR_FIELDS)) A[k] = color(cfg[field] || def.colors[k]);
+  A.d = darken(A.f, 0.7); A.w = color('F6F2E8');
+  return A;
+}
+/** A configuração com a pelagem no lugar da pele (a mesma, sem cabeça de animal). */
+function furConfig(cfg) {
+  const def = animalHeadDef(cfg);
+  return def ? { ...cfg, skin: cfg.furColor || def.colors.f } : cfg;
+}
+const furAx = (x) => (x < 0 ? -1 - x : x);   // 0 no meio … 7 na borda
+/** Quantos voxels o focinho sai do plano do rosto em cada célula. */
+const animalDepth = (def) => (x, y) => (def.relief && x >= -8 && x < 8 && y >= 0 && y < 16 ? def.relief(furAx(x), y, x) || 0 : 0);
 
 /** Definição da expressão da configuração (a padrão, 'neutral', se não estiver registrada). */
 const expressionDef = (cfg) => partOrFallback('expression', cfg.expression) || {};
@@ -3732,7 +3803,14 @@ function lid(rows, blink, def) {
  */
 function buildFace(cfg, state = {}) {
   const { blink, mouth: mouthShape } = normalizeState(cfg, state);
+  const animal = animalHeadDef(cfg);
+  if (animal) cfg = furConfig(cfg);
   const r = new Map(), skin = color(cfg.skin), iris = color(cfg.eyeColor), hairCol = color(cfg.hairColor);
+  if (animal) {   // pelagem por baixo do rosto e o focinho
+    const A = animalColors(cfg, animal), code = (x, y) => animal.face(furAx(x), y, x) || 'f';
+    for (let y = 0; y < 16; y++) for (let x = -8; x < 8; x++) { const c = code(x, y); if (c !== 'f') r.set(x + ',' + y, A[c]); }
+    /** @type {any} */ (r).relief = { key: animal.id, skin, depth: animalDepth(animal), color: (x, y) => A[code(x, y)] };
+  }
   const ex = expressionDef(cfg);
   const o = eyeDef(cfg);
   const extra = {};
@@ -3756,12 +3834,15 @@ function buildFace(cfg, state = {}) {
   for (const { i, row } of lids.rows) row.forEach((ch, j) => {
     if (ch === '.') return;
     const y = o.y - i;
-    r.set((-6 + j) + ',' + y, pal[ch]); r.set((5 - j) + ',' + y, palL[ch]);
+    r.set((-6 + j) + ',' + y, pal[ch]); if (!ex.wink) r.set((5 - j) + ',' + y, palL[ch]);
     eyes.add((-6 + j) + ',' + y); eyes.add((5 - j) + ',' + y);
   });
+  if (ex.wink) for (const { i, row } of lid(rows, 2, o).rows) row.forEach((ch, j) => { if (ch !== '.') r.set((5 - j) + ',' + (o.y - i), palL[ch]); });   // olho esquerdo fechado
+  const muzzle = animal && /** @type {any} */ (r).relief;
+  if (muzzle) for (const k of eyes) { const [x, y] = k.split(',').map(Number); if (muzzle.depth(x, y)) r.set(k, muzzle.color(x, y)); }   // o focinho fica na frente do canto do olho
   if (o.lash && ex.eyes !== 'angry' && ex.eyes !== 'sad') {
     const yc = o.y - lids.top;
-    for (const x of [-7, 6]) { r.set(x + ',' + yc, pal.L); r.set(x + ',' + (yc + 1), pal.L); eyes.add(x + ',' + yc); eyes.add(x + ',' + (yc + 1)); }
+    for (const x of ex.wink ? [-7] : [-7, 6]) { r.set(x + ',' + yc, pal.L); r.set(x + ',' + (yc + 1), pal.L); eyes.add(x + ',' + yc); eyes.add(x + ',' + (yc + 1)); }
   }
   const brow = darken(mix(hairCol, [0.05, 0.03, 0.02], 0.4), 0.9);
   const browBase = o.browY ?? (o.y >= 8 ? 10 : 9);
@@ -3788,6 +3869,18 @@ function buildFace(cfg, state = {}) {
     }
     case 'dots': dab(mirror([[-7, 4], [-6, 2], [-4, 2]]).concat([[-1, 12], [0, 12]]), paint); break;
     case 'stripes': dab(mirror([[-6, bottom - 1], [-6, bottom - 2], [-6, bottom - 3], [-4, bottom - 1], [-4, bottom - 2]]).filter(([, y]) => y >= 1), paint); break;
+    case 'whiskers': dab(mirror([[-8, 4], [-7, 3], [-6, 3], [-8, 1], [-7, 1], [-6, 1]]).concat([[-1, 4], [0, 4]]), paint); break;
+    case 'star': dab([[5, 4], [4, 3], [5, 3], [6, 3], [5, 2], [4, 1], [6, 1]], paint); break;
+    case 'half': for (let y = 0; y < 16; y++) for (let x = 0; x < 8; x++) if (free(x, y)) r.set(x + ',' + y, paint); break;
+    case 'harlequin': dab(mirror([[-5, bottom - 1], [-4, bottom - 1], [-5, bottom - 2], [-4, bottom - 2], [-5, bottom - 3], [-5, o.y + 3], [-4, o.y + 3], [-5, o.y + 4], [-4, o.y + 4], [-5, o.y + 5]]).filter(([, y]) => y >= 0), paint); break;
+    case 'skull': {   // rosto todo pintado, órbitas escuras, nariz e dentes
+      const dark = darken(paint, 0.12);
+      for (let y = 0; y < 16; y++) for (let x = -8; x < 8; x++) if (free(x, y)) {
+        const ax = x < 0 ? -1 - x : x, socket = ((ax - 3.5) / 3.6) ** 2 + ((y - (o.y - 1.5)) / 3.4) ** 2 < 1;
+        r.set(x + ',' + y, socket || (ax === 0 && (y === 3 || y === 4)) || (y <= 1 && ax >= 2 && ax <= 5 && ax % 2 === 1) ? dark : paint);
+      }
+      break;
+    }
   }
   // cicatriz
   const scarKind = cfg.scar === true ? 'eye' : cfg.scar;
@@ -3795,12 +3888,20 @@ function buildFace(cfg, state = {}) {
   if (scarKind === 'eye') for (const [x, y] of [[4, o.y + 1], [4, o.y], [3, o.y - 1], [3, o.y - 2], [2, o.y - 3]]) r.set(x + ',' + y, scarColor);
   else if (scarKind === 'cheek') dab([[-7, 4], [-6, 3], [-5, 2], [-4, 1]], scarColor);
   else if (scarKind === 'chin') dab([[3, 2], [3, 1], [3, 0]], scarColor);
+  else if (scarKind === 'cross') dab([[-7, 4], [-5, 4], [-6, 3], [-7, 2], [-5, 2]], scarColor);
+  else if (scarKind === 'nose') dab([[-4, 4], [-3, 4], [-2, 4], [-1, 4], [0, 4], [1, 4], [2, 4], [3, 4], [-2, 5], [1, 3]], scarColor);
+  else if (scarKind === 'brow') dab([[-6, o.y + 5], [-6, o.y + 4], [-5, o.y + 3], [-5, o.y + 2], [-4, o.y + 1]], scarColor);
+  else if (scarKind === 'claw') dab([[3, 3], [3, 2], [4, 1], [5, 3], [5, 2], [6, 1], [7, 3], [7, 2]], scarColor);
+  else if (scarKind === 'burn') { const b = mix(skin, '8A3428', 0.62), b2 = mix(b, skin, 0.4);
+    for (let y = 1; y < 11; y++) for (let x = 3; x < 8; x++) if (free(x, y) && x + (hash(x, y, 4) - 0.5) * 2.4 > 4.4 + Math.abs(y - 5) * 0.35) r.set(x + ',' + y, hash(x, y, 8) > 0.6 ? b2 : b); }
+  // lágrimas, suor… da expressão
+  if (ex.marks) for (const [x, y, c] of ex.marks) if (free(x, y)) r.set(x + ',' + y, color(c));
   // boca (por último: nunca é coberta por detalhes)
   const bc = { m: darken(mix(skin, 'A0403C', 0.6), 0.9), e: [0.12, 0.02, 0.02], l: color('D9666E'), d: [0.95, 0.95, 0.92], g: [0.05, 0.035, 0.05] };
   const mouthName = ex.mouth ? ex.mouth(cfg.mouth, getPart('mouth', cfg.mouth)) : cfg.mouth;
   const mouthDef = getPart('mouth', mouthName);
   const base = (mouthDef || partOrFallback('mouth', mouthName)).pixels;
-  if (mouthShape === 'closed') { for (const [x, y, t] of base) r.set(x + ',' + y, bc[t]); }
+  if (mouthShape === 'closed') { if (!(animal && animal.hideMouth)) for (const [x, y, t] of base) r.set(x + ',' + y, bc[t]); }
   else {
     // mantém os cantos/presas da boca atual (fora das 2 colunas centrais) e abre o meio
     for (const [x, y, t] of base) if (x < -1 || x > 0) r.set(x + ',' + y, bc[t]);
@@ -4268,7 +4369,7 @@ const HEAD_SPACE = { HW, HC, CH, HZ, cellInHead, touchesHead, headSdf, inBangs }
 //    fora do cabelo (até 3 camadas), visível mesmo com cabelo longo.
 
 /** Chapéus que escondem os óculos (cobrem as laterais do rosto). */
-const GLASSES_HIDDEN_BY = new Set(['helmet', 'hood']);
+const GLASSES_HIDDEN_BY = new Set(['helmet', 'hood', 'motoHelmet']);
 /** Camada dos óculos: uma à frente do rosto (o rosto é o plano z = 7). */
 const GLASSES_Z = 8;
 
@@ -4743,6 +4844,7 @@ function limitLegs(clip, character) {
  * @property {'basic' | 'detailed' | 'player'} [tier] nível de detalhe (padrão 'basic'): 'detailed' = versão para NPCs com
  *   `detail: 'detailed'`; 'player' = exclusiva do jogador e de personagens importantes (não pode ter `random`).
  *   O jogador pode usar peças de qualquer nível
+ * @property {'modern'} [theme] tema da peça (os menus podem agrupar por ele): 'modern' = mundo moderno
  * @property {string} [upgradeOf] id da peça mais simples (do mesmo encaixe) de que esta é a versão melhor
  * @property {boolean} [menu] false = não aparece nos menus (ex.: bocas que só as expressões usam)
  */
@@ -4864,11 +4966,13 @@ function limitLegs(clip, character) {
  * @typedef {PartBase & {
  *   mouth?: (mouthId: string, mouthDef: MouthPart | undefined) => string,
  *   eyes?: 'noBottom' | 'angry' | 'sad', eyesOverride?: string,
- *   brow?: (column: number) => number, lid?: 0 | 1, flush?: boolean, blush?: boolean
+ *   brow?: (column: number) => number, lid?: 0 | 1, flush?: boolean, blush?: boolean,
+ *   wink?: boolean, marks?: Array<[number, number, string]>
  * }} ExpressionPart
  *   mouth: id da boca a usar; eyes: variação dos olhos; eyesOverride: troca o olho (ex.: 'happy');
  *   brow: deslocamento vertical de cada coluna da sobrancelha; lid: 1 = pálpebra meio fechada;
- *   flush: rubor forte; blush: liga o rubor
+ *   flush: rubor forte; blush: liga o rubor; wink: olho esquerdo fechado;
+ *   marks: pixels a mais [x -8..7, y 0..15, 'hex'] (lágrimas, suor), nunca sobre os olhos
  */
 /**
  * Receita de roupa: campos lidos pelos pintores do tronco, braços e pernas. Tokens de cor: S1/S2 (parte
@@ -4905,8 +5009,20 @@ function limitLegs(clip, character) {
  * @typedef {PartBase & { draw: (ctx: BodyDrawContext) => void }} BodyAccessoryPart
  */
 /**
+ * Cabeça de animal: o rosto (olhos, boca, expressões, fala) continua sendo o do personagem. Códigos de cor: f pelagem,
+ * l clara, m manchas, e dentro da orelha, n nariz, h chifres, d pelagem escura, w branco.
+ * @typedef {PartBase & { colors: Record<'f'|'l'|'m'|'e'|'n'|'h', string>,
+ *   face?: (ax: number, y: number, x: number) => string, relief?: (ax: number, y: number, x: number) => number,
+ *   coat?: (x: number, y: number, z: number) => string, hideMouth?: boolean,
+ *   draw?: (ctx: HeadDrawContext & { animal: Record<string, RGB> }) => void }} AnimalHeadPart
+ *   colors: cores próprias (furColor, furColor2, furMarkColor, furEarColor, furNoseColor e furHornColor trocam);
+ *   face: cor de cada célula do rosto (ax 0 = meio … 7 = borda, y 0 = queixo … 15); relief: quanto o focinho sai do
+ *   plano do rosto (0..9); coat: cor da camada de pelo nos lados, alto e nuca; hideMouth: boca só na fala (bico);
+ *   draw: orelhas, chifres, juba (no modelo do cabelo, por cima dele)
+ */
+/**
  * @typedef {HairPart | HeadAccessoryPart | HeadwearPart | GlassesPart | EarringsPart | EyesPart | EyebrowsPart | MouthPart | ExpressionPart |
- *   ClothingPart | WingsPart | TailPart | CapePart | BodyAccessoryPart} PartDefinition
+ *   ClothingPart | WingsPart | TailPart | CapePart | BodyAccessoryPart | AnimalHeadPart} PartDefinition
  */
 
 // ---------------------------------------------------------------------------------------
@@ -4917,6 +5033,7 @@ const SLOT_BOUNDS = {
   hair:          { min: [-24, -28, -22], max: [24, 32, 18] },
   headAccessory: { min: [-16, -8, -14], max: [16, 26, 12] },
   headwear:      { min: [-20, -6, -22], max: [20, 36, 16] },
+  animalHead:    { min: [-18, -8, -18], max: [18, 32, 18] },
   glasses:       { min: [-16, -8, -14], max: [16, 26, 12] },
   earrings:      { min: [-18, -8, -14], max: [18, 26, 12] },
   wings:         { min: [-24, -18, -6], max: [24, 18, 6] },
@@ -5104,6 +5221,17 @@ function validatePart(slot, def) {
       if (d.eyesOverride !== undefined && typeof d.eyesOverride !== 'string') errors.push('eyesOverride tem de ser o id de um olho');
       if (d.brow !== undefined && (!isFn(d.brow) || !Number.isFinite(d.brow(0)))) errors.push('brow tem de ser uma função (coluna) => deslocamento');
       if (d.lid !== undefined && d.lid !== 0 && d.lid !== 1) errors.push('lid: use 0 ou 1');
+      if (d.marks !== undefined && (!Array.isArray(d.marks) || d.marks.some((p) => !Array.isArray(p) || !isInt(p[0]) || !isInt(p[1]) || p[0] < -8 || p[0] > 7 || p[1] < 0 || p[1] > 15 || !/^[0-9a-fA-F]{6}$/.test(p[2])))) errors.push("marks: lista de [x -8..7, y 0..15, 'hex']");
+    } else if (slot === 'animalHead' && d.id !== 'none') {
+      for (const k of 'flmenh') if (!d.colors || !/^[0-9a-fA-F]{6}$/.test(d.colors[k])) errors.push(`colors.${k}: cor hexadecimal ausente`);
+      if (errors.length) return errors;
+      const A = Object.fromEntries([...'flmenhdw'].map((k) => [k, color(d.colors[k] || 'FFFFFF')]));
+      for (let y = 0; y < 16; y++) for (let ax = 0; ax < 8; ax++) for (const x of [ax, -1 - ax]) {
+        const c = d.face ? d.face(ax, y, x) : 'f', r = d.relief ? d.relief(ax, y, x) || 0 : 0;
+        if (!A[c]) errors.push(`face: código "${c}" desconhecido em ${x},${y}`);
+        if (!isInt(r) || r < 0 || r > 9) errors.push(`relief: use inteiros de 0 a 9 (${x},${y}: ${r})`);
+      }
+      if (d.draw) { const e = outside(sampleHead((c) => d.draw({ ...c, animal: A })), SLOT_BOUNDS.animalHead, 'da cabeça de animal'); if (e) errors.push(e); }
     }
   } catch (e) {
     errors.push('desenho falhou: ' + (e && e.message));
@@ -5145,12 +5273,12 @@ function unregisterPart(slot, id) {
 /**
  * Peças registradas num encaixe, na ordem dos menus.
  * @param {PartSlot} slot
- * @returns {Array<{ id: string, name: string, slot: PartSlot, random: boolean, menu: boolean, tier: 'basic' | 'detailed' | 'player', upgradeOf?: string }>}
+ * @returns {Array<{ id: string, name: string, slot: PartSlot, random: boolean, menu: boolean, tier: 'basic' | 'detailed' | 'player', upgradeOf?: string, theme?: string }>}
  */
 function listParts(slot) {
   if (!SLOTS[slot]) throw new Error(`encaixe inexistente: "${slot}"`);
   return partDefinitions(slot).map((d) => ({ id: d.id, name: d.name, slot, random: !!d.random, menu: d.menu !== false,
-    tier: d.tier || 'basic', ...(d.upgradeOf ? { upgradeOf: d.upgradeOf } : {}) }));
+    tier: d.tier || 'basic', ...(d.upgradeOf ? { upgradeOf: d.upgradeOf } : {}), ...(d.theme ? { theme: d.theme } : {}) }));
 }
 
 
@@ -5526,6 +5654,1336 @@ dtClothing('bottom', { id: 'openRobeSkirt', name: 'Saia de robe aberto', tier: '
     }
   } });
 
+// parts/extraHead.js — peças extras da cabeça: 20 cabelos, 10 chapéus e os acessórios (cabeça, asas, rabos, capas, corpo).
+//
+// Mesma regra de parts/detail.js: um destaque por região e poucos tons em blocos grandes (o motor junta as faces da
+// mesma cor). Nenhuma entra nos sorteios antigos (sem `random`): as sementes já usadas dão o mesmo personagem.
+// builtin.js registra a lista EXTRA_PARTS, que extraFace.js, extraClothes.js e animalHeads.js também preenchem.
+
+/** @type {Array<[string, any]>} [encaixe, definição], na ordem dos menus */
+const EXTRA_PARTS = [];
+const exAdd = (slot, def) => { EXTRA_PARTS.push([slot, def]); };
+const EX_GOLD = 'D9AE3C', EX_WHITE = 'F4F0E8', EX_LEATHER = '7A4E28';
+
+// ======================================================================================
+// CABELOS
+// ======================================================================================
+const xhSide = (x) => x <= -9 || x >= 8;
+/** tier: 'detailed' = leve; 'player' = mais volume. `d` recebe (H, tone, paint, ctx). */
+const xhAdd = (id, name, tier, d) => exAdd('hair', { id, name, tier, draw(c) {
+  const tone = dtMidTone(c.cfg);
+  d(c.voxels, tone, (x, y, z) => tone(dtLock(x, z), y), c);
+} });
+const xhBangs = (H, tone, locks, layer) => dtBangs(H, (x, y, z, i) => tone(i, y), locks, layer);
+/** Couro cabeludo raspado: a cor da pele puxada para a do cabelo. */
+const xhStubble = (c) => mix(c.skin, color(c.cfg.hairColor), 0.55);
+const XH_SWEPT = [[-8, 2, 11], [-6, 2, 12], [-4, 2, 11], [-2, 2, 10], [0, 2, 9], [2, 2, 8], [4, 2, 7], [6, 2, 5]];
+const XH_CAP = (x, y, z) => y >= 13 || (z <= 0 && y >= 1) || (xhSide(x) && y >= 3 && z <= 6);
+
+xhAdd('pixie', 'Curtinho assimétrico', 'detailed', (H, tone, p) => {
+  dtShell(H, p, (x, y, z) => y >= 13 || (z <= 0 && y >= 3) || (xhSide(x) && y >= 6 && z <= 5));
+  xhBangs(H, tone, XH_SWEPT);
+  H.box(-3, 17, -5, 1, 19, -1, (x, y) => tone(3, y)); H.box(-4, 18, -7, -1, 20, -4, (x, y) => tone(4, y));      // redemoinho
+});
+xhAdd('undercut', 'Topete raspado dos lados', 'detailed', (H, tone, p, c) => {
+  const st = xhStubble(c);
+  dtShell(H, () => st, (x, y, z) => (z <= 0 && y >= 4) || (xhSide(x) && y >= 7 && z <= 5), 0);
+  for (let i = 0; i < 5; i++) {   // cinco mechas largas, da testa para trás
+    const x0 = -8 + i * 3 + (i > 2 ? 1 : 0), h = [18, 20, 21, 20, 18][i];
+    H.box(x0, 13, -6, x0 + 3, h - 1, HZ + 1, (x, y) => tone(i, y)); H.box(x0, 15, 1, x0 + 3, h + 1, HZ + 2, (x, y) => tone(i, y + 3));
+  }
+});
+xhAdd('slickedBack', 'Penteado para trás', 'detailed', (H, tone, p) => {
+  dtShell(H, p, (x, y, z) => y >= 14 || (z <= 0 && y >= 1) || (xhSide(x) && y >= 6 && z <= 5));
+  for (let i = 0; i < 6; i++) { const x0 = -9 + i * 3; H.box(x0, 15 - (i === 0 || i === 5 ? 1 : 0), -6, x0 + 3, 18 + (i & 1), HZ + (i === 0 || i === 5 ? 0 : 1), (x, y) => tone(i, y)); H.box(x0, -1, -11 - (i & 1), x0 + 3, 4, -HZ, (x, y) => tone(i, y - 3)); }
+});
+xhAdd('bowlCut', 'Cuia', 'detailed', (H, tone, p, c) => {
+  const st = xhStubble(c);
+  dtShell(H, () => st, (x, y, z) => (z <= 0 && y >= 2) || (xhSide(x) && y >= 4 && z <= 3), 0);
+  dtShell(H, p, (x, y, z) => y >= 8 && (z <= 6 || y >= 14));
+  H.box(-9, 8, HZ, 9, 17, HZ + 2, (x, y) => tone(Math.floor((x + 40) / 3), y));
+});
+xhAdd('afro', 'Black power', 'detailed', (H, tone) => {
+  H.ellipsoid(0, 12, -1, 13, 11.5, 12, (x, y, z) => {
+    if (cellInHead(x, y, z) || (z >= 5 && y <= 12 && Math.abs(x + 0.5) <= 7.5) || (y < 3 && z > -3)) return null;
+    return tone((x >> 2) + (z >> 2), y + 2);
+  }, false, (x, y, z) => (noise(x, y, z, 3, 9) - 0.5) * 0.16);
+});
+xhAdd('dreadlocks', 'Dreads', 'player', (H, tone, p, c) => {
+  dtShell(H, p, XH_CAP);
+  const bead = color(c.cfg.topColor2);
+  for (let i = 0; i < 9; i++) {   // atrás
+    const x0 = -13 + i * 3, end = -9 - Math.floor(hash(i, 8) * 5) + (i === 0 || i === 8 ? 4 : 0), z = -HZ - 3 - (i & 1);
+    H.box(x0, end, z, x0 + 2, i === 0 || i === 8 ? 8 : 13, z + 2, (x, y) => ((y - end) % 5 === 4 ? darken(tone(i, y), 0.8) : tone(i, y)));
+    if (i % 3 === 1) H.box(x0, end + 2, z, x0 + 2, end + 4, z + 2, bead);
+  }
+  for (const s of [-1, 1]) for (let k = 0; k < 3; k++) { const z = 4 - k * 4, x0 = s < 0 ? -11 : 9; H.box(x0, k ? 1 : 0, z, x0 + 2, 14, z + 2, (x, y) => ((y + k) % 5 === 4 ? darken(tone(k, y), 0.8) : tone(k, y))); }
+  xhBangs(H, tone, [[-8, 2, 6], [-5, 2, 11], [-2, 2, 12], [1, 2, 11], [4, 2, 12], [6, 2, 6]]);
+});
+xhAdd('cornrows', 'Tranças nagô', 'detailed', (H, tone, p, c) => {
+  const st = xhStubble(c), row = (x) => ((x + 42) % 3 === 0 ? -1 : Math.floor((x + 42) / 3));
+  dtShell(H, (x, y, z) => (row(x) < 0 ? st : tone(row(x), y)), (x, y, z) => y >= 14 || (z <= 0 && y >= 1) || (xhSide(x) && y >= 6 && z <= 4), 0);
+  for (let i = 0; i < 5; i++) { const x0 = -7 + i * 3; H.box(x0, -8 - (i & 1) * 2, -HZ - 3, x0 + 2, 5, -HZ - 1, (x, y) => (y & 2 ? tone(i, y) : darken(tone(i, y), 0.8))); }
+  H.box(-7, 14, HZ, 7, 16, HZ + 1, (x, y) => (row(x) < 0 ? st : tone(row(x), y)));
+});
+xhAdd('twinBraids', 'Duas tranças', 'detailed', (H, tone, p, c) => {
+  dtShell(H, p, XH_CAP);
+  for (const s of [-1, 1]) {
+    for (let y = -13; y < 6; y++) { const k = Math.floor((y + 40) / 3), o = k & 1, x0 = s < 0 ? -9 + o : 5 + o; H.box(x0, y, -HZ - 5, x0 + 3, y + 1, -HZ - 2, (x, yy) => darken(tone(2 + o, yy), (y + 40) % 3 === 0 ? 0.78 : 1)); }
+    const x0 = s < 0 ? -9 : 5; H.box(x0, -15, -HZ - 5, x0 + 4, -13, -HZ - 2, color(c.cfg.topColor2)); H.box(x0 + 1, -18, -HZ - 4, x0 + 3, -15, -HZ - 3, (x, y) => tone(4, y));
+  }
+  xhBangs(H, tone, [[-8, 2, 5], [-6, 2, 9], [-4, 2, 11], [-2, 2, 13], [0, 2, 13], [2, 2, 11], [4, 2, 9], [6, 2, 5]]);
+});
+xhAdd('spaceBuns', 'Dois coques', 'detailed', (H, tone, p, c) => {
+  dtShell(H, p, XH_CAP);
+  for (const s of [-1, 1]) {
+    H.ellipsoid(s * 7.5, 18.5, -2, 4.4, 4.2, 4.4, (x, y, z) => tone((y + 40) >> 1, y - 3));
+    H.ellipsoid(s * 7, 15.6, -2, 3.6, 1, 3.6, color(c.cfg.topColor2));
+  }
+  dtFrontLocks(H, (x, y, z, l) => tone(l, y), 1, false);
+  xhBangs(H, tone, DT_BANGS);
+});
+xhAdd('sidePonytail', 'Rabo de lado', 'detailed', (H, tone, p, c) => {
+  dtShell(H, p, XH_CAP);
+  H.box(9, 9, -7, 12, 13, -3, color(c.cfg.topColor2));
+  const seg = [[11, 14, 6, 13, -8, -3], [11, 15, 0, 6, -11, -6], [9, 13, -7, 0, -14, -9], [9, 12, -12, -7, -13, -10]];
+  for (const [x0, x1, y0, y1, z0, z1] of seg) H.box(x0, y0, z0, x1, y1, z1, (x, y) => tone(x >> 1, y));
+  xhBangs(H, tone, XH_SWEPT);
+});
+xhAdd('highPonytail', 'Rabo alto longo', 'player', (H, tone, p, c) => {
+  dtShell(H, p, XH_CAP);
+  H.box(-3, 17, -8, 3, 20, -3, (x, y) => (y === 17 ? darken(color(c.cfg.topColor2), 0.75) : color(c.cfg.topColor2)));
+  const lock = (pts, a, b, i) => H.curve(pts, a, b, (x, y) => tone(i + (x >> 1), y));
+  lock([[0, 19, -6], [0, 23, -9], [0, 21, -14], [0, 12, -16], [0, 0, -16], [0, -10, -14]], 2.8, 2.6, 3);
+  lock([[-2, 10, -16], [-4, 0, -16], [-5, -8, -15], [-7, -13, -16]], 2.2, 0.6, 5);
+  lock([[2, 10, -16], [4, 0, -16], [4, -10, -15], [6, -16, -16]], 2.2, 0.6, 8);
+  dtFrontLocks(H, (x, y, z, l) => tone(l, y), 0, false);
+  xhBangs(H, tone, DT_BANGS);
+});
+xhAdd('hime', 'Hime (corte reto)', 'player', (H, tone, p) => {
+  dtShell(H, p, (x, y, z) => y >= 13 || (z <= 0 && y >= 0) || (xhSide(x) && y >= 2 && z <= 6));
+  for (let i = 0; i < 7; i++) { const x0 = -10 + i * 3 - (i > 3 ? 1 : 0); H.box(x0, -14, -HZ - 3, x0 + 3, 13, -HZ - 1, (x, y) => tone(i & 1, y)); }
+  for (const s of [-1, 1]) { const x0 = s < 0 ? -10 : 8; H.box(x0, 2, 3, x0 + 2, 14, HZ + 2, (x, y) => tone(s + 1, y)); }   // laterais retas na altura do queixo
+  H.box(-8, 9, HZ, 8, 17, HZ + 2, (x, y) => tone(Math.floor((x + 40) / 4) & 1, y));
+});
+xhAdd('wavyBob', 'Chanel ondulado', 'detailed', (H, tone, p) => {
+  dtShell(H, p, (x, y, z) => y >= 13 || (z <= 0 && y >= 1) || (xhSide(x) && y >= 2 && z <= 6));
+  for (const [y0, y1, g] of [[9, 12, 1], [6, 9, 2], [3, 6, 1], [1, 3, 2]]) {   // ondas em degraus, em volta da cabeça
+    for (const s of [-1, 1]) H.box(s < 0 ? -9 - g : 8, y0, -8, s < 0 ? -8 : 9 + g, y1, y0 < 3 ? 1 : 6, (x, y, z) => tone(Math.floor((z + 42) / 4), y));
+    H.box(-9, y0, -8 - g, 9, y1, -7, (x, y) => tone(Math.floor((x + 42) / 4), y));
+  }
+  xhBangs(H, tone, [[-8, 2, 5], [-6, 2, 8], [-4, 2, 10], [-2, 3, 12], [1, 3, 13], [4, 2, 11], [6, 2, 6]]);
+});
+xhAdd('shag', 'Repicado', 'detailed', (H, tone, p) => {
+  dtShell(H, p, (x, y, z) => y >= 12 || (z <= 0 && y >= 0) || (xhSide(x) && y >= 4 && z <= 5));
+  // pontas que saem da cabeça em dois andares
+  for (const [y, g, n] of [[8, 2, 0], [1, 2, 1]]) {
+    for (let i = 0; i < 6; i++) { const x0 = -9 + i * 3; H.box(x0 + (n ? 1 : 0), y, -9 - g, x0 + 2 + (n ? 1 : 0), y + 4, -8, (x, yy) => tone(i, yy)); H.box(x0 + (n ? 1 : 0), y - 2, -10 - g, x0 + 1 + (n ? 1 : 0), y + 1, -9, (x, yy) => tone(i, yy - 3)); }
+    for (const s of [-1, 1]) for (let k = 0; k < 3; k++) { const z = -6 + k * 4 + n, b = (a0, a1, y0, y1) => H.box(s < 0 ? -a1 : a0, y0, z, s < 0 ? -a0 : a1, y1, z + 2, (x, yy) => tone(k + 3, yy)); if (n && k === 2) continue; b(9, 9 + g, y + 1, y + 4); b(10, 10 + g, y, y + 2); }
+  }
+  dtFrontLocks(H, (x, y, z, l) => tone(l, y), 1, false);
+  xhBangs(H, tone, DT_BANGS);
+});
+xhAdd('topknot', 'Coque samurai', 'detailed', (H, tone, p, c) => {
+  dtShell(H, p, (x, y, z) => y >= 14 || (z <= 0 && y >= 2) || (xhSide(x) && y >= 7 && z <= 5), 0);
+  H.box(-7, 14, HZ, 7, 16, HZ + 1, (x, y) => tone(Math.floor((x + 40) / 3), y));
+  H.box(-2, 16, -6, 2, 19, -2, color(c.cfg.topColor2));
+  H.ellipsoid(0, 21, -4.5, 3.4, 3, 3.6, (x, y) => tone(y >> 1, y - 4));
+});
+xhAdd('sideShave', 'Raspado de um lado', 'player', (H, tone, p, c) => {
+  const st = xhStubble(c);
+  dtShell(H, () => st, (x, y, z) => x <= -4 && ((z <= 0 && y >= 3) || (x <= -9 && y >= 6 && z <= 5) || y >= 14), 0);
+  dtShell(H, p, (x, y, z) => x > -5 && (y >= 13 || (z <= 0 && y >= 0) || (x >= 8 && y >= 2 && z <= 6)));
+  for (let i = 0; i < 5; i++) { const x0 = -4 + i * 3; H.box(x0, -5 - i, -HZ - 3 - (i & 1), x0 + 3, 13, -HZ - 1, (x, y) => tone(i, y)); }
+  for (let y = -3; y < 15; y++) H.box(8, y, y < 1 ? 5 : 2, 11 - (y < 0 ? 1 : 0), y + 1, HZ + 2, (x, yy) => tone(x >> 1, yy));   // mecha comprida caída de um lado
+  H.box(-5, 16, -6, 8, 19, HZ + 1, (x, y) => tone(Math.floor((x + 40) / 3), y));
+  xhBangs(H, tone, [[-4, 2, 13], [-2, 2, 12], [0, 2, 11], [2, 2, 9], [4, 2, 7], [6, 2, 4]]);
+});
+xhAdd('drills', 'Cachos em espiral', 'player', (H, tone, p, c) => {
+  dtShell(H, p, XH_CAP);
+  for (const s of [-1, 1]) {
+    for (let y = -6; y < 12; y++) {   // cada cacho é um cone com faixas que giram
+      const r = 1.2 + (y + 6) * 0.15, cx = s * 12.5, cz = -6;
+      for (let x = Math.floor(cx - 5); x < cx + 5; x++) for (let z = -11; z < 0; z++) {
+        const dx = x + 0.5 - cx, dz = z + 0.5 - cz;
+        if (Math.hypot(dx, dz) > r) continue;
+        const a = Math.floor((Math.atan2(dz, dx) / (2 * Math.PI)) * 6 + y + 60) % 6;
+        H.set(x, y, z, a < 2 ? darken(tone(2, y), 0.72) : tone(2, y));
+      }
+    }
+    dtBow2(H, s, color(c.cfg.topColor2));
+  }
+  dtFrontLocks(H, (x, y, z, l) => tone(l, y), 1, false);
+  xhBangs(H, tone, DT_BANGS);
+});
+/** Laço pequeno, de lado, no alto dos cachos. */
+function dtBow2(H, s, c) {
+  const x0 = s < 0 ? -13 : 9;
+  H.box(x0, 11, -3, x0 + 4, 15, 0, c); H.box(x0 + 1, 12, 0, x0 + 3, 14, 1, dtLight(c, 0.2));
+}
+xhAdd('flame', 'Em chama', 'player', (H, tone, p) => {
+  dtShell(H, p, (x, y, z) => y >= 13 || (z <= 0 && y >= 2) || (xhSide(x) && y >= 6 && z <= 5));
+  const f = (pts, r, i) => H.curve(pts, r, 0.4, (x, y) => tone(i, 40 - y * 1.6));   // as pontas de cima recebem a cor das pontas
+  f([[0, 16, 1], [-1, 22, 0], [1, 28, -3]], 3.4, 0); f([[-5, 15, 1], [-7, 21, 0], [-6, 26, -2]], 3, 1); f([[5, 15, 1], [7, 21, 0], [7, 25, -3]], 3, 2);
+  f([[-2, 15, -5], [-3, 21, -8], [-2, 25, -11]], 3, 3); f([[4, 14, -5], [5, 19, -9], [6, 23, -12]], 2.8, 4);
+  f([[-8, 11, -2], [-12, 15, -3], [-13, 20, -4]], 2.4, 5); f([[8, 11, -2], [12, 15, -3], [13, 19, -4]], 2.4, 6);
+  xhBangs(H, tone, [[-8, 1, 7], [-7, 2, 10], [-5, 2, 12], [-3, 1, 10], [-2, 2, 13], [0, 1, 10], [1, 2, 13], [3, 2, 11], [5, 1, 12], [6, 2, 8]]);
+});
+xhAdd('crownBraid', 'Trança em coroa', 'detailed', (H, tone, p) => {
+  dtShell(H, p, (x, y, z) => y >= 13 || (z <= 0 && y >= 2) || (xhSide(x) && y >= 5 && z <= 5));
+  for (let x = -12; x < 12; x++) for (let z = -11; z < 11; z++) {   // anel trançado em volta do alto da cabeça
+    const d = Math.max(Math.abs(x + 0.5) - 8, Math.abs(z + 0.5) - 7), u = Math.abs(x + 0.5) > Math.abs(z + 0.5) ? z : x;
+    if (d < 0 || d > 2) continue;
+    const k = Math.floor((u + 40) / 3) & 1;
+    for (let y = 13 + k; y < 16 + k; y++) if (!cellInHead(x, y, z)) H.set(x, y, z, k ? darken(tone(1, y), 0.82) : tone(0, y));
+  }
+  xhBangs(H, tone, [[-8, 2, 6], [-6, 2, 9], [-4, 2, 11], [4, 2, 11], [6, 2, 7]], 9);
+});
+xhAdd('messyBun', 'Coque bagunçado', 'detailed', (H, tone, p, c) => {
+  dtShell(H, p, XH_CAP);
+  H.box(-3, 16, -6, 3, 18, -1, color(c.cfg.topColor2));
+  H.ellipsoid(0, 21, -3.5, 5, 4, 5, (x, y, z) => tone((x + 40) >> 2, y - 5), false, (x, y, z) => (noise(x, y, z, 2.5, 4) - 0.5) * 0.35);
+  for (const [a, b] of [[[4, 21, -3], [9, 24, -4]], [[-4, 22, -4], [-8, 26, -6]], [[1, 23, -5], [2, 27, -9]]]) H.line(...a, ...b, 1, 0.3, (x, y) => tone(1, y - 4));
+  dtFrontLocks(H, (x, y, z, l) => tone(l, y), 1, false);
+  xhBangs(H, tone, [[-8, 2, 5], [-6, 2, 10], [-4, 2, 12], [-1, 2, 10], [2, 2, 12], [4, 2, 9], [6, 2, 5]]);
+});
+
+// ======================================================================================
+// CHAPÉUS (color1 = headwearColor1, color2 = headwearColor2)
+// ======================================================================================
+const xkAdd = (id, name, tier, d) => exAdd('headwear', { id, name, tier, draw: (c) => d(c.voxels, c.color1, c.color2, c) });
+/** Faixa justa em volta da cabeça, de y0 a y1 (tampa o cabelo por baixo do chapéu). */
+const xkBand = (H, y0, y1, c) => { for (let x = -11; x < 11; x++) for (let y = y0; y < y1; y++) for (let z = -11; z < 11; z++) if (!cellInHead(x, y, z) && headSdf(x, y, z, 10.2, 11, 9.4, 4) <= 0) H.set(x, y, z, typeof c === 'function' ? c(x, y, z) : c); };
+/** Disco horizontal: raio, altura e cor (que pode variar com a distância). */
+const xkDisc = (H, y, r, c, sz = 1) => { for (let x = -19; x < 19; x++) for (let z = -19; z < 16; z++) { const d = Math.hypot(x + 0.5, (z + 0.5) / sz); if (d <= r) H.set(x, y, z, typeof c === 'function' ? c(d, x, z) : c); } };
+
+xkAdd('strawHat', 'Chapéu de palha', 'detailed', (H, c1, c2) => {
+  trim(H, 14, inBangs);
+  const st = color('E0BE74'), ring = (d) => (Math.floor(d / 2) & 1 ? st : darken(st, 0.85));
+  xkDisc(H, 14, 16, ring);
+  for (let y = 15; y < 21; y++) xkDisc(H, y, y < 19 ? 10 : 10.5 - (y - 18) * 2, y < 17 ? c1 : y & 1 ? st : darken(st, 0.88));
+  H.box(9, 15, -2, 11, 18, 1, c2); H.box(9, 15, 1, 11, 16, 3, darken(c2, 0.8));   // laço
+});
+xkAdd('pirateHat', 'Chapéu de pirata', 'player', (H, c1, c2) => {
+  trim(H, 14, inBangs);
+  xkDisc(H, 14, 11.5, c1);
+  for (let y = 15; y < 20; y++) xkDisc(H, y, 9.6 - (y - 15) * 0.6, c1);
+  for (let x = -16; x < 16; x++) {   // abas dobradas para cima, na frente e atrás
+    const a = Math.abs(x + 0.5), h = Math.round(9 - a * a * 0.028), z = Math.round(10 - a * a * 0.045);
+    for (let y = 14; y < 14 + h; y++) for (const s of [1, -1]) { const zz = s > 0 ? z : -1 - z; H.set(x, y, zz, y === 13 + h ? c2 : c1); H.set(x, y, zz - s, y === 13 + h ? c2 : darken(c1, 0.8)); }
+  }
+  const w = color(EX_WHITE);   // caveira
+  H.box(-3, 17, 10, 3, 21, 12, (x, y) => (y === 19 && Math.abs(x + 0.5) > 0.6 && Math.abs(x + 0.5) < 2 ? color('1A1418') : w)); H.box(-2, 16, 10, 2, 17, 12, w);
+});
+xkAdd('topHat', 'Cartola', 'detailed', (H, c1, c2) => {
+  trim(H, 14, inBangs);
+  xkDisc(H, 14, 13, (d) => (d > 11.8 ? dtLight(c1, 0.12) : c1), 0.92);
+  for (let y = 15; y < 28; y++) xkDisc(H, y, 9.5 + (y > 24 ? 0.8 : 0), y < 18 ? c2 : c1);
+});
+xkAdd('beret', 'Boina', 'detailed', (H, c1, c2) => {
+  trim(H, 14, inBangs);
+  for (let x = -9; x < 9; x++) for (let z = -8; z < 9; z++) H.set(x, 14, z, c2);
+  H.ellipsoid(2, 17, -1, 12.5, 3.2, 11, (x, y) => (y < 15 ? null : y >= 19 ? dtLight(c1, 0.12) : c1));
+  H.box(1, 20, -1, 3, 22, 1, c2);
+});
+xkAdd('flowerCrown', 'Coroa de flores', 'player', (H, c1, c2) => {
+  const leaf = color('4F8A45');
+  const at = [];
+  for (let x = -10; x < 10; x++) for (let z = -9; z < 10; z++) { const d = Math.max(Math.abs(x + 0.5) - 9, Math.abs(z + 0.5) - 8); if (d >= 0 && d < 1.1) for (const y of [13, 14]) if (!cellInHead(x, y, z)) H.set(x, y, z, leaf); }
+  for (const x of [-7, -2, 3, 7]) at.push([x, 9], [x, -10]);
+  for (const z of [-5, 0, 5]) at.push([-10, z], [10, z]);
+  at.forEach(([x, z], i) => {
+    const c = i & 1 ? c2 : mix(c1, 'FFFFFF', 0.72), y = 14, ax = Math.abs(x) >= 10;
+    for (const [u, v] of [[-1, 0], [1, 0], [0, 1], [0, -1], [0, 0]]) for (const k of [0, 1]) H.set(ax ? x + (x < 0 ? -k : k) - (x > 0 ? 1 : 0) : x + u, y + v, ax ? z + u : z + (z < 0 ? -k : k), u || v ? c : color('F2D25A'));
+  });
+});
+xkAdd('jesterHat', 'Chapéu de bobo', 'player', (H, c1, c2) => {
+  trim(H, 13);
+  for (let x = -10; x < 10; x++) for (let y = 13; y < 19; y++) for (let z = -10; z < 10; z++) if (!cellInHead(x, y, z) && headSdf(x, y, z, 9.6, 10.5, 9, 5) <= 0) H.set(x, y, z, x < 0 ? c1 : c2);
+  const horn = (pts, c) => { H.curve(pts, 4, 1.2, c); const [x, y, z] = pts[pts.length - 1]; H.ellipsoid(x, y - 1.5, z, 1.7, 1.7, 1.7, color(EX_GOLD)); };
+  horn([[-5, 17, 0], [-10, 23, 0], [-16, 21, 0], [-17, 16, 0]], c1); horn([[5, 17, 0], [10, 23, 0], [15, 21, 0], [16, 16, 0]], c2);
+  horn([[0, 18, -3], [0, 25, -7], [0, 23, -14], [0, 18, -16]], darken(c1, 0.8));
+});
+xkAdd('kabuto', 'Elmo samurai', 'player', (H, c1, c2) => {
+  trim(H, 11, inBangs);
+  for (let x = -11; x < 11; x++) for (let y = 11; y < 20; y++) for (let z = -11; z < 11; z++) if (!cellInHead(x, y, z) && headSdf(x, y, z, 10, 10.4, 9.4, 5) <= 0) H.set(x, y, z, y <= 12 ? c2 : (x + 42) % 4 === 0 ? darken(c1, 0.75) : c1);
+  for (let k = 0; k < 4; k++) for (let x = -13 - (k >> 1); x < 13 + (k >> 1); x++) for (let z = -12 - (k >> 1); z < 4; z++) {   // proteção da nuca, em lâminas
+    const o = Math.abs(x + 0.5) > 10 + (k >> 1) || z < -10 - (k >> 1);
+    if (o) for (const y of [10 - k * 2, 9 - k * 2]) if (y >= 3 && !cellInHead(x, y, z)) H.set(x, y, z, y & 1 ? darken(c1, 0.7) : c1);
+  }
+  for (const s of [-1, 1]) H.curve([[s * 1, 14, 10], [s * 5, 17, 10], [s * 8, 22, 9], [s * 7, 27, 8]], 1.3, 0.6, color(EX_GOLD));   // crista em meia-lua
+});
+xkAdd('turban', 'Turbante', 'detailed', (H, c1, c2) => {
+  trim(H, 13, inBangs); xkBand(H, 13, 17, (x, y, z) => (Math.floor((y * 1.5 + x * (z < 0 ? -0.5 : 0.5) + 60) / 3) & 1 ? c1 : darken(c1, 0.84)));
+  H.ellipsoid(0, 16, -1, 11.5, 6, 11, (x, y, z) => (y < 13 || cellInHead(x, y, z) ? null : Math.floor((y * 1.5 + x * (z < 0 ? -0.5 : 0.5) + 60) / 3) & 1 ? c1 : darken(c1, 0.84)));
+  H.box(-2, 14, 9, 2, 18, 12, (x, y) => (y === 14 || y === 17 ? color(EX_GOLD) : c2));
+  H.box(-1, 18, 9, 1, 24, 11, (x, y) => (y > 22 ? c2 : color(EX_WHITE)));
+});
+xkAdd('chefHat', 'Chapéu de cozinheiro', 'detailed', (H, c1) => {
+  const w = color('F7F4EC');
+  trim(H, 13, inBangs); xkBand(H, 13, 16, c1);
+  for (let y = 16; y < 20; y++) xkDisc(H, y, 9.8, (d, x) => ((x + 42) % 4 < 2 ? w : darken(w, 0.9)));
+  for (const [x, z] of [[-6, 0], [6, 0], [0, 5], [0, -6], [0, 0]]) H.ellipsoid(x, 22.5, z, 6.5, 4.2, 6.5, (a, y) => (y < 20 ? null : w));
+});
+xkAdd('beanie', 'Gorro de lã', 'detailed', (H, c1, c2) => {
+  trim(H, 12, inBangs);
+  for (let x = -11; x < 11; x++) for (let y = 12; y < 21; y++) for (let z = -11; z < 11; z++) {
+    if (cellInHead(x, y, z) || headSdf(x, y, z, y < 15 ? 10.4 : 9.8, 11, y < 15 ? 9.6 : 9, 5) > 0) continue;
+    H.set(x, y, z, y < 15 ? ((Math.abs(x + 0.5) > Math.abs(z + 0.5) ? z : x) & 1 ? c2 : darken(c2, 0.86)) : c1);
+  }
+  H.ellipsoid(0, 21.5, -1, 3, 3, 3, c2);
+});
+
+// ======================================================================================
+// ACESSÓRIOS
+// ======================================================================================
+/** Cor própria do acessório (natural), trocada pela segunda cor dos acessórios quando ela é escolhida. */
+const xaOwn = (cfg, natural) => color(cfg.accessoryColor2 || natural);
+const xaHead = (id, name, tier, d, extra = {}) => exAdd('headAccessory', { id, name, tier, layer: 3, draw: d, ...extra });
+/** Encosta a peça por fora do cabelo: a primeira camada livre a partir da lateral da cabeça. */
+const xaOut = (H, s, y, z) => { let k = 0; while (k < 5 && H.has(s < 0 ? -9 - k : 8 + k, y, z)) k++; return k; };
+
+xaHead('hairFlower', 'Flor no cabelo', 'detailed', ({ voxels: H, cfg }) => {
+  const c = xaOwn(cfg, 'E8688A'), k = xaOut(H, 1, 11, 2), x = 8 + k;
+  for (const [u, v] of [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1], [0, 2], [0, -2], [2, 0], [-2, 0], [0, 1], [0, -1], [1, 0], [-1, 0]]) H.set(x, 11 + v, 3 + u, u || v ? c : color('F2D25A'));
+  H.set(x + 1, 11, 3, color('F2D25A')); H.box(x, 8, 4, x + 1, 10, 6, color('4F8A45'));
+});
+xaHead('headBow', 'Laço no cabelo', 'detailed', ({ voxels: H, cfg }) => {
+  let y = 16; while (y < 22 && H.has(0, y, -1)) y++;
+  dtBow(H, xaOwn(cfg, 'C0392B'), y, -2, false);
+});
+xaHead('halo', 'Auréola', 'detailed', ({ voxels: H, cfg }) => {
+  const c = xaOwn(cfg, 'F7DC7A');
+  for (let x = -9; x < 9; x++) for (let z = -10; z < 8; z++) { const d = Math.hypot(x + 0.5, z + 1.5); if (d <= 8 && d >= 6) H.set(x, 23, z, c, true); }
+});
+xaHead('antennae', 'Antenas', 'detailed', ({ voxels: H, side: s, color1, cfg }) => {
+  H.curve([[s * 3, 16, 3], [s * 4, 20, 4], [s * 7, 23, 6]], 0.7, 0.5, color1);
+  H.ellipsoid(s * 7.5, 23.5, 6.5, 1.8, 1.8, 1.8, xaOwn(cfg, 'F2D25A'));
+}, { paired: true });
+xaHead('unicornHorn', 'Chifre de unicórnio', 'detailed', ({ voxels: H, cfg }) => {
+  const c = xaOwn(cfg, 'F4E6C0');
+  for (let i = 0; i < 12; i++) { const r = 2.1 - i * 0.15, z = 7 + i * 0.15; for (let x = -3; x < 3; x++) for (let k = -3; k < 3; k++) if (Math.hypot(x + 0.5, k + 0.5) <= r) H.set(x, 13 + i, Math.round(z) + k, i % 3 === 0 ? darken(c, 0.8) : c); }
+});
+xaHead('antlers', 'Galhada', 'player', ({ voxels: H, side: s, cfg }) => {
+  const c = xaOwn(cfg, 'A07A4E'), tip = mix(c, 'FFFFFF', 0.4), g = (pts, r) => H.curve(pts, r, 0.5, (x, y, z, t) => (t > 0.6 ? tip : c));
+  g([[s * 4, 15, 0], [s * 6, 19, -1], [s * 11, 21, -2], [s * 13, 25, -3]], 1.2); g([[s * 6, 19, -1], [s * 5, 23, 1], [s * 6, 25, 2]], 0.9); g([[s * 10, 21, -2], [s * 14, 21, 0]], 0.8);
+}, { paired: true });
+xaHead('bunnyEars', 'Orelhas de coelho', 'detailed', ({ voxels: H, side: s, hairColor: hc, cfg }) => {
+  const c = hc(0, 13, -4), pink = xaOwn(cfg, 'F2B4BC'), x0 = s < 0 ? -7 : 3;
+  H.box(x0, 15, -2, x0 + 4, 25, 0, (x, y, z) => ((y > 23 && (x === x0 || x === x0 + 3)) ? null : z === -1 && y > 16 && y < 24 && x > x0 && x < x0 + 3 ? pink : c));
+}, { paired: true });
+
+// asas (origem no topo das costas)
+/** Asa plana recortada por polígonos: [pontos, cor(cx, cy, borda), z]. */
+function xaWing(V, s, shapes, glow = false) {
+  for (const [poly, paint, z] of shapes) for (let x = 0; x < 23; x++) for (let y = -17; y < 17; y++) {
+    const cx = x + 0.5, cy = y + 0.5;
+    if (!insidePolygon(cx, cy, poly)) continue;
+    const edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => !insidePolygon(cx + a, cy + b, poly));
+    V.set(s < 0 ? -1 - x : x, y, z, paint(x, y, edge), glow);
+  }
+}
+exAdd('wings', { id: 'angelWings', name: 'Asas de anjo', tier: 'player', draw({ voxels: V, side: s, cfg }) {
+  const c = xaOwn(cfg, 'F6F3EC'), d = darken(c, 0.84);
+  xaWing(V, s, [
+    [[[0, -2], [6, 6], [13, 12], [19, 13], [21, 8], [20, 0], [17, -7], [13, -12], [10, -9], [8, -12], [5, -7], [2, -8]], (x, y, e) => (e || Math.floor((x - y * 0.35 + 60) / 3) & 1 ? d : c), -2],
+    [[[0, 0], [6, 7], [13, 12], [19, 12], [17, 7], [10, 4], [4, -2]], () => c, -3],
+  ]);
+} });
+exAdd('wings', { id: 'butterflyWings', name: 'Asas de borboleta', tier: 'player', draw({ voxels: V, side: s, color1, cfg }) {
+  const c = xaOwn(cfg, 'E88A3A');
+  xaWing(V, s, [
+    [[[0, 1], [6, 9], [13, 14], [19, 13], [18, 5], [12, 0], [4, -1]], (x, y, e) => (e || x > 16 ? color1 : (x - 13) ** 2 + (y - 8) ** 2 < 6 ? dtLight(c, 0.5) : c), -1],
+    [[[1, -1], [8, -1], [14, -4], [15, -10], [11, -14], [6, -10]], (x, y, e) => (e ? color1 : (x - 10) ** 2 + (y + 7) ** 2 < 5 ? dtLight(c, 0.5) : darken(c, 0.88)), -1],
+  ]);
+} });
+exAdd('wings', { id: 'dragonWings', name: 'Asas de dragão', tier: 'player', draw({ voxels: V, side: s, color1, cfg }) {
+  const m = xaOwn(cfg, 'A8482E'), X = (x) => (s < 0 ? -x : x);
+  xaWing(V, s, [[[[0, 0], [8, 12], [20, 14], [22, 4], [18, -1], [17, -10], [12, -5], [9, -13], [6, -5], [2, -6]], (x) => ((x >> 1) % 4 === 0 ? darken(m, 0.85) : m), -1]]);
+  for (const [a, b] of [[[0, 0], [8, 12]], [[8, 12], [20, 14]], [[8, 12], [18, -1]], [[8, 12], [15, -9]], [[8, 11], [8, -11]]]) V.line(X(a[0]), a[1], -1.5, X(b[0]), b[1], -1.5, 1, 0.5, color1);
+  V.line(X(8), 12, -1.5, X(8), 16, -1.5, 0.9, 0.4, color(EX_WHITE));
+} });
+
+// capas (osso Capa)
+exAdd('cape', { id: 'shortCape', name: 'Capa curta', tier: 'detailed', draw({ voxels: V, cfg, torso: { tx0, tx1, tL } }) {
+  const c = color(cfg.topColor2), len = Math.round(tL * 0.75), g = color(EX_GOLD);
+  V.box(tx0 - 1, -len, -2, tx1 + 1, 1, -1, (x, y) => (y === -len ? g : (x + 40) % 4 < 2 ? c : darken(c, 0.82)));
+  V.box(tx0, -1, -2, tx1, 2, 0, darken(c, 0.82));
+} });
+exAdd('cape', { id: 'tatteredCape', name: 'Capa rasgada', tier: 'detailed', draw({ voxels: V, cfg, m, torso: { tx0, tx1, tL } }) {
+  const c = color(cfg.topColor2), len = Math.round((tL + m.leg) * 0.8);
+  for (let x = tx0; x < tx1; x++) {
+    const lock = (x + 40) >> 1, end = len - Math.floor(hash(lock, 5) * 9), k = lock & 1 ? c : darken(c, 0.8);
+    V.box(x, -end, -1, x + 1, 1, 0, (a, y) => (hash(lock, y >> 2, 3) < 0.09 && y < -8 ? null : y < -end + 4 ? darken(k, 0.75) : k));
+  }
+  V.box(tx0, -2, -2, tx1, 2, 0, darken(c, 0.75));
+} });
+
+// acessórios do corpo (modelo do tronco, origem no quadril)
+const xaBody = (id, name, tier, draw) => exAdd('bodyAccessory', { id, name, tier, draw });
+/** Alça de um ombro ao quadril oposto, na frente e atrás. */
+function xaStrap(T, c, { tx0, tx1, tz0, tz1, tL }, front = 1) {
+  for (let y = 1; y < tL; y++) { const x = Math.round(tx1 - 2 - ((y - 1) / (tL - 2)) * (tx1 - tx0 - 3)); T.box(x, y, tz0 - 1, x + 2, y + 1, tz0, c); if (front) T.paint((a, b, z) => (b === y && z === tz1 - 1 && a >= x && a < x + 2 ? c : null)); }
+}
+xaBody('backpack', 'Mochila', 'detailed', ({ voxels: T, cfg, torso: { tx0, tx1, tz0, tz1, tL } }) => {
+  const c = xaOwn(cfg, EX_LEATHER), w = Math.min(4, (tx1 - tx0) / 2);
+  T.box(-w, 2, tz0 - 5, w, tL - 2, tz0, (x, y) => (y > tL - 6 ? darken(c, 0.8) : c));
+  T.box(-1, tL - 7, tz0 - 6, 1, tL - 5, tz0 - 5, color(EX_GOLD)); T.box(-w, tL - 2, tz0 - 4, w, tL + 1, tz0 - 1, (x) => (Math.abs(x + 0.5) > w - 1 ? color('C9B78E') : color('E2D4AE')));
+  T.paint((x, y, z) => (z === tz1 - 1 && y >= 4 && y < tL && (x === tx0 + 1 || x === tx1 - 2) ? c : null));
+});
+xaBody('necklace', 'Colar com pingente', 'detailed', ({ voxels: T, cfg, torso: { tz1, tL } }) => {
+  const gem = xaOwn(cfg, '3FA7C8'), g = color(EX_GOLD);
+  T.paint((x, y, z) => (z !== tz1 - 1 || y >= tL ? null : (y === tL - 1 && Math.abs(x + 0.5) < 3.5 && Math.abs(x + 0.5) > 1.6) || (y === tL - 2 && Math.abs(x + 0.5) < 2 && Math.abs(x + 0.5) > 0.6) ? g : null));
+  T.box(-1, tL - 4, tz1, 1, tL - 2, tz1 + 1, (x, y) => (y === tL - 3 ? dtLight(gem, 0.35) : gem));
+});
+xaBody('satchel', 'Bolsa a tiracolo', 'detailed', ({ voxels: T, cfg, torso }) => {
+  const c = xaOwn(cfg, EX_LEATHER), { tx1, tz0, tz1 } = torso;
+  xaStrap(T, darken(c, 0.75), torso);
+  T.box(tx1 - 2, -2, tz0 - 1, tx1 + 1, 4, tz1 + 1, (x, y, z) => (T.has(x, y, z) && x < tx1 && z < tz1 && z >= tz0 ? null : y > 1 ? darken(c, 0.82) : c));
+  T.box(tx1 + 1, 0, -1, tx1 + 2, 2, 1, color(EX_GOLD));
+});
+xaBody('lute', 'Alaúde nas costas', 'player', ({ voxels: T, cfg, torso }) => {
+  const c = xaOwn(cfg, 'B8743A'), { tz0, tL } = torso;
+  xaStrap(T, color(EX_LEATHER), torso);
+  T.ellipsoid(1, 5, tz0 - 3, 5, 6, 2.2, (x, y, z) => (z >= tz0 ? null : Math.hypot(x - 0.5, y - 6) < 1.6 && z < tz0 - 4 ? color('2A1A12') : c));
+  for (let i = 0; i < tL - 6; i++) { const x = Math.round(-0.5 - i * 0.45); T.box(x, 10 + i, tz0 - 4, x + 2, 11 + i, tz0 - 2, i > tL - 9 ? darken(c, 0.55) : darken(c, 0.72)); }
+});
+
+// parts/tails.js — caudas (encaixe `tail`, osso Rabo; origem atrás do quadril): uma para cada cabeça de animal, mais as
+// dos felinos, raposas e dragões das raças.
+//
+// Regras do desenho:
+//  - saem para trás e para baixo: nada acima de TL_TOP, para não encostar na nuca nem no cabelo curto;
+//  - a silhueta diz o animal (penacho, anéis, tufo, saca-rolhas, leque…) e o pelo é feito de tufos de 2 voxels;
+//  - com cabeça de animal, usam as cores da pelagem; sem ela, a cor do cabelo (e a das pontas nas manchas), ou a cor
+//    natural do bicho nas que não têm pelo.
+
+/** Altura máxima (a nuca do corpo mais baixo fica bem acima disso). */
+const TL_TOP = 7;
+
+/** Cores: as da pelagem (cabeça de animal) ou as do cabelo. natural: { código: cor } de quem não
+ * tem pelo; own: o código que a segunda cor dos acessórios troca. */
+function tlFur({ cfg, animal }, { own, ...natural } = /** @type {any} */ ({})) {
+  if (animal) return animal;
+  const f = color(natural.f || cfg.hairColor), A = { f, l: mix(f, 'FFFFFF', 0.7), m: cfg.hairColor2 ? color(cfg.hairColor2) : darken(f, 0.48), e: color('E0A0A0'), n: darken(f, 0.4), h: color('E8D8B0'), w: color('F6F2E8') };
+  for (const [k, c] of Object.entries(natural)) A[k] = color(c);
+  if (cfg.accessoryColor2 && own) A[own] = color(cfg.accessoryColor2);
+  return A;
+}
+/** Ponto da curva suave (Catmull-Rom) que passa pelos pontos. */
+function tlAt(pts, t) {
+  const n = pts.length - 1, i = Math.min(n - 1, Math.floor(t * n)), u = t * n - i, p = (k) => pts[Math.max(0, Math.min(n, k))];
+  return [0, 1, 2].map((a) => { const [p0, p1, p2, p3] = [p(i - 1)[a], p(i)[a], p(i + 1)[a], p(i + 2)[a]];
+    return 0.5 * (2 * p1 + (p2 - p0) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (3 * p1 - p0 - 3 * p2 + p3) * u * u * u); });
+}
+/**
+ * Corpo da cauda ao longo da curva. r(t) = raio; fluff = quanto os tufos falham na borda (0 = liso);
+ * paint(t, up, side, tuft) → cor; up e side vão de -1 a 1 (de baixo para cima, da direita para a esquerda), tuft de 0 a 1.
+ */
+function tlBody(V, pts, r, paint, fluff = 0) {
+  const best = new Map(), N = 72;
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, [cx, cy, cz] = tlAt(pts, t), R = Math.max(0.8, r(t));
+    for (let x = Math.floor(cx - R); x <= cx + R; x++) for (let y = Math.floor(cy - R); y <= cy + R; y++) for (let z = Math.floor(cz - R); z <= cz + R; z++) {
+      const dx = x + 0.5 - cx, dy = y + 0.5 - cy, d = Math.hypot(dx, dy, z + 0.5 - cz) / R, k = x + ',' + y + ',' + z;
+      const tuft = hash(x >> 1, y >> 1, (z + 80) >> 1, 7);
+      if (d > 1 - fluff * tuft || y >= TL_TOP + 1) continue;
+      const b = best.get(k); if (!b || d < b.d) best.set(k, { x, y, z, d, t, up: dy / R, side: dx / R, tuft });
+    }
+  }
+  for (const b of best.values()) V.set(b.x, b.y, b.z, paint(b.t, b.up, b.side, b.tuft));
+}
+/** Tufo na ponta: gota de pelo com mechas em dois tons. */
+function tlTuft(V, [cx, cy, cz], [rx, ry, rz], a, b) {
+  for (let x = Math.floor(cx - rx); x <= cx + rx; x++) for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let z = Math.floor(cz - rz); z <= cz + rz; z++) {
+    const s = (x + 40) >> 1, d = Math.hypot((x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry, (z + 0.5 - cz) / rz);
+    if (d <= 1 - 0.3 * hash(s, (z + 80) >> 1, 3)) V.set(x, y, z, s & 1 ? a : b);
+  }
+}
+const tlBell = (t) => Math.sin(Math.PI * Math.min(1, Math.max(0, t)));
+const tlGround = (m) => -m.leg - 3;
+const tlAdd = (id, name, tier, draw) => exAdd('tail', { id, name, tier, draw: ({ voxels: V, ...c }) => draw(V, c) });
+
+/** Desenhos das caudas das raças (registradas em builtin.js, com os ids e os sorteios de sempre). */
+const TAIL_DRAWS = {
+  catTail({ voxels: V, ...c }) {   // longa, em S, com anéis perto da ponta
+    const A = tlFur(c);
+    tlBody(V, [[0, 0, 0], [0, -3, -5], [0, -7, -10], [0, -6, -16], [1, 0, -19], [3, 4, -17]], (t) => 1.9 - t * 0.5, (t, up) => (t > 0.9 || (t > 0.42 && Math.floor(t * 14) % 3 === 0) ? A.m : up < -0.55 ? mix(A.f, A.l, 0.5) : A.f), 0.1);
+  },
+  foxTail({ voxels: V, ...c }) {   // enorme e fofa, com a ponta clara recortada
+    const A = tlFur(c), tip = mix(A.l, 'FFFFFF', 0.4);
+    tlBody(V, [[0, 0, 0], [0, -4, -5], [0, -8, -11], [0, -8, -18], [0, -3, -23], [0, 2, -24]], (t) => 1.5 + 3.4 * tlBell(t * 0.93 + 0.02) ** 0.8,
+      (t, up, side, tuft) => (t > 0.66 + 0.14 * tuft ? tip : up < -0.6 ? mix(A.f, A.l, 0.45) : up > 0.55 && tuft > 0.5 ? darken(A.f, 0.84) : A.f), 0.3);
+  },
+  dragonTail({ voxels: V, m, skin, color1: ca, accessories: acc, animal }) {   // grossa, barriga clara em placas, espinhos e ponta de lança
+    const base = animal ? animal.f : acc.has('batWings') || acc.has('horns') ? ca : skin, dk = animal ? animal.m : darken(base, 0.62), belly = animal ? animal.l : mix(base, 'F2E2B8', 0.45), g = tlGround(m) + 2;
+    const pts = [[0, 0, 0], [0, -5, -5], [0, -12, -9], [0, g + 2.5, -15], [0, g + 0.5, -22], [0, g + 2, -28]];
+    tlBody(V, pts, (t) => 3.4 - t * 2.4, (t, up) => (up < -0.45 ? (Math.floor(t * 26) & 1 ? belly : darken(belly, 0.86)) : Math.floor(t * 13) % 4 === 3 ? darken(base, 0.8) : base));
+    for (let i = 1; i < 9; i++) { const t = i / 9.5, [, y, z] = tlAt(pts, t), r = 3.4 - t * 2.4, h = Math.round(3 - t * 1.6); V.box(-1, Math.round(y + r * 0.6), Math.round(z), 1, Math.round(y + r * 0.7) + h, Math.round(z) + (t < 0.5 ? 2 : 1), dk); }
+    const [, ty, tz] = tlAt(pts, 1);   // lança deitada
+    [1, 3, 4, 3, 2, 1].forEach((w, i) => V.box(-w, Math.round(ty), Math.round(tz) - 1 - i, w, Math.round(ty) + 1, Math.round(tz) - i, dk));
+  },
+};
+
+// ---------------- uma para cada animal ----------------
+tlAdd('dogTail', 'Rabo de cachorro (enrolado)', 'player', (V, c) => {
+  const A = tlFur(c);
+  tlBody(V, [[0, -1, 0], [0, -2, -5], [0, -1, -10], [0, -1, -14], [0, -5, -15], [0, -7, -12], [1, -5, -10]], (t) => 1.5 + 1.5 * tlBell(t * 0.9 + 0.05), (t, up, side, tuft) => (t > 0.62 + 0.12 * tuft || (t < 0.62 && up < -0.55) ? A.l : A.f), 0.28);
+});
+tlAdd('mouseTail', 'Rabo de rato', 'detailed', (V, c) => {   // fina e anelada, com a gola de pelo na base
+  const A = tlFur(c, { e: 'E0A0A0', own: 'e' }), d = darken(A.e, 0.82);
+  tlBody(V, [[0, 0, 0], [0, -5, -5], [0, -12, -8], [1, -15, -14], [5, -13, -20], [8, -7, -22], [7, -2, -20]], (t) => 1.6 - t * 0.8, (t) => (Math.floor(t * 26) % 3 === 0 ? d : A.e));
+  tlBody(V, [[0, 0, 0], [0, -2, -2.5]], () => 2, () => A.f, 0.25);
+});
+tlAdd('wolfTail', 'Rabo de lobo', 'player', (V, c) => {   // pesada, caída, dorso escuro e ponta clara
+  const A = tlFur(c), k = c.m.leg / 22;
+  tlBody(V, [[0, 0, 0], [0, -3, -5], [0, -9 * k, -9], [0, -15 * k, -11], [0, -19 * k, -15]], (t) => 1.6 + 2.5 * tlBell(t * 0.85 + 0.05), (t, up, side, tuft) => (t > 0.78 + 0.1 * tuft ? A.l : up > 0.25 && t < 0.6 + 0.2 * tuft ? A.m : up < -0.6 ? mix(A.f, A.l, 0.5) : A.f), 0.32);
+});
+tlAdd('bunnyTail', 'Rabo de coelho', 'detailed', (V, c) => {   // pompom: em cima da cor do pelo, embaixo claro
+  const A = tlFur(c);
+  tlBody(V, [[0, -1, -1], [0, -0.6, -3.5]], (t) => 2.8 + t * 0.7, (t, up, side, tuft) => (up > 0.35 + 0.3 * tuft ? A.f : mix(A.l, 'FFFFFF', 0.5)), 0.22);
+});
+tlAdd('bearTail', 'Rabo de urso', 'detailed', (V, c) => {   // toco peludo, apontado para baixo
+  const A = tlFur(c); tlBody(V, [[0, 0, 0], [0, -1, -3], [0, -3.5, -4.5]], (t) => 2.7 - t * 0.9, (t, up, side, tuft) => (t > 0.7 ? A.m : tuft > 0.72 ? mix(A.f, A.m, 0.6) : A.f), 0.28);
+});
+tlAdd('pandaTail', 'Rabo de panda', 'detailed', (V, c) => {   // toco largo e achatado
+  const A = tlFur(c), sh = darken(A.f, 0.86);
+  tlBody(V, [[-1.4, 0, -1], [0, -0.6, -3.2], [1.4, 0, -1]], () => 2.7, (t, up, side, tuft) => (up < -0.3 || tuft > 0.8 ? sh : A.f), 0.2);
+});
+tlAdd('tigerTail', 'Rabo de tigre', 'player', (V, c) => {   // grossa, listrada até a ponta preta
+  const A = tlFur(c);
+  tlBody(V, [[0, 0, 0], [0, -4, -5], [0, -10, -9], [0, -13, -15], [0, -9, -21], [0, -3, -22]], () => 2, (t, up) => (t > 0.9 || Math.floor(t * 20) % 3 === 0 ? A.m : up < -0.45 ? A.l : A.f), 0.08);
+});
+tlAdd('lionTail', 'Rabo de leão', 'player', (V, c) => {   // fina, com o tufo da cor da juba
+  const A = tlFur(c), pts = [[0, 0, 0], [0, -4, -5], [0, -10, -9], [0, -12, -15], [0, -7, -20], [0, -2, -20]];
+  tlBody(V, pts, () => 1.3, (t, up) => (up < -0.4 ? mix(A.f, A.l, 0.5) : A.f)); tlTuft(V, [0, 1, -20.5], [2.7, 4.4, 2.8], A.m, darken(A.m, 0.78));
+});
+tlAdd('cowTail', 'Rabo de vaca', 'detailed', (V, c) => {   // corda pendurada com a vassoura na ponta
+  const A = tlFur(c), k = c.m.leg / 22;
+  tlBody(V, [[0, 0, 0], [0, 0, -4], [0, -5, -6], [0, -12 * k, -7]], (t) => 1.4 - t * 0.4, (t) => (t > 0.45 && t < 0.62 ? A.m : A.f)); tlTuft(V, [0, -15.5 * k, -7], [2.2, 4.6, 2.2], A.m, mix(A.m, A.f, 0.22));
+});
+tlAdd('pigTail', 'Rabo de porco', 'detailed', (V, c) => {   // saca-rolhas
+  const A = tlFur(c, { f: 'F2AEAA', m: 'D98284', own: 'f' });
+  const pts = Array.from({ length: 19 }, (_, i) => { const a = (i / 18) * Math.PI * 4.4; return [Math.sin(a) * 2.6 * Math.min(1, i / 4), -2.5 + (1 - Math.cos(a)) * 1.6, -0.5 - i * 0.5]; });
+  tlBody(V, pts, (t) => 1.25 - t * 0.4, (t, up) => (up < -0.2 ? A.m : A.f));
+});
+tlAdd('deerTail', 'Rabo de cervo', 'detailed', (V, c) => {   // curta, em pé: marrom por fora, branca por baixo
+  const A = tlFur(c), w = mix(A.l, 'FFFFFF', 0.5);
+  for (let i = 0; i < 9; i++) { const y = i - 6, wd = [1, 2, 3, 3, 3, 3, 2, 2, 1][i], z = -2 - Math.round(i * 0.6); V.box(-wd, y, z - 1, wd, y + 1, z, (x) => (Math.abs(x + 0.5) > wd - 1 && i > 0 ? w : A.f)); V.box(-wd, y, z, wd, y + 1, z + 1, w); }
+  V.box(-1, -3, -3, 1, 0, 0, A.f);
+});
+tlAdd('horseTail', 'Rabo de cavalo (animal)', 'player', (V, c) => {   // crina longa em mechas de comprimentos diferentes
+  const A = tlFur(c), k = c.m.leg / 22, dk = darken(A.m, 0.72), hi = mix(A.m, A.f, 0.35);
+  for (let i = -2; i <= 2; i++) {
+    const end = -19 * k + Math.abs(i) * 2.2 + (i & 1) * 1.5, col = [dk, A.m, hi, A.m, dk][i + 2];
+    tlBody(V, [[i * 0.4, 0, 0], [i * 0.8, 1, -4], [i * 1.3, -4, -7.5], [i * 1.5, -11 * k, -8.5], [i * 1.2, end, -7]], (t) => 1.1 + 0.8 * tlBell(t * 0.8 + 0.1), () => col);
+  }
+  V.box(-2, 0, -4, 2, 3, -2, A.e);   // fita na base
+});
+tlAdd('raccoonTail', 'Rabo de guaxinim', 'player', (V, c) => {   // fofa, com anéis largos
+  const A = tlFur(c);
+  tlBody(V, [[0, 0, 0], [0, -4, -5], [0, -10, -9], [0, -12, -16], [0, -8, -21]], (t) => 1.7 + 2 * tlBell(t * 0.85 + 0.08), (t, up, side, tuft) => (t > 0.88 || Math.floor(t * 9 + tuft * 0.25) & 1 ? A.m : mix(A.f, A.l, up < 0 ? 0.55 : 0.2)), 0.26);
+});
+tlAdd('owlTail', 'Leque de penas', 'player', (V, c) => {   // cinco penas abertas, com faixas e ponta clara
+  const A = tlFur(c, { f: '8C6A48', l: 'F0E2C6', m: '5A3F28', own: 'f' });
+  for (const i of [-2, 2, -1, 1, 0]) for (let k = 0; k < 14 - Math.abs(i); k++) {
+    const x = Math.round(i * (0.9 + k * 0.17)) - 1, y = -Math.round(k * 0.85), z = -2 - Math.round(k * 0.5) + Math.abs(i), n = 13 - Math.abs(i);
+    V.box(x, y - 1, z - 1, x + 2, y + 1, z, k >= n - 1 ? A.l : k % 4 === 3 ? A.m : i & 1 ? darken(A.f, 0.86) : A.f);
+  }
+  V.box(-2, -1, -3, 2, 1, 0, A.m);
+});
+tlAdd('crocodileTail', 'Rabo de crocodilo', 'player', (V, c) => {   // pesada, no chão, com a crista dupla que vira uma
+  const A = tlFur(c, { f: '5F8F4C', l: 'D3D6A4', m: '3E6334', own: 'f' }), g = tlGround(c.m) + 1.6;
+  const pts = [[0, 0, 0], [0, -5, -4], [0, -13, -8], [0, g + 2.6, -14], [2, g + 1, -21], [6, g, -27]], r = (t) => 3.8 - t * 2.9;
+  tlBody(V, pts, r, (t, up) => (up < -0.4 ? (Math.floor(t * 24) & 1 ? A.l : darken(A.l, 0.88)) : Math.floor(t * 11) % 3 === 0 ? A.m : A.f));
+  for (let i = 1; i < 11; i++) { const t = i / 11.5, [x, y, z] = tlAt(pts, t), yy = Math.round(y + r(t) * 0.7); for (const s of t < 0.55 ? [-1.5, 1.5] : [0]) V.box(Math.round(x + s - 0.5), yy, Math.round(z), Math.round(x + s + 0.5), yy + 2, Math.round(z) + 1, A.m); }
+});
+tlAdd('sheepTail', 'Rabo de ovelha', 'detailed', (V, c) => {   // cachos de lã pendurados
+  const A = tlFur(c), wool = c.animal ? A.m : A.l, dk = darken(wool, 0.88);
+  for (const [x, y, z, r] of [[0, 0, -2, 2.2], [0.8, -2.5, -4, 2.6], [-0.8, -5, -4.6, 2.7], [0.6, -7.8, -4.4, 2.3], [0, -10, -4, 1.6]]) V.ellipsoid(x, y, z, r, r, r, (a, b, d) => (((a + 40) >> 1) + ((b + 40) >> 1) + ((d + 40) >> 1) & 1 ? wool : dk));
+});
+tlAdd('koalaTail', 'Rabo de coala', 'detailed', (V, c) => {   // só um tufinho claro
+  const A = tlFur(c); tlBody(V, [[0, 0, 0], [0, -0.5, -2.6]], (t) => 2.4 - t * 0.5, (t, up, side, tuft) => (up < 0.1 || tuft > 0.7 ? A.l : A.f), 0.3);
+});
+
+/** A cauda de cada cabeça de animal. */
+const ANIMAL_TAILS = {
+  dog: 'dogTail', cat: 'catTail', mouse: 'mouseTail', fox: 'foxTail', dragon: 'dragonTail', wolf: 'wolfTail', rabbit: 'bunnyTail', bear: 'bearTail',
+  panda: 'pandaTail', tiger: 'tigerTail', lion: 'lionTail', cow: 'cowTail', pig: 'pigTail', deer: 'deerTail', horse: 'horseTail', raccoon: 'raccoonTail',
+  owl: 'owlTail', crocodile: 'crocodileTail', sheep: 'sheepTail', koala: 'koalaTail',
+};
+
+// parts/extraFace.js — expressões e bocas extras. (Cicatrizes e pinturas ficam em face.js: SCAR_OPTIONS, FACE_PAINT_OPTIONS.)
+
+// ---------------- bocas (x -4..3, y 0..3; m lábio, e boca aberta, l língua, d dente) ----------------
+const xfRow = (y, x0, codes) => [...codes].map((t, i) => [x0 + i, y, t]).filter(([, , t]) => t !== '.');
+const xfMouth = (id, name, rows, extra = {}) => exAdd('mouth', { id, name, pixels: rows.flatMap(([y, x0, codes]) => xfRow(y, x0, codes)), ...extra });
+xfMouth('smirk', 'Sorriso de lado', [[1, -2, 'mmm'], [2, 1, 'm']]);
+xfMouth('wobbly', 'Tremida', [[1, -3, 'mm..mm'], [2, -3, '..mm..']], { keep: ['happy'] });
+xfMouth('grin', 'Sorrisão com dentes', [[2, -3, 'mddddm'], [1, -2, 'mddm'], [0, -1, 'mm']], { keep: ['happy'], upperLip: 'd' });
+xfMouth('kiss', 'Biquinho', [[2, -1, 'll'], [1, -1, 'mm']]);
+xfMouth('grimace', 'Dentes cerrados', [[2, -3, 'dmddmd'], [1, -3, 'dmddmd']], { keep: ['angry'], upperLip: 'd' });
+// só as expressões usam
+xfMouth('wail', 'Choro', [[2, -2, 'meem'], [1, -2, 'eeee'], [0, -2, 'elle']], { menu: false });
+
+// ---------------- olhos que só as expressões usam ----------------
+exAdd('eyes', { id: 'hearts', name: 'Corações', menu: false, blinks: false, y: 8, palette: { R: 'E0405E', W: 'F7A8B4' }, rows: ['R..R', 'RWRR', 'RRRR', '.RR.'] });
+exAdd('eyes', { id: 'dizzy', name: 'Tontos', menu: false, blinks: false, y: 8, rows: ['L..L', '.LL.', '.LL.', 'L..L'] });
+exAdd('eyes', { id: 'asleep', name: 'Dormindo', menu: false, blinks: false, y: 6, rows: ['L..L', '.LL.'] });
+
+// ---------------- expressões ----------------
+const xfKeep = (id) => (b, d) => (d && d.keep && d.keep.includes('happy') ? b : id);
+const XF_TEAR = 'A9D8F5', XF_SWEAT = 'BFE4F7';
+const xfSad = (c) => (c >= 2 ? 1 : 0), xfFierce = (c) => (c >= 2 ? -1 : 0);
+const xfExpression = (id, name, def) => exAdd('expression', { id, name, ...def });
+xfExpression('wink', 'Piscadinha', { mouth: xfKeep('smile'), wink: true, blush: true });
+xfExpression('embarrassed', 'Envergonhada', { mouth: () => 'wobbly', eyes: 'sad', brow: xfSad, flush: true });
+xfExpression('disgusted', 'Enojada', { mouth: () => 'sad', lid: 1, brow: xfFierce });
+xfExpression('smug', 'Convencida', { mouth: () => 'smirk', lid: 1, brow: (c) => (c <= 1 ? 1 : 0) });
+xfExpression('crying', 'Chorando', { mouth: () => 'wail', eyesOverride: 'happy', brow: xfSad,
+  marks: [-6, -4, 3, 5].flatMap((x) => [5, 4, 3, 2].map((y) => [x, y, XF_TEAR])) });
+xfExpression('scared', 'Assustada', { mouth: () => 'grimace', eyesOverride: 'wide', brow: xfSad, marks: [[7, 10, XF_SWEAT], [7, 9, XF_SWEAT], [6, 9, XF_SWEAT]] });
+xfExpression('determined', 'Determinada', { mouth: () => 'line', eyes: 'angry', brow: xfFierce });
+xfExpression('sleepy', 'Dormindo', { mouth: () => 'small', eyesOverride: 'asleep' });
+xfExpression('dazed', 'Tonta', { mouth: () => 'wobbly', eyesOverride: 'dizzy', brow: () => 1 });
+xfExpression('inLove', 'Apaixonada', { mouth: xfKeep('open'), eyesOverride: 'hearts', brow: () => 1, flush: true });
+
+// parts/extraClothes.js — roupas extras: 10 partes de cima, 10 de baixo, 10 sapatos e 5 luvas.
+//
+// Quase tudo é pintura sobre a receita (não pesa e não encosta em nada); só o destaque de cada peça sai do corpo.
+// O desenho corre com a parte já montada; no validador o modelo vem vazio e não há nada a fazer.
+
+const xcAdd = (slot, id, name, tier, style, draws = {}) => exAdd(slot, { id, name, tier, style,
+  draw(c) { const f = draws[c.region]; if (f && c.voxels.cells.size) f(c, c.voxels, dtBounds(c.voxels), c.torso); } });
+const XC_GOLD = 'D9AE3C', XC_LEATHER = '7A4E28', XC_WHITE = 'F1ECE0', XC_WOOD = '9A6A3C', XC_STEEL = 'B9C1CA';
+const xcX = (x) => Math.abs(x + 0.5);
+/** Tem capa? As camadas de trás ficam rentes ao corpo, para ela não atravessar. */
+const xcCape = (cfg) => (cfg.accessories || []).some((id) => getPart('cape', id));
+/** Anel de 1 voxel em volta do membro (g = folga), de y0 a y1. */
+function xcRing(V, b, y0, y1, c, g = 1, side = 0, back = true) {
+  const x0 = b.x0 - (side > 0 ? 0 : g), x1 = b.x1 + (side < 0 ? 0 : g);
+  V.box(x0, y0, b.z0 - (back ? g : 0), x1, y1, b.z1 + g, (x, y, z) => (x >= b.x0 && x < b.x1 && z >= b.z0 && z < b.z1 ? null : typeof c === 'function' ? c(x, y, z) : c));
+}
+/** Altura do sapato escolhido (a calça não pinta por cima dele). */
+const xcBoot = (cfg) => { const s = getPart('shoes', cfg.shoes)?.style || {}; return s.boots ? s.boots[1] : s.barefoot ? 2 : 0; };
+
+// ---------------- parte de cima ----------------
+/** Frente transpassada: a gola em V de duas bandas e o que aparece por dentro. */
+const xcWrap = (T, { tz1, tL }, band, inner) => T.paint((x, y, z) => {
+  if (z !== tz1 - 1 || y < 4 || y >= tL) return null;
+  const e = (y - 4) * (4.2 / (tL - 5)), a = xcX(x);
+  return a < e - 1.4 ? inner : a < e ? band : null;
+});
+xcAdd('top', 'kimono', 'Quimono', 'player', { shirt: 'S1', sleeves: 'long', sleeve: 'S1' }, {
+  torso({ color2, color1, cfg }, T, b, t) {
+    xcWrap(T, t, color2, color(XC_WHITE));
+    T.paint((x, y) => (x >= t.tx0 && x < t.tx1 && y >= 1 && y < 6 ? (y === 3 ? dtLight(color2, 0.3) : color2) : null));
+    if (!xcCape(cfg)) T.box(-3, 1, t.tz0 - 2, 3, 6, t.tz0, (x, y) => (y === 3 ? darken(color1, 0.7) : darken(color2, 0.85)));     // nó da faixa, atrás
+  },
+  forearm({ color1, color2 }, F, b) {   // manga larga, que cai atrás
+    F.box(b.x0 - 1, b.y0 + 2, b.z0 - 2, b.x1 + 1, b.y1 - 2, b.z1 + 1, (x, y, z) => (x >= b.x0 && x < b.x1 && z >= b.z0 && z < b.z1 ? null : y === b.y0 + 2 ? color2 : color1));
+  },
+});
+xcAdd('top', 'leatherArmor', 'Armadura de couro', 'detailed', { shirt: 'S2', sleeves: 'short', sleeve: 'S2', pauldrons: ['S1', 1] }, {
+  torso({ color1 }, T, b, t) {
+    const dk = darken(color1, 0.72);
+    T.paint((x, y, z) => (x < t.tx0 || x >= t.tx1 || y < 1 || y >= t.tL - 1 ? null : z === t.tz1 - 1 && xcX(x) < 0.6 ? (y & 1 ? color(XC_WHITE) : dk) : y % 4 === 0 ? dk : color1));
+  },
+});
+xcAdd('top', 'chainmail', 'Cota de malha', 'detailed', { shirt: 'S1', sleeves: 'long', sleeve: 'S1' }, {
+  torso({ color1, color2 }, T, b, t) {
+    const dk = darken(color1, 0.76);
+    T.paint((x, y, z) => (y >= t.tL ? null : x >= t.tx0 && x < t.tx1 && y >= 1 && y < 3 ? color(XC_LEATHER) : y & 1 ? color1 : dk));
+    T.box(-4, t.tL - 1, t.tz0 - 1, 4, t.tL + 2, t.tz1 + 1, (x, y, z) => (xcX(x) < 2 && Math.abs(z + 0.5) < 1.5 ? null : y === t.tL - 1 ? darken(color2, 0.8) : color2));
+  },
+  arm({ color1 }, U) { U.paint((x, y) => (y & 1 ? null : darken(color1, 0.76))); },
+  forearm({ color1 }, F, b) { F.paint((x, y) => (y < b.y0 + 3 || y & 1 ? null : darken(color1, 0.76))); },
+});
+xcAdd('top', 'waistcoat', 'Camisa com colete', 'detailed', { shirt: 'white', sleeves: 'long', sleeve: 'white', highCollar: 'white' }, {
+  torso({ color1, color2 }, T, b, t) {
+    T.paint((x, y, z) => {
+      if (x < t.tx0 || x >= t.tx1 || y < 1 || y >= t.tL) return null;
+      if (z === t.tz1 - 1) { if (y > t.tL - 8 && xcX(x) < (y - (t.tL - 8)) * 0.45) return null; if (xcX(x) < 0.6 && y % 3 === 1) return color(XC_GOLD); }
+      return color1;
+    });
+    T.box(-2, t.tL - 1, t.tz1, 2, t.tL + 1, t.tz1 + 1, (x) => (xcX(x) < 1 ? darken(color2, 0.7) : color2));       // gravata-borboleta
+  },
+  forearm(c, F, b) { F.paint((x, y) => (y === b.y0 + 3 ? darken(XC_WHITE, 0.8) : null)); },
+});
+xcAdd('top', 'longCoat', 'Casaco longo', 'player', { shirt: 'S1', sleeves: 'long', sleeve: 'S1', cuff: 'S2' }, {
+  torso({ color1, color2 }, T, b, t) {
+    const lp = darken(color1, 0.72);
+    T.paint((x, y, z) => (z !== t.tz1 - 1 || x < t.tx0 || x >= t.tx1 || y < 1 || y >= t.tL ? null : xcX(x) < 1.6 ? (y < 3 ? color(XC_LEATHER) : color(XC_WHITE)) : xcX(x) < 2.8 && y > 5 ? lp : y % 4 === 1 && xcX(x) > 3 && xcX(x) < 4 ? color(XC_GOLD) : null));
+    T.box(-5, t.tL - 1, t.tz0 - 1, 5, t.tL + 2, t.tz1, (x, y, z) => (xcX(x) < 3 && z >= t.tz0 + 1 ? null : z === t.tz1 - 1 || y === t.tL + 1 ? color2 : lp));       // gola levantada
+  },
+  leg({ color1, color2, cfg, side }, V, b) {   // abas do casaco, presas às pernas (com saia por baixo, ficam só no tronco)
+    if (getPart('bottom', cfg.bottom)?.style?.skirt) return;
+    const y0 = Math.round(b.y0 * 0.62);
+    V.box(b.x0 - (side < 0 ? 1 : 0), y0, b.z0 - 1, b.x1 + (side > 0 ? 1 : 0), 0, b.z1 - 1, (x, y, z) => (x >= b.x0 && x < b.x1 && z >= b.z0 ? null : y === y0 ? color2 : color1));
+  },
+});
+xcAdd('top', 'sailor', 'Marinheiro', 'detailed', { shirt: 'white', sleeves: 'short', sleeve: 'white' }, {
+  torso({ color1, color2, cfg }, T, b, t) {
+    const line = color(XC_WHITE);
+    T.paint((x, y, z) => { if (y >= t.tL || y < t.tL - 6) return null; const a = xcX(x), e = 1 + (y - (t.tL - 6)) * 0.8; if (z === t.tz1 - 1 && x >= t.tx0 && x < t.tx1) return a < e - 1.6 ? null : a < e + 1.4 ? color1 : null; return y >= t.tL - 1 ? color1 : null; });
+    if (!xcCape(cfg)) T.box(t.tx0, t.tL - 6, t.tz0 - 1, t.tx1, t.tL, t.tz0, (x, y) => (y === t.tL - 5 ? line : color1));             // gola quadrada, atrás
+    T.box(-3, t.tL - 5, t.tz1, 3, t.tL - 2, t.tz1 + 2, (x, y) => (xcX(x) < 1 ? (y === t.tL - 4 ? darken(color2, 0.7) : null) : color2));   // laço
+  },
+});
+xcAdd('top', 'toga', 'Toga', 'detailed', { shirt: 'white', sleeves: 'short', sleeve: 'white' }, {
+  torso({ color1, color2 }, T, b, t) {
+    const dk = darken(color1, 0.84), w = t.tx1 - t.tx0;
+    T.paint((x, y) => {
+      if (y >= t.tL || y < 1) return null;
+      const d = (x - t.tx0) - (y - 4) * (w / t.tL) * 0.95;                                    // pano na diagonal: do ombro esquerdo à cintura
+      return d < 0 ? null : d < 1.2 ? color2 : Math.floor(d / 2) & 1 ? dk : color1;
+    });
+    T.box(t.tx1 - 3, t.tL - 3, t.tz1, t.tx1 - 1, t.tL - 1, t.tz1 + 1, color(XC_GOLD));       // fivela no ombro
+  },
+});
+xcAdd('top', 'poncho', 'Poncho', 'player', { shirt: 'S1', sleeves: 'long', sleeve: 'white' }, {
+  torso({ color1, color2, cfg }, T, b, t) {
+    const band = (y) => (y === t.tL - 5 || y === t.tL - 7 ? color2 : color1);
+    const edge = (x) => Math.max(1, t.tL - 12 + Math.round(xcX(x) * 0.6));                                // ponta em bico na frente e atrás
+    for (const [z0, z1] of [xcCape(cfg) ? [t.tz0, t.tz0 + 1] : [t.tz0 - 1, t.tz0], [t.tz1, t.tz1 + 1]]) T.box(t.tx0 - 1, 0, z0, t.tx1 + 1, t.tL, z1, (x, y) => (y < edge(x) ? null : y === edge(x) ? color(XC_WHITE) : band(y)));
+    T.paint((x, y) => (y >= t.tL - 6 && y < t.tL ? band(y) : null));
+    T.box(-3, t.tL, -2, 3, t.tL + 1, 2, (x, y, z) => (xcX(x) < 2 && Math.abs(z + 0.5) < 1.5 ? null : color2));
+  },
+  arm({ color1, color2, side }, U, b) { xcRing(U, b, b.y0 + 1, 2, (x, y) => (y === b.y0 + 1 ? color(XC_WHITE) : y === -3 ? color2 : color1), 1, side); U.box(b.x0, 1, b.z0, b.x1, 2, b.z1, color1); },
+});
+xcAdd('top', 'royalCoat', 'Casaca real', 'player', { shirt: 'S1', sleeves: 'long', sleeve: 'S1', cuff: 'white', highCollar: 'S2' }, {
+  torso({ color2, cfg }, T, b, t) {
+    const g = color(XC_GOLD), fur = color('FAF7F0');
+    T.paint((x, y, z) => {
+      if (x < t.tx0 || x >= t.tx1 || y >= t.tL || y < 1) return null;
+      if (y < 3) return g;
+      const d = Math.abs((x - t.tx0) - (y - 2) * ((t.tx1 - t.tx0) / t.tL));                                                  // faixa real na diagonal
+      return d < 1.3 ? color2 : null;
+    });
+    T.box(b.x0 - 1, t.tL - 3, t.tz0 - (xcCape(cfg) ? 0 : 1), b.x1 + 1, t.tL + 1, t.tz1 + 1, (x, y, z) => (y === t.tL && xcX(x) < 3 && Math.abs(z + 0.5) < 2.5 ? null : z === t.tz1 && xcX(x) < 1.5 ? null : (x + z * 2 + 60) % 5 === 0 && y === t.tL - 2 ? color('2A2428') : fur));   // arminho
+    T.box(-1, t.tL - 4, t.tz1, 1, t.tL - 1, t.tz1 + 2, g);
+  },
+});
+xcAdd('top', 'ninja', 'Traje ninja', 'detailed', { shirt: 'S1', sleeves: 'long', sleeve: 'S1' }, {
+  torso({ color1, color2 }, T, b, t) {
+    xcWrap(T, t, darken(color1, 0.6), dtLight(color1, 0.25));
+    T.paint((x, y) => (x >= t.tx0 && x < t.tx1 && y >= 1 && y < 4 ? color2 : null));
+    T.box(t.tx1 - 3, -3, t.tz1, t.tx1 - 1, 3, t.tz1 + 1, (x, y) => (y === -3 ? darken(color2, 0.75) : color2));
+    T.box(-4, t.tL - 1, t.tz0 - 1, 4, t.tL + 2, t.tz1 + 1, (x, y, z) => (xcX(x) < 2 && Math.abs(z + 0.5) < 1.5 ? null : y === t.tL - 1 ? darken(color2, 0.8) : color2));   // lenço
+  },
+  forearm({ color1 }, F, b) { const d = darken(color1, 0.65); F.paint((x, y) => (y >= b.y0 + 3 && y < b.y1 - 2 && (y - b.y0) % 3 === 0 ? d : null)); },
+});
+
+// ---------------- parte de baixo ----------------
+xcAdd('bottom', 'hakama', 'Hakama', 'player', { pants: 'I1', belt: 'I2' }, {
+  leg({ color1, side, cfg }, V, b) {   // calça larga com pregas: alarga para fora, para a frente e para trás
+    const dk = darken(color1, 0.8), y0 = b.y0 + 3, k = (x, y, z) => ((x >= b.x0 && x < b.x1 ? x : z) + 40 >> 1 & 1 ? color1 : dk);
+    V.paint((x, y, z) => (y >= y0 ? k(x, y, z) : null)); xcRing(V, { ...b, y0 }, y0, -2, k, 1, side, !xcCape(cfg));
+  },
+});
+xcAdd('bottom', 'leatherPants', 'Calça de couro com joelheiras', 'detailed', { pants: 'I1', belt: 'C', buckle: 'O' }, {
+  leg({ color1, color2, side }, V, b) {
+    const k = Math.round(b.y0 * 0.45), dk = darken(color1, 0.7);
+    V.paint((x, y, z) => (y > b.y0 + 12 && y < 0 && (side < 0 ? x === b.x0 : x === b.x1 - 1) && Math.abs(z + 0.5) < 1 ? dk : null));
+    V.box(b.x0, k - 2, b.z1 - 1, b.x1, k + 2, b.z1, (x, y) => (y === k + 1 ? dtLight(color2, 0.2) : y === k - 2 ? darken(color2, 0.7) : color2));
+  },
+});
+xcAdd('bottom', 'puffPants', 'Calção bufante', 'detailed', { pants: 'I1', belt: 'C', buckle: 'O' }, {
+  leg({ color1, color2, cfg, side }, V, b) {
+    const y0 = Math.round(b.y0 * 0.5), hb = b.y0 + xcBoot(cfg), sock = color(XC_WHITE);
+    const k = (x, y, z) => (y === y0 ? darken(color2, 0.75) : (x >= b.x0 && x < b.x1 ? x : z) + 40 >> 1 & 1 ? color1 : color2);
+    V.paint((x, y, z) => (y >= y0 ? k(x, y, z) : y >= hb ? sock : null)); xcRing(V, b, y0, -1, k, 1, side, !xcCape(cfg));
+  },
+});
+xcAdd('bottom', 'petalSkirt', 'Saia de pétalas', 'player', { pants: 'I2', skirt: ['I1', 0.34], fullSkirt: true, stockingLength: 0.72 }, {
+  skirt({ color1, color2 }, V) {
+    const rows = dtRows(V), ys = [...rows.keys()], y0 = Math.min(...ys), dk = darken(color1, 0.78);
+    V.paint(() => dk);
+    for (const [y, e] of rows) for (let x = e.x0 - 1; x < e.x1 + 1; x++) for (let z = e.z0 - 1; z < e.z1 + 1; z++) {   // pétalas arredondadas por cima
+      if (x >= e.x0 && x < e.x1 && z >= e.z0 && z < e.z1) continue;
+      const u = ((x < e.x0 || x >= e.x1 ? z : x) + 60) % 5, drop = u === 0 || u === 4 ? 3 : u === 2 ? 0 : 1;
+      if (y >= y0 + drop && u !== 4) V.set(x, y, z, y < y0 + drop + 1 ? color2 : color1);
+    }
+  },
+});
+xcAdd('bottom', 'tieredSkirt', 'Saia longa em babados', 'player', { pants: 'skin', skirt: ['I1', 0.92, 'I2'], belt: 'I2' }, {
+  skirt({ color1, color2 }, V) {
+    const rows = dtRows(V), y0 = Math.min(...rows.keys()), n = -y0 + 1, dk = darken(color1, 0.86);
+    V.paint((x, y) => (Math.floor(((y - y0) / n) * 3) & 1 ? dk : color1));
+    for (const [y, e] of rows) { const h = (y - y0) % Math.ceil(n / 3); if (h > 1 || y > -2) continue;   // três babados
+      for (let x = e.x0 - 1; x < e.x1 + 1; x++) for (let z = e.z0 - 1; z < e.z1 + 1; z++) if (x < e.x0 || x >= e.x1 || z < e.z0 || z >= e.z1) V.set(x, y, z, h === 0 ? color2 : dtLight(color2, 0.15)); }
+  },
+});
+xcAdd('bottom', 'kilt', 'Kilt', 'detailed', { pants: 'skin', skirt: ['I1', 0.42], belt: 'C', buckle: 'O' }, {
+  skirt({ color1, color2 }, V, b) {
+    const rows = dtRows(V), mixd = mix(color1, color2, 0.5);
+    V.paint((x, y, z) => { const e = rows.get(y), v = ((x === e.x0 || x === e.x1 - 1 ? z : x) + 60) % 5 === 0, h = (y + 60) % 5 === 0; return v && h ? color2 : v || h ? mixd : color1; });
+    const z = rows.get(-3)?.z1 ?? b.z1; V.box(-2, -6, z, 2, -2, z + 1, (x, y) => (y === -3 ? color(XC_GOLD) : color(XC_LEATHER)));
+  },
+});
+xcAdd('bottom', 'sarong', 'Saia transpassada', 'detailed', { pants: 'skin', skirt: ['I1', 0.62], belt: 'I1' }, {
+  skirt({ color1, color2 }, V, b) {
+    const rows = dtRows(V), len = -b.y0 + 1, dk = darken(color1, 0.84);
+    for (const { x, y, z } of [...V.cells.values()]) {
+      const e = rows.get(y), u = (x - e.x0) / (e.x1 - e.x0), end = 1 - len * (0.55 + 0.45 * u);          // barra na diagonal
+      if (y < end) V.delete(x, y, z); else V.set(x, y, z, y < end + 1.2 ? color2 : ((x === e.x0 || x === e.x1 - 1 ? z : x) + 60) % 6 < 3 ? color1 : dk);
+    }
+    const e = rows.get(-1) || rows.get(0); V.box(e.x0 - 1, -3, 0, e.x0, 1, 3, color2); V.box(e.x0 - 1, -7, 1, e.x0, -3, 2, darken(color2, 0.8));   // nó na lateral
+  },
+});
+xcAdd('bottom', 'platedSkirt', 'Saiote de placas', 'player', { pants: 'I2', skirt: ['I1', 0.4], belt: 'C', buckle: 'O' }, {
+  skirt({ color1, color2 }, V, b) {
+    const hi = dtLight(color1, 0.25), dk = darken(color1, 0.6);
+    V.paint((x, y, z) => { const h = (y - b.y0) % 4, u = ((x === b.x0 || x === b.x1 - 1 ? z : x) + 60) % 4; return y === b.y0 ? color2 : h === 3 ? hi : h === 0 || u === 0 ? dk : color1; });
+  },
+});
+xcAdd('bottom', 'patchedPants', 'Calça remendada', 'detailed', { pants: 'I1', belt: 'C' }, {
+  leg({ color1, color2, side }, V, b) {
+    const k = Math.round(b.y0 * (side < 0 ? 0.5 : 0.25)), st = color(XC_WHITE);
+    V.paint((x, y, z) => { if (z !== b.z1 - 1 && z !== b.z1 - 2 || y < k - 2 || y > k + 1) return null; const e = y === k - 2 || y === k + 1; return e && x & 1 ? st : color2; });
+    V.paint((x, y) => (side > 0 && y > b.y0 + 9 && y < b.y0 + 11 ? darken(color1, 0.7) : null));
+  },
+});
+xcAdd('bottom', 'stripedPants', 'Calça listrada', 'detailed', { pants: 'I1', belt: 'C', buckle: 'O' }, {
+  leg({ color2, cfg }, V, b) { const hb = b.y0 + xcBoot(cfg); V.paint((x, y, z) => (y >= hb && ((x === b.x0 || x === b.x1 - 1 ? z : x) + 40) % 2 === 0 && y < 1 ? color2 : null)); },
+});
+
+// ---------------- sapatos ----------------
+/** Pinta/desenha com yy = altura a partir do chão. */
+const xcShoe = (id, name, tier, style, leg) => xcAdd('shoes', id, name, tier, style, { leg(c, V, b) { leg(c, V, b, b.y0); } });
+const xcSole = (V, b, y, c, n = 1) => { V.box(b.x0, y, b.z0, b.x1, y + n, b.z1, c); };
+xcShoe('sandals', 'Sandálias', 'detailed', { barefoot: true }, ({ color1 }, V, b, y) => {
+  xcSole(V, b, y, darken(color1, 0.6));
+  V.paint((x, yy, z) => ((yy === y + 3 || yy === y + 6) && z < b.z1 - 1 ? color1 : null)); V.box(b.x0, y + 1, b.z1 - 1, b.x1, y + 2, b.z1, (x) => (x === b.x0 || x === b.x1 - 1 ? null : color1));
+});
+xcShoe('slippers', 'Sapatilhas com laço', 'detailed', { boots: ['Z', 2] }, ({ color1 }, V, b, y) => { V.box(b.x0, y + 2, b.z1 - 1, b.x1, y + 3, b.z1, (x) => (x === b.x0 + (b.x1 - b.x0 >> 1) ? darken(color1, 0.7) : dtLight(color1, 0.35))); });
+xcShoe('laceBoots', 'Botas de amarrar', 'detailed', { boots: ['Z', 10] }, ({ color1 }, V, b, y) => {
+  V.paint((x, yy, z) => (yy === y ? darken(color1, 0.45) : z === b.z1 - 2 && yy > y + 2 && yy < y + 8 && x > b.x0 && x < b.x1 - 2 + (b.x1 - b.x0 > 5 ? 0 : 1) && (yy - y) % 2 === 1 ? color(XC_WHITE) : null));
+});
+xcShoe('pirateBoots', 'Botas de pirata', 'player', { boots: ['Z', 9] }, ({ color1, side }, V, b, y) => {
+  V.box(b.x0 - (side < 0 ? 1 : 0), y + 7, b.z0, b.x1 + (side > 0 ? 1 : 0), y + 11, b.z1, (x, yy) => (yy === y + 7 ? darken(color1, 0.6) : dtLight(color1, 0.16)));
+  V.box(b.x0 + 1, y + 2, b.z1 - 1, b.x1 - 1, y + 4, b.z1, color(XC_GOLD));
+});
+xcShoe('geta', 'Tamancos com meia', 'detailed', { barefoot: true }, ({ color1 }, V, b, y) => {
+  V.paint((x, yy) => (yy >= y && yy < y + 7 ? color(XC_WHITE) : null)); xcSole(V, b, y, (x, yy, z) => ((z - b.z0) % 3 === 1 ? darken(XC_WOOD, 0.65) : color(XC_WOOD)));
+  V.box(b.x0, y + 1, b.z1 - 1, b.x1, y + 2, b.z1, color1);
+});
+xcShoe('wingedBoots', 'Botas aladas', 'player', { boots: ['Z', 8] }, ({ color1, side: s }, V, b, y) => {
+  V.paint((x, yy) => (yy === y + 5 ? color(XC_GOLD) : null));
+  const x = s < 0 ? b.x0 - 1 : b.x1;
+  for (let k = 0; k < 3; k++) V.box(x, y + 4 + k * 2, b.z0 - 3 + k, x + 1, y + 6 + k * 2, b.z0 + 2, k & 1 ? darken(XC_WHITE, 0.88) : color(XC_WHITE));
+});
+xcShoe('greaves', 'Grevas', 'player', { boots: ['Z', 10, 'metal'] }, ({ color1 }, V, b, y) => {
+  V.paint((x, yy) => (yy >= y && yy < y + 8 ? (yy === y + 7 ? darken(color1, 0.7) : yy === y ? darken(color1, 0.5) : color1) : null));
+  V.box(b.x0 + 1, y + 2, b.z1 - 1, b.x1 - 1, y + 10, b.z1, dtLight(color1, 0.25)); V.box(b.x0, y + 10, b.z1 - 1, b.x1, y + 13, b.z1, (x, yy) => (yy === y + 12 ? color(XC_GOLD) : dtLight(color1, 0.12)));
+});
+xcShoe('pointedShoes', 'Sapatos de bico', 'detailed', { boots: ['Z', 3] }, ({ color1 }, V, b, y) => {
+  V.box(b.x0 + 1, y, b.z1, b.x1 - 1, y + 2, b.z1 + 2, (x, yy) => (yy === y ? darken(color1, 0.55) : color1));
+  V.box(b.x0 + 1, y + 2, b.z1 + 1, b.x1 - 1, y + 4, b.z1 + 2, color1); V.box(b.x0 + 1, y + 4, b.z1, b.x1 - 1, y + 5, b.z1 + 2, color(XC_GOLD));
+});
+xcShoe('pawFeet', 'Patas', 'player', { boots: ['Z', 5] }, ({ color1 }, V, b, y) => {
+  V.paint((x, yy) => (yy < y + 5 ? color1 : null));
+  V.box(b.x0, y, b.z1 - 1, b.x1, y + 3, b.z1 + 1, (x, yy, z) => (z === b.z1 && yy < 2 + y && (x - b.x0) % 2 === 1 ? darken(color1, 0.6) : color1));
+});
+xcShoe('legWraps', 'Faixas nos pés', 'detailed', { barefoot: true }, ({ color1 }, V, b, y) => { const dk = darken(color1, 0.76); V.paint((x, yy, z) => (yy >= y + 1 && yy < y + 10 && !(z === b.z1 - 1) ? ((yy - y + ((x + z + 40) >> 2)) % 3 === 0 ? dk : color1) : null)); });
+
+// ---------------- luvas ----------------
+xcAdd('gloves', 'fingerless', 'Luvas sem dedos', 'detailed', { gloves: 'L' }, { forearm({ color1, skin }, F, b) { F.paint((x, y) => (y === b.y0 ? skin : y < b.y0 + 5 ? (y === b.y0 + 4 ? darken(color1, 0.7) : color1) : null)); } });
+xcAdd('gloves', 'clawGloves', 'Garras', 'player', { gloves: 'L', gloveCuff: true }, { forearm({ color1 }, F, b) {
+  const y = b.y0, st = color(XC_STEEL), x0 = b.x0 + 1, x1 = b.x1 - 1;
+  for (let x = x0; x < x1; x++) if ((x - x0) % 2 === 0 || x1 - x0 < 3) { F.box(x, y - 1, b.z1 - 1, x + 1, y + 2, b.z1, st); F.box(x, y - 2, b.z1 - 1, x + 1, y - 1, b.z1, dtLight(st, 0.5)); }
+} });
+xcAdd('gloves', 'handWraps', 'Faixas nas mãos', 'detailed', { gloves: 'L' }, { forearm({ color1 }, F, b) { const dk = darken(color1, 0.78); F.paint((x, y, z) => (y < b.y0 + 7 ? ((y - b.y0 + ((x + z + 40) >> 1)) % 3 === 0 ? dk : color1) : null)); } });
+xcAdd('gloves', 'spikedGauntlets', 'Manoplas com espinhos', 'player', { gloves: 'L', gloveCuff: true, bigGlove: true }, { forearm({ side: s }, F, b) {
+  const x = s < 0 ? b.x0 - 1 : b.x1; for (const z of [b.z0 + 1, b.z1 - 2]) { F.box(x, b.y0 + 4, z, x + 1, b.y0 + 5, z + 1, dtLight(XC_STEEL, 0.4)); }
+  F.box(b.x0 + 1, b.y0 + 1, b.z1 - 1, b.x1 - 1, b.y0 + 2, b.z1, color(XC_STEEL));
+} });
+xcAdd('gloves', 'pawGloves', 'Patinhas', 'player', { gloves: 'L' }, { forearm({ color1, side }, F, b) {
+  const y = b.y0, pad = mix(color1, 'F29AA6', 0.75);
+  F.box(b.x0 - (side < 0 ? 1 : 0), y - 1, b.z0 - 1, b.x1 + (side > 0 ? 1 : 0), y + 3, b.z1 + 1, (x, yy, z) => (yy === y - 1 && z > b.z0 && z < b.z1 - 1 && x > b.x0 ? pad : z === b.z1 && yy < y + 1 && (x - b.x0) % 2 === 1 ? darken(color1, 0.65) : color1));
+} });
+
+// parts/animalHeads.js — cabeças de animais (personagens antropomórficos): encaixe `animalHead`.
+//
+// A cabeça continua sendo a do personagem (olhos, boca, piscar, fala e expressões funcionam): o animal
+//  - pinta a pelagem por baixo do rosto (`face(ax, y, x)` → código de cor; ax = 0 no meio … 7 na borda);
+//  - levanta o focinho (`relief(ax, y)` → voxels à frente do plano do rosto): nariz e boca ficam na ponta dele;
+//  - cobre os lados, o alto e a nuca com uma camada de pelo (`coat(x, y, z)` → código), por baixo do cabelo;
+//  - desenha orelhas, chifres e juba (`draw`), por cima do cabelo.
+// O corpo inteiro usa a cor da pelagem no lugar da pele.
+//
+// Cores (cada animal tem as suas; os campos da configuração trocam): f pelagem (furColor), l clara (furColor2),
+// m manchas (furMarkColor), e dentro da orelha (furEarColor), n nariz (furNoseColor), h chifres (furHornColor),
+// d pelagem escura, w branco.
+
+const amAdd = (id, name, colors, def) => exAdd('animalHead', { id, name, tier: 'player', colors, ...def });
+
+// ---------------- orelhas e enfeites (s = -1 direito, +1 esquerdo) ----------------
+const amPair = (f) => { for (const s of [-1, 1]) f(s); };
+/** Caixa espelhada: x0..x1 contados do meio para fora. */
+const amBox = (H, s, x0, y0, z0, x1, y1, z1, c) => H.box(s < 0 ? -x1 : x0, y0, z0, s < 0 ? -x0 : x1, y1, z1, c);
+/** Orelha em triângulo, com o lado de dentro virado para a frente. */
+function amTri(H, s, { x = 5.5, y = 15, w = 7, h = 8, z = 0, lean = 0, tip = 0 }, out, inside, tipColor) {
+  for (let k = 0; k < h; k++) {
+    const r = (w / 2) * (1 - k / h) + 0.3, cx = s * (x + k * lean);
+    for (let a = Math.floor(cx - r); a < cx + r; a++) {
+      const d = Math.abs(a + 0.5 - cx); if (d > r) continue;
+      H.set(a, y + k, z - 2, k >= h - tip ? tipColor : out); H.set(a, y + k, z - 1, k >= h - tip ? tipColor : out);
+      if (d > r - 1.2 || k >= h - 2) H.set(a, y + k, z, k >= h - tip ? tipColor : out); else H.set(a, y + k, z - 1, inside);
+    }
+  }
+}
+/** Orelha redonda (disco), com o miolo de outra cor. */
+function amRound(H, s, { x, y, r, z = -1 }, out, inside) {
+  for (let a = Math.floor(s * x - r - 1); a <= s * x + r + 1; a++) for (let b = Math.floor(y - r - 1); b <= y + r + 1; b++) {
+    const d = Math.hypot(a + 0.5 - s * x, b + 0.5 - y); if (d > r) continue;
+    H.set(a, b, z - 1, out); H.set(a, b, z, d < r - 1.4 ? inside : out); if (d >= r - 1.4) H.set(a, b, z + 1, out);
+  }
+}
+/** Orelha caída, pendurada do alto da cabeça. */
+function amFlop(H, s, { y0 = 5, y1 = 15, w = 6, z = -3 }, c, dark) {
+  for (let y = y0; y < y1; y++) { const e = y === y0 ? 1 : 0; amBox(H, s, 9, y, z + e, 11, y + 1, z + w - e, y < y0 + 2 ? dark : c); }
+  amBox(H, s, 6, y1 - 1, z, 11, y1 + 1, z + w, c);
+}
+/** Orelha para o lado (vaca, cervo, ovelha). */
+function amSide(H, s, { y = 11, len = 6, h = 4, drop = 0 }, out, inside) {
+  for (let k = 0; k < len; k++) {
+    const hh = Math.max(1, Math.round(h * Math.sin(((k + 1.2) / (len + 0.8)) * Math.PI))), yc = y - Math.round(k * drop);
+    amBox(H, s, 8 + k, yc - (hh >> 1), -3, 9 + k, yc - (hh >> 1) + hh, -1, out);
+    if (hh > 2) amBox(H, s, 8 + k, yc - (hh >> 1) + 1, -1, 9 + k, yc - (hh >> 1) + hh - 1, 0, inside);
+  }
+}
+/** Cabelo comprido cobrindo a lateral? O enfeite dali não aparece (sobraria só a ponta, solta). */
+const amHidden = (H, s, y, z) => H.has(s < 0 ? -10 : 9, y, z) || H.has(s < 0 ? -11 : 10, y, z);
+/** Tufos de pelo nas bochechas. */
+const amCheeks = (H, s, c, y = 1) => { if (amHidden(H, s, y + 2, 3)) return; amBox(H, s, 8, y, 1, 10, y + 5, 6, c); amBox(H, s, 10, y, 2, 11, y + 3, 5, c); };
+
+// ---------------- focinhos ----------------
+/** Focinho em degraus: d = quanto sai no meio; w = meia largura do bloco da frente; top = linha do nariz. */
+const amMuzzle = (d, { w = 2, top = 4, bridge = 2 } = {}) => (ax, y) => {
+  if (y > top) return ax < (w > 2 ? 2 : 1) + 1 && y <= top + bridge ? Math.max(0, Math.round(d * 0.6) - (y - top - 1) * 2) : 0;
+  if (ax < w) return d + (y === top && ax < 1 ? 1 : 0);
+  return ax === w ? Math.ceil(d * 0.7) : ax === w + 1 && y < top ? Math.ceil(d * 0.35) : 0;
+};
+const amNose = (ax, y, top = 4, w = 1) => ax < w && y === top;
+
+amAdd('dog', 'Cachorro', { f: 'C9904F', l: 'F5EAD8', m: '7A4A2A', e: 'A8693C', n: '2B2326', h: 'E8D8B0' }, {
+  face: (ax, y) => (amNose(ax, y, 4, 2) ? 'n' : (y <= 4 && ax <= 4) || (ax < 1 && y >= 5) || (ax < 2 && y >= 11) ? 'l' : 'f'),
+  relief: amMuzzle(4, { w: 3 }),
+  draw({ voxels: H, animal: A }) { amPair((s) => amFlop(H, s, { y0: 4, y1: 15 }, A.m, darken(A.m, 0.82))); },
+});
+amAdd('cat', 'Gato', { f: '8E8F99', l: 'F4F1EC', m: '585963', e: 'F2A7B0', n: 'E58A94', h: 'E8D8B0' }, {
+  face: (ax, y) => (amNose(ax, y) ? 'n' : y <= 3 && ax <= 3 ? 'l' : y >= 11 && (ax === 0 || ax === 3) ? 'm' : ax >= 7 && (y === 4 || y === 6) ? 'm' : 'f'),
+  relief: amMuzzle(2, { bridge: 1 }), coat: (x, y, z) => (((z < -HZ ? x : z) + 40) % 4 === 0 && y >= 5 ? 'm' : 'f'),
+  draw({ voxels: H, animal: A }) { amPair((s) => { amTri(H, s, { h: 7 }, A.f, A.e); }); },
+});
+amAdd('mouse', 'Rato', { f: 'B4AEAA', l: 'F0E8E2', m: '8A837E', e: 'F2A7B0', n: 'E58A94', h: 'E8D8B0' }, {
+  face: (ax, y) => (amNose(ax, y) ? 'n' : y <= 3 && ax <= 4 ? 'l' : 'f'),
+  relief: (ax, y) => (y === 4 ? [5, 2][ax] || 0 : y === 5 ? (ax < 1 ? 2 : 0) : y < 4 ? [4, 4, 2, 1][ax] || 0 : 0),
+  draw({ voxels: H, animal: A }) { amPair((s) => amRound(H, s, { x: 9.5, y: 16.5, r: 5.4 }, A.f, A.e)); },
+});
+amAdd('fox', 'Raposa', { f: 'D9742C', l: 'F8F1E6', m: '2E2424', e: 'F4E2D0', n: '231C1E', h: 'E8D8B0' }, {
+  face: (ax, y) => (amNose(ax, y) ? 'n' : (y <= 3 && ax <= 7) || (y === 4 && ax >= 3) || (y === 5 && ax >= 6) ? 'l' : 'f'),
+  relief: (ax, y) => (y === 4 ? [7, 5, 2][ax] || 0 : y === 5 ? [4, 3][ax] || 0 : y === 6 ? [2, 1][ax] || 0 : y < 4 ? [6, 6, 4, 2][ax] || 0 : 0),
+  coat: (x, y) => (y <= 3 ? 'l' : 'f'),
+  draw({ voxels: H, animal: A }) { amPair((s) => { amTri(H, s, { w: 8, h: 10, tip: 4 }, A.f, A.e, A.m); amCheeks(H, s, A.l, 2); }); },
+});
+amAdd('dragon', 'Dragão', { f: '3F8F62', l: 'E0D38A', m: '2B6246', e: 'E0D38A', n: '23523A', h: 'EADDB8' }, {
+  face: (ax, y) => (y === 4 && ax === 2 ? 'n' : y <= 2 && ax <= 4 ? 'l' : ax < 1 && y >= 9 ? 'm' : 'f'),
+  relief: (ax, y) => (y <= 3 ? [5, 5, 5, 4, 2][ax] || 0 : y === 4 ? [5, 5, 6, 4][ax] || 0 : y === 5 ? [4, 4, 2][ax] || 0 : y === 6 ? [2, 2][ax] || 0 : y === 7 ? [1][ax] || 0 : 0),
+  coat: (x, y) => (y % 4 === 0 ? 'm' : 'f'),
+  draw({ voxels: H, animal: A }) {
+    amPair((s) => {
+      H.curve([[s * 5, 15, 0], [s * 7, 19, -4], [s * 8, 21, -9]], 2, 0.6, (x, y, z, t) => (t > 0.4 ? mix(A.h, 'FFFFFF', 0.3) : A.h));
+      if (!amHidden(H, s, 6, -4)) for (let k = 0; k < 4; k++) amBox(H, s, 8 + k, 4 + k, -3 - k, 9 + k, 9 - (k >> 1), -1 - (k >> 1), k === 3 ? A.l : A.m);      // barbatana na lateral
+    });
+    for (let i = 0; i < 4; i++) H.box(-1, 16, 3 - i * 4, 1, 19 - (i & 1), 5 - i * 4, A.m);
+  },
+});
+amAdd('wolf', 'Lobo', { f: '6C7380', l: 'ECE9E2', m: '3C424D', e: 'C9B8B4', n: '1E1E22', h: 'E8D8B0' }, {
+  face: (ax, y) => (amNose(ax, y, 4, 2) ? 'n' : y <= 3 || (y === 4 && ax >= 3) || (y >= 10 && y <= 11 && ax >= 2 && ax <= 4) ? 'l' : ax <= 1 && y >= 7 || y >= 13 ? 'm' : 'f'),
+  relief: amMuzzle(6), coat: (x, y) => (y <= 3 ? 'l' : y >= 13 ? 'm' : 'f'),
+  draw({ voxels: H, animal: A }) { amPair((s) => { amTri(H, s, { h: 8, w: 7 }, A.m, A.e); amCheeks(H, s, A.l, 2); if (!amHidden(H, s, 6, 2)) amBox(H, s, 8, 5, 1, 10, 8, 4, A.f); }); },
+});
+amAdd('rabbit', 'Coelho', { f: 'EADFD2', l: 'FFFFFF', m: 'CDBBA6', e: 'F2B4BC', n: 'E58A94', h: 'E8D8B0' }, {
+  face: (ax, y) => (amNose(ax, y) ? 'n' : y <= 3 && ax <= 3 ? 'l' : 'f'), relief: amMuzzle(2, { bridge: 1 }),
+  draw({ voxels: H, animal: A }) {
+    amPair((s) => { for (let y = 15; y < 29; y++) { const w = y > 26 ? 1 : 0; amBox(H, s, 2 + w, y, -3, 6 - w, y + 1, -1, A.f); if (y > 16 && y < 27) amBox(H, s, 3, y, -1, 5, y + 1, 0, A.e); amBox(H, s, 2 + w, y, -1, 3, y + 1, 0, A.f); amBox(H, s, 5, y, -1, 6 - w, y + 1, 0, A.f); } });
+  },
+});
+amAdd('bear', 'Urso', { f: '7A4E30', l: 'D9B88E', m: '5A3822', e: 'D9B88E', n: '2A1E1A', h: 'E8D8B0' }, {
+  face: (ax, y) => (amNose(ax, y, 4, 2) ? 'n' : y <= 4 && ax <= 3 ? 'l' : 'f'), relief: amMuzzle(3, { w: 3, bridge: 1 }),
+  draw({ voxels: H, animal: A }) { amPair((s) => amRound(H, s, { x: 7.5, y: 16.5, r: 3.6 }, A.f, A.e)); },
+});
+amAdd('panda', 'Panda', { f: 'F4F2EE', l: 'FFFFFF', m: '2A2A30', e: '45454D', n: '2A2A30', h: 'E8D8B0' }, {
+  face: (ax, y) => (amNose(ax, y, 4, 1) ? 'n' : ((ax - 3.9) / 3.4) ** 2 + ((y - 6.6) / 3.6) ** 2 < 1 && ax >= 2 ? 'm' : y <= 4 && ax <= 3 ? 'l' : 'f'),
+  relief: amMuzzle(2, { w: 3, bridge: 0 }),
+  draw({ voxels: H, animal: A }) { amPair((s) => amRound(H, s, { x: 7.5, y: 16.5, r: 3.9 }, A.m, A.e)); },
+});
+amAdd('tiger', 'Tigre', { f: 'E08C32', l: 'FBF4E6', m: '2A1E1A', e: 'FBF4E6', n: 'D98A8A', h: 'E8D8B0' }, {
+  face: (ax, y) => (amNose(ax, y, 4, 1) ? 'n' : (y >= 10 && y % 2 === 1 && ax <= 13 - y + 2) || (ax >= 6 && (y === 3 || y === 9)) ? 'm' : y <= 4 && ax <= 4 ? 'l' : 'f'),
+  relief: amMuzzle(3, { bridge: 1 }), coat: (x, y, z) => ((z < -HZ ? y % 4 === 1 && Math.abs(x + 0.5) > (y % 8 === 1 ? 2 : 0) : (z + 40) % 4 === 0 && y >= 3 && y !== 8) ? 'm' : 'f'),
+  draw({ voxels: H, animal: A }) { amPair((s) => { amRound(H, s, { x: 7, y: 16.5, r: 3.5 }, A.m, A.e); amCheeks(H, s, A.l, 2); }); },
+});
+amAdd('lion', 'Leão', { f: 'DDAA58', l: 'F6E8C8', m: '8E4C22', e: 'F6E8C8', n: '5A3226', h: 'E8D8B0' }, {
+  face: (ax, y) => (amNose(ax, y, 4, 2) ? 'n' : y <= 3 && ax <= 4 ? 'l' : 'f'), relief: amMuzzle(4, { w: 3 }), coat: () => 'm',
+  draw({ voxels: H, animal: A }) {
+    const dk = darken(A.m, 0.8);
+    for (let x = -14; x < 14; x++) for (let y = -1; y < 22; y++) for (let z = -11; z < 7; z++) {   // juba em volta do rosto
+      if (cellInHead(x, y, z) || (y < 6 && Math.abs(x + 0.5) > 9) || (y < 1 && (z < 5 || Math.abs(x + 0.5) > 5))) continue;
+      const a = Math.floor(((Math.atan2(y - 8, x + 0.5) / Math.PI) * 11) + 40), g = 10 + (a & 1) * 1.1 - (z < -6 ? 1 : 0) - (z > 4 ? 1 : 0);
+      if (headSdf(x, y, z, g, g, 10, 6) <= 0) H.set(x, y, z, a & 1 ? A.m : dk);
+    }
+    amPair((s) => amRound(H, s, { x: 8.5, y: 18.5, r: 3.4, z: 7 }, A.f, A.e));
+  },
+});
+amAdd('cow', 'Vaca', { f: 'F4EFE8', l: 'F2BDB4', m: '2E2828', e: 'F2BDB4', n: 'B8706E', h: 'E6D6AC' }, {
+  face: (ax, y, x) => (y === 3 && ax === 2 ? 'n' : y <= 4 && ax <= 4 ? 'l' : (x > 1 && y >= 4 && y + x < 19) || (x < -5 && y > 11) ? 'm' : 'f'),
+  relief: (ax, y) => (y <= 4 ? [4, 4, 4, 3, 2][ax] || 0 : y <= 6 ? [2, 1][ax] - (y - 5) || 0 : 0), coat: (x, y, z) => ((x > 0 && z > -3) || (x < 0 && z < -5 && y > 6) ? 'm' : 'f'),
+  draw({ voxels: H, animal: A }) { amPair((s) => { amSide(H, s, { y: 11, drop: 0.3 }, s > 0 ? A.m : A.f, A.e); H.curve([[s * 5, 15, 0], [s * 8, 17, 0], [s * 9, 21, 1]], 1.7, 0.7, A.h); }); },
+});
+amAdd('pig', 'Porco', { f: 'F2AEAA', l: 'F9CCC8', m: 'D98284', e: 'D98284', n: 'DE8486', h: 'E8D8B0' }, {
+  face: (ax, y) => (y >= 3 && y <= 5 && ax <= 2 ? (y === 4 && ax === 1 ? 'm' : 'n') : y <= 2 && ax <= 3 ? 'l' : 'f'),
+  relief: (ax, y) => (y >= 3 && y <= 5 ? [4, 4, 4][ax] || 0 : y <= 2 ? [2, 2, 1][ax] || 0 : 0),
+  draw({ voxels: H, animal: A }) { amPair((s) => { amTri(H, s, { x: 6, w: 7, h: 5, z: 1 }, A.f, A.e); amBox(H, s, 5, 17, 2, 9, 19, 5, A.f); amBox(H, s, 6, 15, 4, 8, 17, 6, A.m); }); },
+});
+amAdd('deer', 'Cervo', { f: 'B27743', l: 'F4E7D2', m: 'F4E7D2', e: 'F0CDBB', n: '2A1E1A', h: 'A07C52' }, {
+  face: (ax, y) => (amNose(ax, y, 4, 2) ? 'n' : (y <= 3 && ax <= 3) || (y >= 11 && y <= 13 && (ax === 2 || ax === 5) && y !== 12) ? 'l' : 'f'),
+  relief: amMuzzle(4), coat: (x, y, z) => (y > 8 && (x * 3 + y * 5 + z * 7 + 400) % 11 === 0 ? 'm' : 'f'),
+  draw({ voxels: H, animal: A }) {
+    amPair((s) => { amSide(H, s, { y: 12, len: 7, h: 4, drop: -0.2 }, A.f, A.e); const g = (p, r) => H.curve(p, r, 0.5, A.h);
+      g([[s * 3, 15, -1], [s * 5, 20, -2], [s * 10, 24, -3], [s * 11, 29, -3]], 1.2); g([[s * 5, 20, -2], [s * 4, 25, 1]], 0.9); g([[s * 8, 23, -3], [s * 13, 24, -1]], 0.8); });
+  },
+});
+amAdd('horse', 'Cavalo', { f: '8A5A36', l: 'F4EEE4', m: '3A2618', e: 'D9A890', n: '4A3228', h: 'E8D8B0' }, {
+  face: (ax, y) => (y === 3 && ax === 2 ? 'n' : ax < 1 && y >= 4 ? 'l' : y <= 2 && ax <= 3 ? 'n' : 'f'),
+  relief: (ax, y) => (y <= 3 ? [6, 6, 6, 4][ax] || 0 : y === 4 ? [6, 6, 4][ax] || 0 : y === 5 ? [5, 5][ax] || 0 : y === 6 ? [4, 3][ax] || 0 : y === 7 ? [3, 2][ax] || 0 : y === 8 ? [2, 1][ax] || 0 : y === 9 ? [1][ax] || 0 : 0),
+  draw({ voxels: H, animal: A }) {
+    amPair((s) => amTri(H, s, { x: 5, w: 5, h: 7 }, A.f, A.e));
+    const dk = darken(A.m, 0.8);   // crina: do topete à nuca
+    for (let z = -10; z < 9; z++) { const k = (z + 40) >> 1 & 1; if (z < 7) H.box(-2, 15, z, 2, 19 + k, z + 1, k ? A.m : dk); if (z < -7) H.box(-2, 1 + k, z, 2, 17, z + 1, k ? A.m : dk); }
+    H.box(-3, 12, HZ, 1, 17, HZ + 2, A.m); H.box(-1, 10, HZ, 1, 12, HZ + 1, dk);
+  },
+});
+amAdd('raccoon', 'Guaxinim', { f: '8C8B8E', l: 'F0EDE6', m: '2C2A2F', e: 'F0EDE6', n: '1E1C20', h: 'E8D8B0' }, {
+  face: (ax, y) => (amNose(ax, y) ? 'n' : ax >= 2 && y >= 4 && y <= 8 + (ax < 5 ? 1 : 0) ? 'm' : y <= 3 || (y >= 9 && y <= 11 && ax >= 2) ? 'l' : ax < 1 && y >= 6 ? 'm' : 'f'),
+  relief: amMuzzle(4), coat: (x, y, z) => (y >= 4 && y <= 8 && z > 1 ? 'm' : y <= 3 ? 'l' : 'f'),
+  draw({ voxels: H, animal: A }) { amPair((s) => { amRound(H, s, { x: 7.5, y: 16.5, r: 3.9 }, A.e, A.m); amCheeks(H, s, A.l, 2); }); },
+});
+amAdd('owl', 'Coruja', { f: '8C6A48', l: 'F0E2C6', m: '5A3F28', e: 'F0E2C6', n: 'E3A231', h: 'E8D8B0' }, {
+  face: (ax, y) => (ax < 1 && y >= 2 && y <= 5 ? 'n' : (ax - 4) ** 2 + (y - 6) ** 2 < 18 ? 'l' : ax < 1 && y > 5 || y <= 1 ? 'm' : (ax + y) % 3 === 0 ? 'm' : 'f'),
+  relief: (ax, y) => (ax === 0 ? { 5: 2, 4: 3, 3: 3, 2: 1 }[y] || 0 : ax === 1 ? { 5: 1, 4: 1 }[y] || 0 : 0), hideMouth: true,
+  coat: (x, y) => ((y + 40) % 4 < 2 ? 'f' : 'm'),
+  draw({ voxels: H, animal: A }) { amPair((s) => { amTri(H, s, { x: 6, w: 6, h: 7, z: 4, lean: 0.35 }, A.m, A.f); }); },
+});
+amAdd('crocodile', 'Crocodilo', { f: '5F8F4C', l: 'D3D6A4', m: '3E6334', e: 'D3D6A4', n: '2F4A28', h: 'F2EEDC' }, {
+  face: (ax, y) => (y === 3 && ax === 1 ? 'n' : y <= 1 && ax <= 4 ? 'l' : ax >= 2 && ax <= 5 && y >= 10 && y <= 11 ? 'm' : 'f'),
+  relief: (ax, y) => (y <= 2 ? [8, 8, 8, 7, 3][ax] || 0 : y === 3 ? [8, 9, 8, 6][ax] || 0 : y === 4 ? [4, 4, 3][ax] || 0 : y === 5 ? [2, 2][ax] || 0 : 0),
+  coat: (x, y) => (y % 4 === 1 ? 'm' : 'f'),
+  draw({ voxels: H, animal: A }) {
+    amPair((s) => { for (const z of [8, 10, 12]) amBox(H, s, 4, 1, z, 5, 3, z + 1, A.w); amBox(H, s, 3, 15, 0, 7, 18, 5, A.m); });   // dentes de fora e a crista dos olhos
+    for (let i = 0; i < 4; i++) amPair((s) => amBox(H, s, 1, 16, -2 - i * 3, 3, 18, -i * 3, A.m));
+  },
+});
+amAdd('sheep', 'Ovelha', { f: 'E6D3BC', l: 'F3E8DA', m: 'FBF8F2', e: 'F0BDB4', n: 'C48884', h: 'D8C49A' }, {
+  face: (ax, y) => (amNose(ax, y) ? 'n' : y <= 3 && ax <= 3 ? 'l' : 'f'), relief: amMuzzle(3), coat: () => 'm',
+  draw({ voxels: H, animal: A }) {
+    amPair((s) => amSide(H, s, { y: 8, len: 7, h: 4, drop: 0.5 }, A.f, A.e));
+    const dk = darken(A.m, 0.92);
+    H.ellipsoid(0, 12, -2, 11, 8.6, 10, (x, y, z) => (cellInHead(x, y, z) || (z >= 6 && y < 13) || y < 4 || (Math.abs(x + 0.5) > 8 && y < 9 && z > -4) ? null : ((x + 60) >> 2) + ((y + 60) >> 2) + ((z + 60) >> 2) & 1 ? A.m : dk), false,
+      (x, y, z) => (noise(x, y, z, 2.8, 6) - 0.5) * 0.22);
+    H.box(-7, 13, HZ, 7, 17, HZ + 2, (x, y, z) => ((x === -7 || x === 6) && y === 13 || (z > HZ && (y === 13 || x === -7 || x === 6)) ? null : ((x + 60) >> 2) + ((y + 60) >> 2) & 1 ? A.m : dk));   // topete de lã
+  },
+});
+amAdd('koala', 'Coala', { f: '9AA1AA', l: 'EEEBE7', m: '757C86', e: 'F3E4E2', n: '2C2C33', h: 'E8D8B0' }, {
+  face: (ax, y) => (ax <= 1 && y >= 3 && y <= 6 ? 'n' : y <= 3 && ax <= 4 ? 'l' : 'f'),
+  relief: (ax, y) => (ax <= 1 && y >= 3 && y <= 6 ? 3 : y <= 3 ? [2, 2, 2, 1][ax] || 0 : 0),
+  draw({ voxels: H, animal: A }) { amPair((s) => { amRound(H, s, { x: 11, y: 13, r: 5 }, A.f, A.e); }); },
+});
+
+// parts/modern.js — roupas e acessórios do mundo moderno (tema 'modern': o criador os mostra num grupo próprio).
+//
+// Mesmas regras de extraClothes.js e extraHead.js: pintura sobre a receita e um destaque por peça. O coldre, a cartucheira
+// e o colete tático já deixam lugar para as armas de fogo que virão.
+
+const mdAdd = (slot, id, name, tier, def) => exAdd(slot, { id, name, tier, theme: 'modern', ...def });
+/** Roupa: receita + desenhos por região (V, limites, contexto). */
+const mdWear = (slot, id, name, tier, style, draws = {}) => mdAdd(slot, id, name, tier, { style,
+  draw(c) { const f = draws[c.region]; if (f && c.voxels.cells.size) f(c.voxels, dtBounds(c.voxels), c, c.torso); } });
+const MD_BLACK = '24262C', MD_WHITE = 'F2F1EC', MD_STEEL = 'B9C1CA', MD_GOLD = 'D9AE3C', MD_JEAN = 'C98A3C';
+/** Pinta só a frente do tronco: f(a = distância do meio, y, x) → cor ou null. */
+const mdFront = (T, t, f) => T.paint((x, y, z) => (z === t.tz1 - 1 && x >= t.tx0 && x < t.tx1 && y >= 0 && y < t.tL ? f(xcX(x), y, x) : null));
+/** Gola em volta do pescoço, aberta na frente se open. */
+const mdCollar = (T, t, c, h = 2, open = false) => T.box(-4, t.tL - 1, t.tz0 - 1, 4, t.tL + h, t.tz1 + (open ? 0 : 1), (x, y, z) => ((xcX(x) < 2.6 && z >= t.tz0 + 1 && z < t.tz1 - 1) || (open && xcX(x) < 2.6 && z >= t.tz0 + 1) ? null : c));
+/** Frente aberta: o que aparece por dentro, com largura w embaixo e w + extra em cima. */
+const mdOpen = (T, t, w, extra, inner, lapel) => mdFront(T, t, (a, y) => { const e = w + extra * Math.max(0, (y - t.tL + 7) / 7); return a < e ? inner : lapel && a < e + 1.2 && y > t.tL - 8 ? lapel : null; });
+/** Barra do casaco sobre as pernas (sem saia por baixo). */
+function mdTails(V, b, { side, cfg }, c, f) {
+  if (getPart('bottom', cfg.bottom)?.style?.skirt) return;
+  const y0 = Math.round(b.y0 * f), back = xcCape(cfg) ? 0 : 1;
+  V.box(b.x0 - (side < 0 ? 1 : 0), y0, b.z0 - back, b.x1 + (side > 0 ? 1 : 0), 0, b.z1 - 1, (x, y, z) => (x >= b.x0 && x < b.x1 && z >= b.z0 ? null : c));
+}
+const mdSeam = (b, side, x) => (side < 0 ? x === b.x0 : x === b.x1 - 1);   // lado de fora do membro
+
+// ---------------- parte de cima ----------------
+mdWear('top', 'hoodie', 'Moletom com capuz', 'detailed', { shirt: 'S1', sleeves: 'long', sleeve: 'S1' }, {
+  torso(T, b, { color1, cfg }, t) {
+    const dk = darken(color1, 0.76);
+    mdFront(T, t, (a, y) => (y < 1 ? dk : y >= 2 && y < 6 && a < 4 - (y > 4 ? 1 : 0) ? dk : null));   // bolso canguru
+    mdCollar(T, t, dk, 1); T.box(-2, t.tL - 4, t.tz1, 2, t.tL, t.tz1 + 1, (x, y) => (xcX(x) > 1 ? (y === t.tL - 4 ? color(MD_STEEL) : color(MD_WHITE)) : null));   // cordões
+    if (!xcCape(cfg)) T.box(-4, t.tL - 5, t.tz0 - 2, 4, t.tL + 1, t.tz0, (x, y, z) => (z < t.tz0 - 1 && (xcX(x) > 3 || y === t.tL - 5) ? null : y === t.tL ? dk : color1));   // capuz caído
+  },
+  forearm(F, b, { color1 }) { F.paint((x, y) => (y === b.y0 + 3 ? darken(color1, 0.76) : null)); },
+});
+mdWear('top', 'graphicTee', 'Camiseta estampada', 'detailed', { shirt: 'S1', sleeves: 'short', sleeve: 'S1' }, {
+  torso(T, b, { color1, color2 }, t) {
+    const logo = ['...##', '..##.', '.####', '..##.', '.##..', '##...'];   // raio
+    mdFront(T, t, (a, y, x) => { if (y === t.tL - 1 && a < 3) return darken(color1, 0.72); const r = logo[t.tL - 4 - y]; return r && r[x + 3] === '#' ? color2 : null; });
+  },
+});
+mdWear('top', 'bikerJacket', 'Jaqueta de couro', 'player', { shirt: 'S1', sleeves: 'long', sleeve: 'S1' }, {
+  torso(T, b, { color1, color2 }, t) {
+    const hi = dtLight(color1, 0.2), zip = color(MD_STEEL);
+    mdOpen(T, t, 0.6, 3, color2, hi);
+    mdFront(T, t, (a, y, x) => (y < 1 ? darken(color1, 0.6) : y < t.tL - 6 && x === 1 ? zip : y === 5 && x < -2 && x > t.tx0 ? zip : null));   // zíperes
+    mdCollar(T, t, hi, 1, true);
+  },
+  arm(U, b, { color1 }) { U.paint((x, y) => (y === 0 || y === -2 ? darken(color1, 0.7) : null)); },
+  forearm(F, b) { F.paint((x, y, z) => (y === b.y0 + 4 && z === b.z1 - 1 ? color(MD_STEEL) : null)); },
+});
+mdWear('top', 'denimJacket', 'Jaqueta jeans', 'detailed', { shirt: 'S1', sleeves: 'long', sleeve: 'S1' }, {
+  torso(T, b, { color1, color2 }, t) {
+    const st = color(MD_JEAN), dk = darken(color1, 0.78);
+    mdFront(T, t, (a, y) => (y < 2 ? dk : a > 2 && y === t.tL - 5 ? (a > 3 && a < 4 ? color(MD_GOLD) : st) : a > 2 && a < 3 && y < t.tL - 5 ? st : null));
+    mdOpen(T, t, 1.2, 1.6, color2, null); mdCollar(T, t, dtLight(color1, 0.14), 1, true);
+  },
+  forearm(F, b, { color1 }) { F.paint((x, y) => (y === b.y0 + 3 ? darken(color1, 0.7) : null)); },
+});
+mdWear('top', 'suit', 'Terno e gravata', 'player', { shirt: 'S1', sleeves: 'long', sleeve: 'S1' }, {
+  torso(T, b, { color1, color2 }, t) {
+    const w = color(MD_WHITE);
+    mdOpen(T, t, -3.6, 6.6, w, darken(color1, 0.72));
+    mdFront(T, t, (a, y, x) => (a < 1 && y > t.tL - 9 && y < t.tL ? (y === t.tL - 1 ? darken(color2, 0.75) : color2) : a < 1 && (y === 3 || y === 5) && x === 0 ? color(MD_BLACK) : y === t.tL - 5 && x > 2 && x < 5 ? w : null));
+    mdCollar(T, t, w, 1, true);
+  },
+  forearm(F, b) { F.paint((x, y) => (y === b.y0 + 3 ? color(MD_WHITE) : null)); },
+});
+mdWear('top', 'tacticalVest', 'Colete tático', 'player', { shirt: 'S2', sleeves: 'long', sleeve: 'S2' }, {
+  torso(T, b, { color1, cfg }, t) {
+    const dk = darken(color1, 0.7), hi = dtLight(color1, 0.14), strap = (x) => xcX(x) > 1.5 && xcX(x) < 4;
+    T.paint((x, y) => (x >= t.tx0 && x < t.tx1 && ((y >= 2 && y < t.tL - 3) || (y >= t.tL - 3 && y < t.tL && strap(x))) ? color1 : null));
+    for (const [z0, z1] of [[t.tz1, t.tz1 + 1], ...(xcCape(cfg) ? [] : [[t.tz0 - 1, t.tz0]])]) T.box(t.tx0 + 1, 2, z0, t.tx1 - 1, t.tL, z1, (x, y) => (y >= t.tL - 3 ? (strap(x) ? dk : null) : y === t.tL - 6 ? dk : color1));
+    for (let i = 0; i < 3; i++) T.box(-4 + i * 3, 2, t.tz1 + 1, -2 + i * 3, 6, t.tz1 + 2, (x, y) => (y === 5 ? hi : dk));   // porta-carregadores
+    T.box(t.tx1 - 3, t.tL - 4, t.tz1 + 1, t.tx1 - 1, t.tL - 1, t.tz1 + 2, (x, y) => (y === t.tL - 2 && x === t.tx1 - 2 ? color('5FBF7A') : color(MD_BLACK)));   // rádio
+  },
+});
+mdWear('top', 'labCoat', 'Jaleco', 'player', { shirt: 'S1', sleeves: 'long', sleeve: 'S1' }, {
+  torso(T, b, { color1, color2 }, t) {
+    const dk = darken(color1, 0.84);
+    mdOpen(T, t, 1.1, 1.8, color2, dk); mdFront(T, t, (a, y, x) => (x > 2 && x < 5 && y >= t.tL - 7 && y < t.tL - 4 ? (y === t.tL - 5 ? (x === 3 ? color('2F6FBF') : color('C0392B')) : dk) : null));   // bolso com canetas
+    mdCollar(T, t, dk, 1, true);
+  },
+  leg(V, b, c) { mdTails(V, b, c, c.color1, 0.55); },
+});
+mdWear('top', 'trackJacket', 'Agasalho esportivo', 'detailed', { shirt: 'S1', sleeves: 'long', sleeve: 'S1' }, {
+  torso(T, b, { color1, color2 }, t) { mdFront(T, t, (a, y, x) => (y < 1 ? darken(color1, 0.7) : x === 0 ? color(MD_STEEL) : y === t.tL - 5 || y === t.tL - 7 ? color2 : null)); mdCollar(T, t, color2, 1); },
+  arm(U, b, { color2, side }) { U.paint((x, y, z) => (mdSeam(b, side, x) && (z === -1 || z === 1) ? color2 : null)); },
+  forearm(F, b, { color2, side }) { F.paint((x, y, z) => (y > b.y0 + 3 && mdSeam(b, side, x) && (z === -1 || z === 1) ? color2 : null)); },
+});
+const mdPlaid = (c1, c2) => { const m = mix(c1, c2, 0.5); return (u, y) => { const v = (u + 60) % 4 === 0, h = (y + 60) % 4 === 0; return v && h ? c2 : v || h ? m : null; }; };
+mdWear('top', 'plaidShirt', 'Camisa xadrez', 'detailed', { shirt: 'S1', sleeves: 'long', sleeve: 'S1' }, {
+  torso(T, b, { color1, color2 }, t) {
+    const p = mdPlaid(color1, color2); T.paint((x, y, z) => (y >= t.tL || y < 0 ? null : z === t.tz1 - 1 && x === 0 ? darken(color1, 0.62) : p(x === t.tx0 || x === t.tx1 - 1 ? z : x, y)));
+    mdOpen(T, t, -4, 5.5, color(MD_WHITE), null); mdCollar(T, t, darken(color1, 0.8), 1, true);
+  },
+  arm(U, b, { color1, color2 }) { const p = mdPlaid(color1, color2); U.paint((x, y, z) => p(x === b.x0 || x === b.x1 - 1 ? z : x, y)); },
+  forearm(F, b, { color1, color2 }) { const p = mdPlaid(color1, color2); F.paint((x, y, z) => (y < b.y0 + 3 ? null : p(x === b.x0 || x === b.x1 - 1 ? z : x, y))); },
+});
+const mdQuilt = (c) => (x, y) => ((y + 60) % 4 === 0 ? darken(c, 0.68) : (y + 60) % 4 === 3 ? dtLight(c, 0.16) : null);
+mdWear('top', 'pufferJacket', 'Jaqueta puffer', 'player', { shirt: 'S1', sleeves: 'long', sleeve: 'S1' }, {
+  torso(T, b, { color1, color2 }, t) {
+    const q = mdQuilt(color1); T.paint((x, y, z) => (y >= t.tL || y < 1 ? null : z === t.tz1 - 1 && x === 0 ? color2 : q(x, y)));
+    T.box(t.tx0, 1, t.tz1, t.tx1, t.tL - 1, t.tz1 + 1, (x, y) => ((y + 60) % 4 === 0 ? null : x === 0 ? color2 : q(x, y) || color1)); mdCollar(T, t, color1, 2);
+  },
+  arm(U, b, { color1 }) { U.paint(mdQuilt(color1)); }, forearm(F, b, { color1 }) { const q = mdQuilt(color1); F.paint((x, y) => (y < b.y0 + 3 ? null : q(x, y))); },
+});
+
+// ---------------- parte de baixo ----------------
+const mdJean = (V, b, { color1, color2, side, cfg }, cuff = true) => {
+  const h = b.y0 + xcBoot(cfg), st = color(MD_JEAN);
+  V.paint((x, y, z) => (y < h || y > 0 ? null : cuff && y < h + 2 ? dtLight(color1, 0.38) : mdSeam(b, side, x) && z === 0 ? st : z === b.z0 && y > -6 && y < -1 && x > b.x0 && x < b.x1 - 1 ? (y === -2 ? st : darken(color1, 0.8)) : z >= b.z1 - 2 && y > b.y0 * 0.55 && y < -4 && x > b.x0 && x < b.x1 - 1 ? dtLight(color1, 0.1) : null));
+};
+mdWear('bottom', 'jeans', 'Calça jeans', 'detailed', { pants: 'I1', belt: 'I2', buckle: 'O' }, { leg: (V, b, c) => mdJean(V, b, c) });
+mdWear('bottom', 'rippedJeans', 'Jeans rasgado', 'detailed', { pants: 'I1', belt: 'I2', buckle: 'O' }, { leg(V, b, c) {
+  mdJean(V, b, c, false); const k = Math.round(b.y0 * (c.side < 0 ? 0.48 : 0.4)), n = c.side < 0 ? 3 : 2;
+  V.paint((x, y, z) => (z >= b.z1 - 2 && y >= k && y < k + n && x > b.x0 && x < b.x1 - 1 ? ((y - k) === 1 ? color(MD_WHITE) : c.skin) : null));
+} });
+mdWear('bottom', 'cargoPants', 'Calça cargo', 'player', { pants: 'I1', belt: 'I2', buckle: 'M' }, { leg(V, b, { color1, side, cfg }) {
+  const y0 = Math.round(b.y0 * 0.55), dk = darken(color1, 0.76), x = side < 0 ? b.x0 - 1 : b.x1, h = b.y0 + xcBoot(cfg);
+  V.box(x, y0, -2, x + 1, y0 + 6, 2, (a, y, z) => (y === y0 + 4 || z === -2 ? dk : color1)); V.paint((a, y) => (y === h || y === y0 - 2 ? dk : null));
+} });
+mdWear('bottom', 'trackPants', 'Calça de moletom', 'detailed', { pants: 'I1', belt: 'I1' }, { leg(V, b, { color1, color2, side, cfg }) { const h = b.y0 + xcBoot(cfg); V.paint((x, y, z) => (y < h ? null : y < h + 2 ? darken(color1, 0.72) : mdSeam(b, side, x) && (z === -1 || z === 1) ? color2 : null)); } });
+mdWear('bottom', 'dressPants', 'Calça social', 'detailed', { pants: 'I1', belt: 'black', buckle: 'M' }, { leg(V, b, { color1, cfg }) { const h = b.y0 + xcBoot(cfg), m = (b.x0 + b.x1) >> 1; V.paint((x, y, z) => (y >= h && y < 0 && z === b.z1 - 2 && x === m ? dtLight(color1, 0.2) : y === h ? darken(color1, 0.7) : null)); } });
+mdWear('bottom', 'denimShorts', 'Short jeans', 'detailed', { pants: 'I1', pantsLength: 0.36, belt: 'I2', buckle: 'O' }, { leg(V, b, { color1, side }) {
+  const y0 = Math.round(b.y0 * 0.36); V.paint((x, y, z) => (y >= y0 && y < y0 + 1 ? color(MD_WHITE) : y > y0 && y < 0 && mdSeam(b, side, x) && z === 0 ? color(MD_JEAN) : y > -5 && y < -1 && z === b.z0 && x > b.x0 && x < b.x1 - 1 ? darken(color1, 0.8) : null));
+} });
+mdWear('bottom', 'schoolSkirt', 'Saia xadrez pregueada', 'player', { pants: 'skin', skirt: ['I1', 0.3], belt: 'I1' }, { skirt(V, b, { color1, color2 }) {
+  const { rows, y0 } = dtPleats(V, color1, 2, []), m = mix(color1, color2, 0.6);
+  V.paint((x, y, z) => { const e = rows.get(y), u = (x === e.x0 || x === e.x1 - 1 ? z : x) + 60; return y - y0 === 1 || y - y0 === 4 ? color2 : u % 6 === 0 ? m : null; });
+} });
+mdWear('bottom', 'camoPants', 'Calça camuflada', 'player', { pants: 'I1', belt: 'black', buckle: 'M' }, { leg(V, b, { color1, color2, side, cfg }) {
+  const h = b.y0 + xcBoot(cfg), tones = [color1, darken(color1, 0.7), color2, color1]; V.paint((x, y, z) => (y < h || y > 0 ? null : tones[Math.floor(hash((x + 40) >> 1, (y + 80 + (x & 1)) >> 1, (z + 40) >> 1, side + 5) * 4)]));
+} });
+
+// ---------------- sapatos e luvas ----------------
+const mdShoe = (id, name, tier, style, f) => mdWear('shoes', id, name, tier, style, { leg(V, b, c) { f(V, b, c, b.y0); } });
+/** Cadarço branco na frente, de y0 a y1. */
+const mdLaces = (b, x, y, z, y0, y1) => z >= b.z1 - 2 && y >= y0 && y < y1 && (y - y0) % 2 === 0 && x > b.x0 && x < b.x1 - 1;
+mdShoe('sneakers', 'Tênis', 'detailed', { boots: ['Z', 4] }, (V, b, { color1, side }, g) => V.paint((x, y, z) => (y === g ? color(MD_WHITE) : y >= g + 4 ? null : z === b.z1 - 1 && y === g + 1 ? color(MD_WHITE) : mdLaces(b, x, y, z, g + 2, g + 4) ? color(MD_WHITE) : mdSeam(b, side, x) && y - g - 1 === ((z + 40) % 3) ? dtLight(color1, 0.6) : null)));
+mdShoe('highTops', 'Tênis de cano alto', 'detailed', { boots: ['Z', 7] }, (V, b, { color1, side }, g) => V.paint((x, y, z) => (y === g || (z === b.z1 - 1 && y === g + 1) ? color(MD_WHITE) : y >= g + 7 ? null : mdLaces(b, x, y, z, g + 2, g + 7) ? color(MD_WHITE) : mdSeam(b, side, x) && (y === g + 4 || y === g + 5) && (z === 0 || z === -1) ? color(MD_WHITE) : y === g + 1 ? darken(color1, 0.6) : null)));
+mdShoe('combatBoots', 'Coturno', 'player', { boots: ['Z', 11] }, (V, b, { color1 }, g) => {
+  V.paint((x, y, z) => (y === g ? darken(color1, 0.35) : y > g + 11 ? null : mdLaces(b, x, y, z, g + 3, g + 10) ? darken(MD_STEEL, 0.85) : y === g + 10 ? darken(color1, 0.6) : null));
+  V.box(b.x0, g, b.z1 - 1, b.x1, g + 3, b.z1, (x, y) => (y === g ? darken(color1, 0.35) : dtLight(color1, y === g + 2 ? 0.2 : 0.08)));   // biqueira
+});
+mdShoe('dressShoes', 'Sapato social', 'detailed', { boots: ['Z', 3] }, (V, b, { color1 }, g) => V.paint((x, y, z) => (y === g ? darken(color1, 0.45) : z === b.z1 - 1 && y === g + 1 && x > b.x0 && x < b.x1 - 1 ? dtLight(color1, 0.35) : null)));
+mdShoe('slides', 'Chinelo com meia', 'detailed', { barefoot: true }, (V, b, { color1 }, g) => V.paint((x, y, z) => (y === g ? darken(color1, 0.6) : y < g + 3 && z >= b.z1 - 3 && z < b.z1 - 1 ? color1 : y < g + 8 ? (y === g + 6 ? color1 : color(MD_WHITE)) : null)));
+mdWear('gloves', 'tacticalGloves', 'Luvas táticas', 'detailed', { gloves: 'L' }, { forearm(F, b, { color1 }) {
+  F.paint((x, y) => (y >= b.y0 && y < b.y0 + 5 ? (y === b.y0 + 4 ? darken(color1, 0.6) : color1) : null)); F.box(b.x0 + 1, b.y0 + 1, b.z1 - 1, b.x1 - 1, b.y0 + 3, b.z1, darken(color1, 0.5));
+} });
+mdWear('gloves', 'boxingGloves', 'Luvas de boxe', 'player', { gloves: 'L' }, { forearm(F, b, { color1, side }) {
+  F.box(b.x0 - (side < 0 ? 1 : 0), b.y0 - 1, b.z0 - 1, b.x1 + (side > 0 ? 1 : 0), b.y0 + 4, b.z1 + 1, (x, y, z) => (z === b.z1 && y === b.y0 + 2 ? darken(color1, 0.7) : y === b.y0 + 3 && z === b.z1 ? dtLight(color1, 0.25) : color1));
+  F.paint((x, y) => (y >= b.y0 + 4 && y < b.y0 + 6 ? color(MD_WHITE) : null));
+} });
+mdWear('gloves', 'wristwatch', 'Relógio de pulso', 'detailed', {}, { forearm(F, b, { color1, side }) { if (side > 0) F.box(b.x0, b.y0 + 3, b.z0, b.x1, b.y0 + 5, b.z1, (x, y, z) => (x === b.x1 - 1 && z > b.z0 && z < b.z1 - 1 ? (y === b.y0 + 4 ? color('8FD8F2') : color(MD_BLACK)) : color1)); } });
+
+// ---------------- chapéus ----------------
+const mdHat = (id, name, tier, d) => mdAdd('headwear', id, name, tier, { draw: (c) => d(c.voxels, c.color1, c.color2, c) });
+/** Casco arredondado de y0 para cima. c(x, y, z) → cor ou null. */
+const mdDome = (H, y0, g, c, top = 10.4) => { for (let x = -12; x < 12; x++) for (let y = y0; y < 21; y++) for (let z = -12; z < 12; z++) if (!cellInHead(x, y, z) && headSdf(x, y, z, 8.6 + g, top, 7.8 + g, 5) <= 0) { const k = typeof c === 'function' ? c(x, y, z) : c; if (k) H.set(x, y, z, k); } };
+function mdCap(H, c1, c2, dir) {   // boné; dir 1 = aba na frente, -1 = para trás
+  trim(H, 13);
+  const dk = darken(c1, 0.82), hole = (x, y, z) => dir < 0 && z > 6 && y < 16 && xcX(x) < 3.5;
+  mdDome(H, 13, 1, (x, y, z) => (hole(x, y, z) ? null : y === 13 ? dk : Math.abs(x + 0.5) < 0.6 || (z === 0 && y > 14) ? dk : c1));
+  H.box(-1, 18, -1, 1, 20, 1, c2);
+  for (let i = 0; i < 6; i++) { const w = i < 3 ? 7 : i < 5 ? 6 : 4, z = dir > 0 ? 9 + i : -11 - i; H.box(-w, i > 3 ? 12 : 13, z, w, i > 3 ? 13 : 14, z + 1, c2); }
+  if (dir < 0) H.box(-4, 13, 8, 4, 14, 10, c2);   // regulador na testa
+}
+mdHat('baseballCap', 'Boné', 'detailed', (H, c1, c2) => { mdCap(H, c1, c2, 1); H.box(-2, 15, 8, 2, 18, 10, (x, y) => ((y === 16) === (xcX(x) > 1) ? color(MD_WHITE) : null)); });
+mdHat('backwardsCap', 'Boné para trás', 'detailed', (H, c1, c2) => mdCap(H, c1, c2, -1));
+mdHat('bucketHat', 'Chapéu bucket', 'detailed', (H, c1, c2) => {
+  trim(H, 13); mdDome(H, 14, 1, (x, y) => (y < 16 ? c2 : c1), 10);
+  for (let k = 0; k < 3; k++) for (let x = -14; x < 14; x++) for (let z = -13; z < 13; z++) { const d = Math.max(Math.abs(x + 0.5) - 9, Math.abs(z + 0.5) - 8, (Math.abs(x + 0.5) + Math.abs(z + 0.5) - 14.5) * 0.7); if (d > k - 0.6 && d <= k + 1 && !cellInHead(x, 14 - k, z)) H.set(x, 14 - k, z, k === 2 ? darken(c1, 0.8) : c1); }
+});
+mdHat('hardHat', 'Capacete de obra', 'detailed', (H, c1, c2) => {
+  trim(H, 13); mdDome(H, 14, 1.4, (x, y) => (xcX(x) < 1.6 ? dtLight(c1, 0.2) : c1), 10.8); H.box(-2, 18, -6, 2, 20, 5, dtLight(c1, 0.2));
+  for (let x = -12; x < 12; x++) for (let z = -11; z < 13; z++) if (headSdf(x, 12, z, 11.4, 12, z > 0 ? 12 : 10, 6) <= 0 && !cellInHead(x, 13, z)) H.set(x, 13, z, darken(c1, 0.86));
+  H.box(-2, 14, 9, 2, 17, 11, (x, y) => (xcX(x) < 1 && y === 15 ? color('FFF2A6') : c2));   // lanterna
+});
+mdHat('tacticalHelmet', 'Capacete tático', 'player', (H, c1, c2) => {
+  const open = (x, y, z) => (z > 0 && y < 13) || (y < 7) || (Math.abs(z) < 4 && y < 9);
+  trim(H, 7, (x, y, z) => (y < 13 && z > 0) || (y < 9 && Math.abs(z) < 4));
+  mdDome(H, 6, 1.4, (x, y, z) => (open(x, y, z) ? null : y === 13 && z > 0 ? c2 : c1), 10.8);
+  for (const s of [-1, 1]) H.box(s < 0 ? -12 : 10, 12, -5, s < 0 ? -10 : 12, 14, 5, darken(c2, 0.7));   // trilhos
+  H.box(-2, 14, 9, 2, 18, 11, darken(c2, 0.6)); H.box(-7, 14, 9, 7, 17, 10, (x, y) => (xcX(x) < 2 ? null : y === 16 ? color(MD_BLACK) : color('4A5A68')));   // suporte e óculos de proteção
+});
+mdHat('policeCap', 'Quepe', 'player', (H, c1, c2) => {
+  trim(H, 14); mdDome(H, 14, 1, (x, y) => (y < 17 ? color(MD_BLACK) : null), 12);
+  for (let y = 17; y < 21; y++) { const r = y === 20 ? 0 : 1 + (y - 17) * 0.8; for (let x = -13; x < 13; x++) for (let z = -13; z < 13; z++) if (headSdf(x, 12, z, 9.6 + r, 12, 9 + r, 6) <= 0) H.set(x, y, z, y === 17 ? darken(c1, 0.8) : c1); }
+  for (let i = 0; i < 4; i++) H.box(-7 + (i >> 1), i > 1 ? 13 : 14, 9 + i, 7 - (i >> 1), i > 1 ? 14 : 15, 10 + i, color(MD_BLACK));
+  H.box(-2, 15, 10, 2, 19, 12, (x, y) => (y === 15 && xcX(x) > 1 ? null : xcX(x) < 1 && y === 17 ? c2 : color(MD_GOLD)));   // distintivo
+});
+mdHat('motoHelmet', 'Capacete de moto', 'player', (H, c1, c2) => {
+  const face = (x, y, z) => z >= 4 && y >= 3 && y < 12 && xcX(x) <= 7;
+  trim(H, -40, (x, y, z) => (z < -8 && y < 0) || (inBangs(x, y, z) && y < 12 && y > 4 && xcX(x) < 6.6));
+  mdDome(H, 0, 2, (x, y, z) => (face(x, y, z) ? null : xcX(x) > 2 && xcX(x) < 4 && y > 11 ? c2 : y < 2 ? darken(c1, 0.7) : c1), 11);
+  H.box(-8, 12, 10, 8, 16, 12, (x, y, z) => (z > 10 && (y === 12 || xcX(x) > 7) ? null : y === 15 ? color('5A6A7A') : color(MD_BLACK)));   // viseira levantada
+});
+mdHat('fedora', 'Fedora', 'detailed', (H, c1, c2) => {
+  trim(H, 14);
+  for (let x = -14; x < 14; x++) for (let z = -13; z < 14; z++) if (Math.hypot((x + 0.5) / 13, (z + 0.5) / 12.4) <= 1) H.set(x, z > 9 ? 13 : 14, z, darken(c1, 0.86));
+  mdDome(H, 15, 1, (x, y) => (y < 17 ? c2 : y > 19 && xcX(x) < 1.6 ? null : c1), 12);
+});
+
+// ---------------- óculos ----------------
+const mdGlasses = (id, name, tier, d) => mdAdd('glasses', id, name, tier, { draw: (c) => { if (!GLASSES_HIDDEN_BY.has(c.cfg.headwear)) d(c.voxels, c.color1); } });
+mdGlasses('aviator', 'Aviador', 'detailed', (H, c) => {
+  const rows = ['FFFFFFF', 'FGLLLLF', 'FLLLLLF', 'FLLLLLF', '.FLLLF.', '..FFF..'], lens = mix('2E3A3A', c, 0.2);
+  for (const s of [-1, 1]) { lensFrame(H, rows, s, c, lens, c); temple(H, s, c); }
+  for (const x of [-1, 0]) { H.set(x, 9, HZ + 1, c); H.set(x, 7, HZ + 1, c); }
+});
+mdGlasses('techVisor', 'Visor tecnológico', 'player', (H, c) => {
+  const glow = color('59E0F2'); for (const s of [-1, 1]) temple(H, s, c);
+  H.box(-8, 5, HZ + 1, 8, 10, HZ + 2, (x, y) => (y === 9 || y === 5 ? c : darken(MD_BLACK, 0.8)));
+  H.box(-6, 7, HZ + 1, 6, 8, HZ + 2, glow, true);
+});
+
+// ---------------- acessórios da cabeça ----------------
+const mdHead = (id, name, tier, draw) => mdAdd('headAccessory', id, name, tier, { layer: 3, draw });
+const mdOwn = (cfg, natural) => color(cfg.accessoryColor2 || natural);
+function mdPhones({ voxels: H, color1, cfg }, mic) {
+  const own = mdOwn(cfg, 'C0392B'); let top = 16; while (top < 20 && H.has(0, top, -1)) top++;
+  let k = 0; for (const s of [-1, 1]) for (let y = 4; y < 14; y += 3) while (k < 2 && H.has(s < 0 ? -9 - k : 8 + k, y, 0)) k++;
+  const X = 8 + k;
+  H.box(-X - 1, top, -2, X + 1, top + 1, 1, color1);
+  for (const s of [-1, 1]) {
+    const bx = (a0, y0, z0, a1, y1, z1, c) => H.box(s < 0 ? -a1 : a0, y0, z0, s < 0 ? -a0 : a1, y1, z1, c);
+    bx(X, 11, -2, X + 1, top + 1, 1, color1); bx(X, 4, -4, X + 2, 11, 3, (x, y, z) => ((y === 4 || y === 10) && (z === -4 || z === 2) ? null : darken(color1, 0.8))); bx(X + 2, 5, -3, X + 3, 10, 2, own);
+  }
+  if (mic) { H.line(-X - 0.5, 4, 2, -X + 1, 2, HZ + 1, 0.6, 0.6, color1); H.box(-6, 1, HZ + 1, -3, 3, HZ + 2, darken(color1, 0.7)); }
+}
+mdHead('headphones', 'Fones de ouvido', 'player', (c) => mdPhones(c, false));
+mdHead('headset', 'Headset com microfone', 'player', (c) => mdPhones(c, true));
+/** Peça que cobre a boca: na frente do rosto (e do focinho não: some por baixo dele). */
+const mdStrap = (H, c, ys) => { for (const s of [-1, 1]) for (const y of ys) for (let z = 0; z < HZ + 1; z++) { let k = 0; while (k < 3 && H.has(s < 0 ? -9 - k : 8 + k, y, z)) k++; if (k < 2) H.set(s < 0 ? -9 - k : 8 + k, y, z, c); } };
+mdHead('faceMask', 'Máscara de pano', 'detailed', ({ voxels: H, cfg }) => {
+  const c = mdOwn(cfg, '3B3F4A'); H.box(-6, 0, HZ, 6, 4, HZ + 1, (x, y) => (y === 0 && xcX(x) > 5 ? null : y === 3 ? darken(c, 0.8) : c)); H.box(-3, 1, HZ + 1, 3, 4, HZ + 2, c); mdStrap(H, darken(c, 0.8), [3]);
+});
+mdHead('gasMask', 'Máscara de gás', 'player', ({ voxels: H, color1, cfg }) => {
+  const c = color1, f = mdOwn(cfg, '7D8691');
+  H.box(-6, 0, HZ, 6, 4, HZ + 2, (x, y, z) => (xcX(x) > 5 && (y === 0 || z > HZ) ? null : c)); H.box(-2, 0, HZ + 2, 2, 4, HZ + 4, (x, y) => (y & 1 ? darken(c, 0.7) : f));
+  for (const s of [-1, 1]) H.box(s < 0 ? -8 : 4, -1, HZ + 1, s < 0 ? -4 : 8, 3, HZ + 4, (x, y, z) => (z === HZ + 3 ? f : darken(f, 0.7)));   // filtros
+  mdStrap(H, darken(c, 0.7), [3]);
+});
+
+// ---------------- acessórios do corpo ----------------
+const mdBody = (id, name, tier, draw) => mdAdd('bodyAccessory', id, name, tier, { draw: ({ voxels: T, ...c }) => draw(T, c.torso, c) });
+const mdStraps = (T, t, c) => T.paint((x, y, z) => (z === t.tz1 - 1 && y >= 4 && y < t.tL && (x === t.tx0 + 1 || x === t.tx1 - 2) ? c : null));
+mdBody('schoolBackpack', 'Mochila escolar', 'detailed', (T, t, { cfg }) => {
+  const c = mdOwn(cfg, '2F6FBF'), dk = darken(c, 0.7);
+  T.box(-4, 1, t.tz0 - 4, 4, t.tL, t.tz0, (x, y, z) => ((xcX(x) > 3 && (y === t.tL - 1 || z === t.tz0 - 4)) ? null : y === t.tL - 4 ? dk : c));
+  T.box(-3, 2, t.tz0 - 6, 3, 7, t.tz0 - 4, (x, y) => (y === 6 ? color(MD_STEEL) : dtLight(c, 0.14))); T.box(-1, t.tL, t.tz0 - 2, 1, t.tL + 1, t.tz0 - 1, dk); mdStraps(T, t, dk);
+});
+mdBody('tacticalPack', 'Mochila tática', 'player', (T, t, { cfg }) => {
+  const c = mdOwn(cfg, '5E6345'), dk = darken(c, 0.72), lo = darken(c, 0.86);
+  T.box(-5, 1, t.tz0 - 5, 5, t.tL + 1, t.tz0, (x, y) => (y % 3 === 0 && y < t.tL - 3 ? dk : c));
+  for (const s of [-1, 1]) T.box(s < 0 ? -4 : 1, 2, t.tz0 - 7, s < 0 ? -1 : 4, 7, t.tz0 - 5, (x, y) => (y === 6 ? dk : lo));
+  T.box(-6, t.tL + 1, t.tz0 - 5, 6, t.tL + 4, t.tz0 - 2, (x) => (xcX(x) > 3 && xcX(x) < 4 ? dk : darken('8A8560', 0.9))); mdStraps(T, t, dk);
+});
+mdBody('dogTags', 'Plaquetas militares', 'detailed', (T, t) => {
+  const s = color(MD_STEEL); T.paint((x, y, z) => (z === t.tz1 - 1 && y < t.tL && ((y === t.tL - 1 && xcX(x) > 1.6 && xcX(x) < 3.5) || (y === t.tL - 2 && xcX(x) > 0.6 && xcX(x) < 2)) ? s : null));
+  T.box(-1, t.tL - 5, t.tz1, 1, t.tL - 2, t.tz1 + 1, (x, y) => (y === t.tL - 4 ? darken(s, 0.75) : s));
+});
+mdBody('badge', 'Crachá', 'detailed', (T, t, { cfg }) => {
+  const c = mdOwn(cfg, '2F6FBF'); T.paint((x, y, z) => { const e = (t.tL - 1 - y) * 0.45; return z === t.tz1 - 1 && y < t.tL && y > t.tL - 7 && Math.abs(xcX(x) - (3.5 - e)) < 0.6 ? c : null; });
+  T.box(-2, 1, t.tz1, 2, 6, t.tz1 + 1, (x, y) => (y === 5 ? c : y === 4 || y === 3 ? (x === -1 ? color('C98E6B') : color(MD_WHITE)) : y === 2 ? darken(MD_WHITE, 0.6) : color(MD_WHITE)));
+});
+const mdBelt = (T, t, c, y = 1) => T.paint((x, yy) => (yy === y && x >= t.tx0 && x < t.tx1 ? c : null));
+mdBody('holster', 'Coldre na cintura', 'player', (T, t, { cfg }) => {   // vazio: a arma de fogo entra depois
+  const c = mdOwn(cfg, '4A3324'), x = t.tx0; mdBelt(T, t, darken(c, 0.7));
+  T.box(x, -3, t.tz1, x + 3, 3, t.tz1 + 2, (a, y) => (y === -3 && a === x + 2 ? null : y === 2 ? darken(c, 0.7) : c)); T.set(x + 1, 1, t.tz1 + 2, color(MD_GOLD));
+});
+mdBody('ammoBelt', 'Cartucheira', 'player', (T, t, { cfg }) => {   // atravessada no peito, com as balas
+  const c = mdOwn(cfg, '3A2E28'), g = color(MD_GOLD), at = (y) => Math.round(t.tx1 - 2 - ((y - 1) / (t.tL - 2)) * (t.tx1 - t.tx0 - 3));
+  for (let y = 1; y < t.tL; y++) { const x = at(y); T.box(x - 1, y, t.tz1, x + 2, y + 1, t.tz1 + 1, (a) => (y & 1 && a !== x - 1 ? g : c)); T.box(x, y, t.tz0 - 1, x + 2, y + 1, t.tz0, c); T.paint((a, b, z) => (b === y && z === t.tz1 - 1 && a >= x - 1 && a < x + 2 ? (y & 1 && a !== x - 1 ? g : c) : null)); }
+});
+mdBody('beltBag', 'Pochete', 'detailed', (T, t, { cfg }) => { const c = mdOwn(cfg, 'D9742C'); mdBelt(T, t, darken(c, 0.55), 2); T.box(-3, 0, t.tz1, 3, 4, t.tz1 + 2, (x, y, z) => (xcX(x) > 2 && z > t.tz1 && (y === 0 || y === 3) ? null : y === 2 ? color(MD_STEEL) : c)); });
+mdBody('electricGuitar', 'Guitarra nas costas', 'player', (T, t, { cfg }) => {
+  const c = mdOwn(cfg, 'C0392B'), z = t.tz0 - 3, w = color(MD_WHITE); mdStraps(T, { ...t, tx1: -99 }, color(MD_BLACK));
+  const body = ['..##..##', '.###.###', '.#######', '..#####.', '..#####.', '.######.', '########', '.######.'];
+  body.forEach((row, i) => [...row].forEach((ch, j) => { if (ch === '#') T.box(-4 + j, 7 - i, z, -3 + j, 8 - i, z + 2, i > 2 && i < 6 && j > 2 && j < 5 ? w : c); }));
+  for (let i = 0; i < t.tL - 3; i++) T.box(0, 5 + i, z - 1, 2, 6 + i, z + 1, i > t.tL - 7 ? c : i % 3 === 0 ? color(MD_STEEL) : color('6B4423'));
+});
+
 // parts/builtin.js — registra as peças do pacote pelo mesmo caminho das peças personalizadas.
 // A ordem de registro é a ordem dos menus (OPTIONS) e, nos acessórios, a ordem dos sorteios antigos:
 // não mude a ordem (nem a geometria) sem regravar os instantâneos.
@@ -5618,18 +7076,7 @@ function batWing({ voxels: V, side: s, color1: ca }) {
 }
 // rabos: osso Rabo
 const TAILS = {
-  catTail({ voxels: V, hairColor: hc }) {
-    V.curve([[0, 0, -1], [0, -2, -4], [0, 0, -8], [0, 5, -10], [1, 9, -10], [2, 12, -8]], 1.3, 1.1, (x, y, z, t) => hc(x, y, z, 2, t > 0.85));
-  },
-  foxTail({ voxels: V, hairColor: hc }) {
-    const pts = [[0, -1, -3, 2.2], [0, 0, -6, 3.2], [0, 3, -9, 4], [0, 7, -11, 4], [0, 11, -11, 3.2], [0, 14, -10, 2]];
-    for (const [x, y, z, r] of pts) V.ellipsoid(x, y, z, r, r, r, (xx, yy, zz) => (yy > 11 ? color('F4F0E8') : hc(xx, yy, zz, 5)), false, (a, b, c) => (noise(a, b, c, 2, 3) - 0.5) * 0.3);
-  },
-  dragonTail({ voxels: V, m, skin, color1: ca, accessories: acc }) {
-    const base = acc.has('batWings') || acc.has('horns') ? ca : skin;
-    V.curve([[0, 0, -1], [0, -4, -5], [0, -10, -10], [0, -m.leg + 3, -15], [0, -m.leg + 1, -22]], 3, 0.8, (x, y, z, t) => (y > -m.leg && (z + y) % 4 === 0 ? darken(base, 0.75) : base));
-    for (let i = 0; i < 6; i++) { const t = i / 6, z = -3 - t * 17, y = -2 - t * (m.leg - 2); V.box(0, Math.round(y + 2.5 - t * 1.5), Math.round(z), 1, Math.round(y + 4 - t * 2), Math.round(z) + 1, darken(base, 0.6)); }
-  },
+  ...TAIL_DRAWS,   // felino, raposa e dragão: parts/tails.js
   // longo e grosso, desce até o chão e se enrola atrás dos pés; manchas claras irregulares
   demonTail({ voxels: V, m, color1: ca }) {
     const g = -m.leg - 3 + 2.2, spot = mix(ca, 'FFFFFF', 0.24);
@@ -5670,6 +7117,9 @@ headAcc('curvedHorns', 'Chifres curvos', { random: false, tier: 'player' });
 registerPart('tail', { id: 'demonTail', name: 'Rabo demoníaco', tier: 'player', draw: TAILS.demonTail });
 // versões melhores das peças básicas (detail.js)
 for (const [slot, def] of DETAIL_PARTS) registerPart(/** @type {any} */ (slot), def);
+// cabelos, chapéus, acessórios, expressões, bocas, roupas e cabeças de animais extras
+registerPart('animalHead', /** @type {any} */ ({ id: 'none', name: 'Nenhuma' }));
+for (const [slot, def] of EXTRA_PARTS) registerPart(/** @type {any} */ (slot), def);
 markPackageParts();
 
 // basicWeapons.js — as 10 armas básicas, uma por arquétipo (o id da básica é o id do arquétipo).
@@ -7772,6 +9222,7 @@ const DIRECT_GEOMETRIES = {
  *   vértices (para exportar GLB); geometries: troca as fábricas de geometria (cache por parte, LOD — characterCache.js)
  */
 function context(cfg, { bake = 0, geometries = DIRECT_GEOMETRIES } = {}) {
+  cfg = furConfig(cfg);   // cabeça de animal: o corpo todo na cor da pelagem
   const m = measurements(cfg);
   // roupas: definições registradas (a padrão do encaixe se a escolhida não existir); R = receitas somadas
   const clothing = { top: partOrFallback('top', cfg.top), bottom: partOrFallback('bottom', cfg.bottom),
@@ -8016,9 +9467,14 @@ function headDrawContext(ctx, H, { side, colorKeys = ['accessoryColor', 'accesso
 function hairMesh(ctx) {
   const { cfg } = ctx;
   const H = new Voxels();
+  // cabeça de animal: camada de pelo por baixo do cabelo; orelhas, chifres e juba por cima dele
+  const animal = animalHeadDef(cfg), A = animal && animalColors(cfg, animal);
+  if (animal) for (let x = -9; x < 9; x++) for (let y = 0; y < 17; y++) for (let z = -HZ - 1; z < HZ; z++)
+    if (!cellInHead(x, y, z) && touchesHead(x, y, z)) H.set(x, y, z, A[(animal.coat && animal.coat(x, y, z)) || 'f']);
   // cabelo → mecha → acessórios de cabeça (por layer) → voxels da boca (presas) → chapéu (corta o cabelo)
   partOrFallback('hair', cfg.hair).draw(headDrawContext(ctx, H, { colorKeys: ['hairColor', 'hairColor2'] }));
   hairStreak(H, cfg);
+  if (animal && animal.draw) animal.draw(/** @type {any} */ ({ ...headDrawContext(ctx, H), animal: A }));
   for (const d of chosenAccessories(cfg, 'headAccessory')) {
     for (const side of d.paired ? [-1, 1] : [undefined]) d.draw(headDrawContext(ctx, H, { side }));
   }
@@ -8036,7 +9492,10 @@ function hairMesh(ctx) {
     for (const side of earrings.paired ? [-1, 1] : [undefined]) earrings.draw(headDrawContext(w, H, { side, colorKeys: ['earringsColor', 'earringsColor'] }));
     for (const [k, e] of hat) H.cells.set(k, e);
   }
-  for (const k of [...H.cells.keys()]) { const e = H.cells.get(k); if (cellInHead(e.x, e.y, e.z)) H.cells.delete(k); }
+  for (const k of [...H.cells.keys()]) { const e = H.cells.get(k); if (cellInHead(e.x, e.y, e.z) || (animal && e.z >= HZ && e.z < HZ + animalDepth(animal)(e.x, e.y))) H.cells.delete(k); }
+  // cantos chanfrados do rosto, na cor da pelagem (o pelo tampa o chanfro da cabeça)
+  if (animal) for (let y = 0; y < 16; y++) for (let x = -8; x < 8; x++)
+    if (cellInHead(x, y, 0) && !(inHead(x, y) && inHead(x + 1, y) && inHead(x, y + 1) && inHead(x + 1, y + 1)) && !H.has(x, y, HZ - 1)) H.set(x, y, HZ - 1, A[animal.face(x < 0 ? -1 - x : x, y, x) || 'f']);
   return H.cells.size ? ctx.meshOf(H) : null;
 }
 function headPart(ctx) {
@@ -8061,8 +9520,9 @@ function tailPart(ctx) {
   const { meshOf, tz0 } = ctx;
   const def = chosenAccessories(ctx.cfg, 'tail')[0];
   if (!def) return null;
-  const V = new Voxels();
-  def.draw(bodyDrawContext(ctx, V));
+  const V = new Voxels(), animal = animalHeadDef(ctx.cfg), A = animal && animalColors(ctx.cfg, animal);
+  // com cabeça de animal, a cauda tem as cores da pelagem (parts/tails.js)
+  def.draw(/** @type {any} */ ({ ...bodyDrawContext(ctx, V), animal: A }));
   return { name: 'Rabo', pos: [0, 3, tz0], meshes: [meshOf(V)] };
 }
 
@@ -8081,6 +9541,8 @@ const SLOT_BUILDERS = {
   shoes: (ctx) => ({ legs: [legPart(ctx, -1), legPart(ctx, 1)] }),
   gloves: (ctx) => ({ arms: [armPart(ctx, -1), armPart(ctx, 1)] }),
   bodyAccessory: (ctx) => ({ torso: torsoMeshes(ctx) }),
+  // muda a cor do corpo todo: a troca (swap.js) refaz todas as partes
+  animalHead: (ctx) => headPart(ctx),
   wings: (ctx) => wingParts(ctx), tail: (ctx) => tailPart(ctx), cape: (ctx) => capePart(ctx),
 };
 
@@ -8148,6 +9610,7 @@ function bustCells(tx0, tx1, z0, tL, size, frontColor) {
 function headContentKey(face, skin, bake = 0) {
   const h = contentHasher();
   for (const [k, c] of face) h.str(k).num(c[0]).num(c[1]).num(c[2]).item();
+  if (/** @type {any} */ (face).relief) h.str('relevo:' + /** @type {any} */ (face).relief.key).item();
   h.num(skin[0]).num(skin[1]).num(skin[2]).num(bake || 0).str('cabeca').item();
   return 'h:' + h.key();
 }
@@ -8288,7 +9751,8 @@ function hashSkirt(h, root) {
  */
 const PART_GROUPS = {
   body: ['height', 'width', 'breasts', 'bust', 'skin'],
-  head: ['hair', 'hairColor', 'hairColor2', 'streakColor', 'headwear', 'headwearColor1', 'headwearColor2', 'glasses', 'glassesColor', 'earrings', 'earringsColor'],
+  head: ['hair', 'hairColor', 'hairColor2', 'streakColor', 'headwear', 'headwearColor1', 'headwearColor2', 'glasses', 'glassesColor', 'earrings', 'earringsColor',
+    'animalHead', 'furColor', 'furColor2', 'furMarkColor', 'furEarColor', 'furNoseColor', 'furHornColor'],   // refazem tudo (a pelagem cobre o corpo)
   face: ['expression', 'eyes', 'eyeColor', 'eyeColor2', 'brows', 'mouth', 'blush', 'freckles', 'scar', 'facePaint', 'paintColor'],
   top: ['top', 'topColor1', 'topColor2'],
   bottom: ['bottom', 'bottomColor1', 'bottomColor2'],
@@ -9793,10 +11257,12 @@ function tocar(n, imediato) {
 // ---------- controles ----------
 const $ = (id) => document.getElementById(id);
 // nivel(id) → 'basic' | 'detailed' | 'player': separa os botões por nível de detalhe (o jogador pode usar todos)
-const NIVEIS = { basic: 'Simples', detailed: 'Detalhados (também em NPCs)', player: 'Exclusivos do jogador' };
+const NIVEIS = { basic: 'Simples', detailed: 'Detalhados (também em NPCs)', player: 'Exclusivos do jogador', modern: 'Mundo moderno' };
+// o tema vem antes do nível: as peças modernas ficam num grupo só delas
+const grupoDe = (encaixe) => (v) => getPart(encaixe === 'accessories' ? accessorySlot(v) : encaixe, v)?.theme || partTier(encaixe, v);
 function grupoOpcoes(id, lista, chave, multi = false, nivel = null) {
   const el = $(id); el.innerHTML = '';
-  if (nivel) lista = PART_TIERS.flatMap((t) => lista.filter(([v]) => nivel(v) === t));   // estável dentro do nível
+  if (nivel) lista = [...PART_TIERS, 'modern'].flatMap((t) => lista.filter(([v]) => nivel(v) === t));   // estável dentro do nível
   const varios = nivel && new Set(lista.map(([v]) => nivel(v))).size > 1;
   let anterior = null;
   for (const [v, rot] of lista) {
@@ -9852,27 +11318,44 @@ document.querySelectorAll('#racas .op').forEach(b => b.onclick = () => {
 grupoOpcoes('height', OPTIONS.heights, 'height');
 grupoOpcoes('width', OPTIONS.widths, 'width');
 grupoOpcoes('bust', OPTIONS.busts, 'bust');
-grupoOpcoes('hair', OPTIONS.hair, 'hair', false, (v) => partTier('hair', v));
+grupoOpcoes('hair', OPTIONS.hair, 'hair', false, grupoDe('hair'));
 grupoOpcoes('expression', OPTIONS.expressions, 'expression');
 grupoOpcoes('eyes', OPTIONS.eyes, 'eyes');
 grupoOpcoes('brows', OPTIONS.brows, 'brows');
 grupoOpcoes('mouth', OPTIONS.mouths, 'mouth');
-grupoOpcoes('scar', [['none', 'Nenhuma'], ['eye', 'No olho'], ['cheek', 'Bochecha'], ['chin', 'Queixo']], 'scar');
-grupoOpcoes('facePaint', [['none', 'Nenhuma'], ['tribal', 'Tribal'], ['band', 'Faixa'], ['dots', 'Pontos'], ['stripes', 'Riscas']], 'facePaint');
+grupoOpcoes('scar', OPTIONS.scars, 'scar');
+grupoOpcoes('facePaint', OPTIONS.facePaints, 'facePaint');
+grupoOpcoes('animalHead', OPTIONS.animalHeads, 'animalHead');
+// trocar de animal volta às cores próprias dele; sai de careca e volta com o cabelo que tinha
+let cabeloAntes = '';
+document.querySelectorAll('#animalHead .op').forEach(b => b.onclick = () => {
+  const era = animalHeadDef(cfg), novo = b.dataset.v;
+  if (!era && novo !== 'none') { cabeloAntes = cfg.hair; cfg.hair = 'bald'; }
+  else if (era && novo === 'none' && cfg.hair === 'bald' && cabeloAntes) cfg.hair = cabeloAntes;
+  // cada animal traz a cauda dele (dá para trocar ou tirar em Acessórios)
+  const semCauda = cfg.accessories.filter((a) => accessorySlot(a) !== 'tail');
+  if (novo !== 'none') cfg.accessories = [...semCauda, ANIMAL_TAILS[novo]];
+  else if (era && cfg.accessories.includes(ANIMAL_TAILS[era.id])) cfg.accessories = semCauda;
+  for (const k of Object.keys(FUR_FIELDS)) delete cfg[k];
+  if (novo === 'none') delete cfg.animalHead; else cfg.animalHead = novo;
+  sincronizar(); aplicar();
+});
+const PELOS = ['F4EFE8', 'E6CB8A', 'D9742C', 'A8693C', '7A4E30', '3A2618', 'B4AEAA', '6C7380', '2A2A30', 'F2AEAA', '3F8F62', '4A7BD8', '8A5AB8', 'B53A2E'];
+for (const k of Object.keys(FUR_FIELDS)) grupoCores(k, PELOS, k, true);
 grupoOpcoes('glasses', OPTIONS.glasses, 'glasses');
 grupoOpcoes('earrings', OPTIONS.earrings, 'earrings');
-grupoOpcoes('top', OPTIONS.tops, 'top', false, (v) => partTier('top', v));
-grupoOpcoes('bottom', OPTIONS.bottoms, 'bottom', false, (v) => partTier('bottom', v));
-grupoOpcoes('shoes', OPTIONS.shoes, 'shoes', false, (v) => partTier('shoes', v));
-grupoOpcoes('gloves', OPTIONS.gloves, 'gloves', false, (v) => partTier('gloves', v));
-grupoOpcoes('headwear', OPTIONS.headwear, 'headwear', false, (v) => partTier('headwear', v));
-grupoOpcoes('outfit', OPTIONS.outfits, 'outfit', false, (v) => OUTFITS[v].tier || 'basic');
+grupoOpcoes('top', OPTIONS.tops, 'top', false, grupoDe('top'));
+grupoOpcoes('bottom', OPTIONS.bottoms, 'bottom', false, grupoDe('bottom'));
+grupoOpcoes('shoes', OPTIONS.shoes, 'shoes', false, grupoDe('shoes'));
+grupoOpcoes('gloves', OPTIONS.gloves, 'gloves', false, grupoDe('gloves'));
+grupoOpcoes('headwear', OPTIONS.headwear, 'headwear', false, grupoDe('headwear'));
+grupoOpcoes('outfit', OPTIONS.outfits, 'outfit', false, (v) => OUTFITS[v].theme || OUTFITS[v].tier || 'basic');
 document.querySelectorAll('#outfit .op').forEach(b => b.onclick = () => {
   const r = outfit(b.dataset.v), acc = new Set((cfg.accessories || []).filter(a => accessorySlot(a) !== 'cape' && a !== 'quiver'));
   if (r._cape) acc.add(r._cape === true ? 'cape' : r._cape); if (r._quiver) acc.add('quiver'); delete r._cape; delete r._quiver;
   cfg = { ...cfg, ...r, accessories: [...acc] }; sincronizar(); aplicar();
 });
-grupoOpcoes('accessories', OPTIONS.accessories, 'accessories', true, (v) => partTier('accessories', v));
+grupoOpcoes('accessories', OPTIONS.accessories, 'accessories', true, grupoDe('accessories'));
 // armas: a lista vem do registro (inclui armas personalizadas registradas, como a espada flamejante)
 const armasDaMao = (lado) => [['', 'Nenhuma'], ...listWeapons().filter(a => ARCHETYPES[a.archetype].allowedHands.includes(lado)).map(a => [a.id, a.name])];
 for (const [L, lado] of [['D', 'right'], ['E', 'left']]) {
@@ -9897,7 +11380,7 @@ grupoCores('eyeColor2', PALETTES.eyes, 'eyeColor2', true);
 grupoCores('hairColor2', PALETTES.hair, 'hairColor2', true);
 grupoCores('streakColor', ['E8E8EE', 'C9C9D2', '2B1E1A', 'D84A8A', '4A7BD8', 'C9A15A'], 'streakColor', true);
 grupoCores('paintColor', ['B53A2E', '1E1E24', 'E8E2D0', '2F4F8F', '3F7D3A', 'C9A227', '6E2C8A', 'D86A2A'], 'paintColor');
-for (const k of ['topColor1', 'topColor2', 'bottomColor1', 'bottomColor2', 'shoeColor', 'gloveColor', 'headwearColor1', 'headwearColor2']) grupoCores(k, PALETTES.clothes, k);
+for (const k of ['topColor1', 'topColor2', 'bottomColor1', 'bottomColor2', 'shoeColor', 'gloveColor', 'headwearColor1', 'headwearColor2']) grupoCores(k, [...PALETTES.clothes, '3E5F8A', '1E1E24', 'F2F1EC', '6B7048', 'D9742C', 'F2B8C6'], k);   // as da paleta e as das roupas modernas
 grupoCores('accessoryColor', ['3A2A3A', '2B1E2A', 'E8D8C0', 'A8E6FF', 'F2B8E6', 'C8F0A0', '7A1A1F', '4A4A5A'], 'accessoryColor');
 grupoCores('glassesColor', ['2B2B33', '1E1E24', 'C9A227', 'B9C1CA', '7A1A1F', '2F4F8F', '6B4423', 'EFE9DC'], 'glassesColor');
 grupoCores('earringsColor', ['C9A227', 'B9C1CA', 'B87333', 'EFE9DC', '7A1A1F', '2F4F8F', '3F7D3A', '2B2B33'], 'earringsColor');
@@ -9923,16 +11406,17 @@ function sincronizar() {
   $('bustoBox').style.display = cfg.breasts ? '' : 'none'; marcar('hair', cfg.hair);
   marcar('eyes', cfg.eyes); marcar('mouth', cfg.mouth); marcar('glasses', cfg.glasses || 'none'); marcar('earrings', cfg.earrings || 'none'); marcar('accessories', cfg.accessories);
   marcar('scar', cfg.scar || 'none'); marcar('facePaint', cfg.facePaint || 'none');
+  const animal = animalHeadDef(cfg); marcar('animalHead', animal ? animal.id : 'none'); $('peloBox').style.display = animal ? '' : 'none';
   marcar('expression', cfg.expression || 'neutral'); marcar('brows', cfg.brows || 'thin');
   for (const k of ['top', 'bottom', 'shoes', 'gloves', 'headwear', 'outfit', 'rightWeapon', 'leftWeapon']) marcar(k, cfg[k] || '');
   const avisos = []; weaponsInHands(cfg, avisos); $('avisoArmas').textContent = avisos.join(' · ');
   // Defender só com escudo; Mirar só com arco ou besta
   const tem = (id) => [cfg.rightWeapon, cfg.leftWeapon].some(x => x && weaponDefinition(x)?.archetype === id);
   for (const [v, ok] of [['Block', tem('shield')], ['Aim', tem('bow') || tem('crossbow')]]) { const b = document.querySelector(`#barra .op[data-v="${v}"]`); if (b) b.style.display = ok ? '' : 'none'; }
-  for (const k of ['skin', 'hairColor', 'hairColor2', 'streakColor', 'eyeColor', 'eyeColor2', 'paintColor', 'accessoryColor', 'accessoryColor2', 'glassesColor', 'earringsColor', 'topColor1', 'topColor2', 'bottomColor1', 'bottomColor2', 'shoeColor', 'gloveColor', 'headwearColor1', 'headwearColor2', 'rightWeaponColor1', 'rightWeaponColor2', 'leftWeaponColor1', 'leftWeaponColor2']) {
+  for (const k of [...Object.keys(FUR_FIELDS), 'skin', 'hairColor', 'hairColor2', 'streakColor', 'eyeColor', 'eyeColor2', 'paintColor', 'accessoryColor', 'accessoryColor2', 'glassesColor', 'earringsColor', 'topColor1', 'topColor2', 'bottomColor1', 'bottomColor2', 'shoeColor', 'gloveColor', 'headwearColor1', 'headwearColor2', 'rightWeaponColor1', 'rightWeaponColor2', 'leftWeaponColor1', 'leftWeaponColor2']) {
     const v = String(cfg[k] || '').toUpperCase();
     document.querySelectorAll('#' + k + ' .amostra').forEach(a => a.classList.toggle('on', a.dataset.v.toUpperCase() === v));
-    const inp = document.querySelector('#' + k + ' input'); if (inp) inp.value = '#' + (v || '000000');
+    const inp = document.querySelector('#' + k + ' input'); if (inp) inp.value = '#' + (v || (animal && FUR_FIELDS[k] && animal.colors[FUR_FIELDS[k]]) || '000000');
   }
   $('breasts').checked = !!cfg.breasts; $('blush').checked = !!cfg.blush; $('freckles').checked = !!cfg.freckles; $('name').value = cfg.name || '';
 }

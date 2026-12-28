@@ -21,6 +21,7 @@
     "colisao": "node testes/colisao.mjs --base testes/colisao_base.json",
     "tipos": "tsc -p tsconfig.json",
     "testar:ts": "tsc -p testes/consumo-ts/tsconfig.json",
+    "testar:caudas": "node testes/caudas.mjs",
     "testar:rosto": "node testes/rosto.mjs",
     "colisao:armas": "node testes/colisao_armas.mjs",
     "montar:colisao": "node ferramentas/montar-colisao.mjs",

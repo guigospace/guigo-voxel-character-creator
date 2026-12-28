@@ -15,9 +15,9 @@ import * as THREE from 'three';
 import { Voxels, materials, color, mix, darken, hash } from 'guigo-voxel-engine';
 import { S, span } from './common.js';
 import { measurements } from './options.js';
-import { headGeometry, buildFace, cellInHead } from './face.js';
+import { headGeometry, buildFace, cellInHead, inHead, HZ, animalHeadDef, animalColors, animalDepth, furConfig } from './face.js';
 import { bustGeometry } from './bust.js';
-import { hairColorFn, hairStreak, HEAD_SPACE, trim } from './head.js';
+import { hairColorFn, hairStreak, HEAD_SPACE, trim, touchesHead } from './head.js';
 import { GLASSES_DEFAULT_COLOR, EARRINGS_DEFAULT_COLOR } from './facewear.js';
 import { BASE, resolve } from './clothing.js';
 import { partOrFallback } from './parts/store.js';
@@ -38,6 +38,7 @@ export const DIRECT_GEOMETRIES = {
  *   vértices (para exportar GLB); geometries: troca as fábricas de geometria (cache por parte, LOD — characterCache.js)
  */
 export function context(cfg, { bake = 0, geometries = DIRECT_GEOMETRIES } = {}) {
+  cfg = furConfig(cfg);   // cabeça de animal: o corpo todo na cor da pelagem
   const m = measurements(cfg);
   // roupas: definições registradas (a padrão do encaixe se a escolhida não existir); R = receitas somadas
   const clothing = { top: partOrFallback('top', cfg.top), bottom: partOrFallback('bottom', cfg.bottom),
@@ -282,9 +283,14 @@ export function headDrawContext(ctx, H, { side, colorKeys = ['accessoryColor', '
 export function hairMesh(ctx) {
   const { cfg } = ctx;
   const H = new Voxels();
+  // cabeça de animal: camada de pelo por baixo do cabelo; orelhas, chifres e juba por cima dele
+  const animal = animalHeadDef(cfg), A = animal && animalColors(cfg, animal);
+  if (animal) for (let x = -9; x < 9; x++) for (let y = 0; y < 17; y++) for (let z = -HZ - 1; z < HZ; z++)
+    if (!cellInHead(x, y, z) && touchesHead(x, y, z)) H.set(x, y, z, A[(animal.coat && animal.coat(x, y, z)) || 'f']);
   // cabelo → mecha → acessórios de cabeça (por layer) → voxels da boca (presas) → chapéu (corta o cabelo)
   partOrFallback('hair', cfg.hair).draw(headDrawContext(ctx, H, { colorKeys: ['hairColor', 'hairColor2'] }));
   hairStreak(H, cfg);
+  if (animal && animal.draw) animal.draw(/** @type {any} */ ({ ...headDrawContext(ctx, H), animal: A }));
   for (const d of chosenAccessories(cfg, 'headAccessory')) {
     for (const side of d.paired ? [-1, 1] : [undefined]) d.draw(headDrawContext(ctx, H, { side }));
   }
@@ -302,7 +308,10 @@ export function hairMesh(ctx) {
     for (const side of earrings.paired ? [-1, 1] : [undefined]) earrings.draw(headDrawContext(w, H, { side, colorKeys: ['earringsColor', 'earringsColor'] }));
     for (const [k, e] of hat) H.cells.set(k, e);
   }
-  for (const k of [...H.cells.keys()]) { const e = H.cells.get(k); if (cellInHead(e.x, e.y, e.z)) H.cells.delete(k); }
+  for (const k of [...H.cells.keys()]) { const e = H.cells.get(k); if (cellInHead(e.x, e.y, e.z) || (animal && e.z >= HZ && e.z < HZ + animalDepth(animal)(e.x, e.y))) H.cells.delete(k); }
+  // cantos chanfrados do rosto, na cor da pelagem (o pelo tampa o chanfro da cabeça)
+  if (animal) for (let y = 0; y < 16; y++) for (let x = -8; x < 8; x++)
+    if (cellInHead(x, y, 0) && !(inHead(x, y) && inHead(x + 1, y) && inHead(x, y + 1) && inHead(x + 1, y + 1)) && !H.has(x, y, HZ - 1)) H.set(x, y, HZ - 1, A[animal.face(x < 0 ? -1 - x : x, y, x) || 'f']);
   return H.cells.size ? ctx.meshOf(H) : null;
 }
 export function headPart(ctx) {
@@ -327,8 +336,9 @@ export function tailPart(ctx) {
   const { meshOf, tz0 } = ctx;
   const def = chosenAccessories(ctx.cfg, 'tail')[0];
   if (!def) return null;
-  const V = new Voxels();
-  def.draw(bodyDrawContext(ctx, V));
+  const V = new Voxels(), animal = animalHeadDef(ctx.cfg), A = animal && animalColors(ctx.cfg, animal);
+  // com cabeça de animal, a cauda tem as cores da pelagem (parts/tails.js)
+  def.draw(/** @type {any} */ ({ ...bodyDrawContext(ctx, V), animal: A }));
   return { name: 'Rabo', pos: [0, 3, tz0], meshes: [meshOf(V)] };
 }
 
@@ -347,5 +357,7 @@ export const SLOT_BUILDERS = {
   shoes: (ctx) => ({ legs: [legPart(ctx, -1), legPart(ctx, 1)] }),
   gloves: (ctx) => ({ arms: [armPart(ctx, -1), armPart(ctx, 1)] }),
   bodyAccessory: (ctx) => ({ torso: torsoMeshes(ctx) }),
+  // muda a cor do corpo todo: a troca (swap.js) refaz todas as partes
+  animalHead: (ctx) => headPart(ctx),
   wings: (ctx) => wingParts(ctx), tail: (ctx) => tailPart(ctx), cape: (ctx) => capePart(ctx),
 };

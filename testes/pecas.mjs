@@ -18,9 +18,10 @@ const malhas = (p) => { const l = []; p.group.traverse((o) => { if (o.isMesh) l.
 const ANTES = {"hair":[["bald","Careca"],["short","Curto"],["spiky","Espetado"],["bob","Chanel"],["long","Longo liso"],["ponytail","Rabo de cavalo"],["pigtails","Maria-chiquinha"],["bun","Coque"],["mohawk","Moicano"],["curly","Cacheado volumoso"],["braid","Trança longa"],["voluminous","Longo armado"]],"expressions":[["neutral","Neutro"],["happy","Feliz"],["sad","Triste"],["angry","Com raiva"],["laughing","Rindo"],["surprised","Surpreso"],["drooling","Babando"],["sly","Maliciosa"],["bored","Entediada"],["crazed","Descontrolada"]],"eyes":[["neutral","Neutro"],["simple","Simples"],["almond","Amendoado"],["dot","Pontinho"],["anime","Anime"],["round","Redondo"],["feline","Felino"],["happy","Fechados"],["serene","Sereno"],["cross","Cruz"],["wide","Arregalado"]],"brows":[["thin","Fina"],["straight","Reta"],["thick","Grossa"],["arched","Arqueada"],["short","Curta"],["none","Nenhuma"]],"mouths":[["small","Pequena"],["smile","Sorriso"],["open","Aberta"],["tusks","Presas"],["fangs","Caninos"],["line","Linha"],["sad","Triste"],["tongue","Língua"],["teeth","Dentes"],["cat","Gato :3"]],"tops":[["tunic","Túnica com colete"],["shirt","Camisa"],["tankTop","Regata"],["armor","Armadura"],["robe","Robe"],["doublet","Gibão"],["corset","Espartilho"],["furs","Peles"],["tabard","Tabardo"],["noble","Nobre"],["mantle","Manto"],["gothic","Gótico (maid)"]],"bottoms":[["pants","Calça"],["shorts","Bermuda"],["shortSkirt","Saia curta"],["longSkirt","Saia longa"],["loincloth","Tanga"],["armor","Armadura"],["ruffledSkirt","Saia com babados"]],"shoes":[["boots","Botas"],["tallBoots","Botas altas"],["shoes","Sapatos"],["metalBoots","Botas de metal"],["furBoots","Botas de pelo"],["barefoot","Descalço"],["heels","Salto"]],"gloves":[["none","Nenhuma"],["leather","Luvas"],["metal","Manoplas"],["bracers","Braçadeiras"],["long","Luvas longas"]],"headwear":[["none","Nenhum"],["wizardHat","Chapéu de mago"],["hunterHat","Chapéu de caçador"],["hood","Capuz"],["helmet","Elmo"],["vikingHelmet","Elmo viking"],["crown","Coroa"],["bandana","Bandana"]],"accessories":[["elfEars","Orelhas élficas"],["catEars","Orelhas felinas"],["horns","Chifres"],["ramHorns","Chifres de carneiro"],["fairyWings","Asas de fada"],["batWings","Asas de morcego"],["catTail","Rabo felino"],["foxTail","Rabo de raposa"],["dragonTail","Rabo de dragão"],["beard","Barba"],["cape","Capa"],["quiver","Aljava"],["curvedHorns","Chifres curvos"],["demonTail","Rabo demoníaco"]]};
 // (as versões em níveis de detalhe, de parts/detail.js, vêm depois das de antes)
 const SLOT_DE = { hair: 'hair', tops: 'top', bottoms: 'bottom', shoes: 'shoes', gloves: 'gloves', headwear: 'headwear', accessories: 'accessories' };
+const EXTRA = new Set(P.EXTRA_PARTS.map(([s, d]) => (P.SLOTS[s].multi ? 'accessories' : P.SLOTS[s].options) + '/' + d.id));
 for (const [k, lista] of Object.entries(ANTES)) {
   ok(JSON.stringify(P.OPTIONS[k].slice(0, lista.length)) === JSON.stringify(lista), `OPTIONS.${k} mudou`);
-  for (const [id] of P.OPTIONS[k].slice(lista.length)) ok(k === 'outfits' ? P.OUTFITS[id].upgradeOf : SLOT_DE[k] && P.partTier(SLOT_DE[k], id) !== 'basic', `OPTIONS.${k}: "${id}" a mais sem nível de detalhe`);
+  for (const [id] of P.OPTIONS[k].slice(lista.length)) if (!EXTRA.has(k + '/' + id)) ok(k === 'outfits' ? P.OUTFITS[id].upgradeOf || P.OUTFITS[id].theme : SLOT_DE[k] && P.partTier(SLOT_DE[k], id) !== 'basic', `OPTIONS.${k}: "${id}" a mais sem nível de detalhe`);
 }
 // níveis de detalhe: toda versão melhor aponta para uma peça básica; as do jogador nunca são sorteáveis
 for (const slot of P.SLOT_IDS) for (const p of P.listParts(slot)) {
@@ -179,7 +180,7 @@ ok(aleatAntes.every((s, i) => s === JSON.stringify(P.randomConfig(i + 1))), 'rem
 // ---------------------------------------------------------------------------------------
 {
   const ids = (k) => P.OPTIONS[k].map((o) => o[0]);
-  ok(JSON.stringify(ids('glasses')) === JSON.stringify(['none', 'round', 'square', 'halfMoon', 'monocle', 'sun', 'eyepatch']), 'OPTIONS.glasses mudou');
+  ok(JSON.stringify(ids('glasses')) === JSON.stringify(['none', 'round', 'square', 'halfMoon', 'monocle', 'sun', 'eyepatch', 'aviator', 'techVisor']), 'OPTIONS.glasses mudou');
   ok(JSON.stringify(ids('earrings')) === JSON.stringify(['none', 'hoop', 'stud', 'drop', 'many']), 'OPTIONS.earrings mudou');
   // padrão = nenhum: a configuração normalizada não ganha campos (configs antigas e JSON salvos ficam idênticos)
   const n0 = P.normalize({});
@@ -259,7 +260,7 @@ ok(aleatAntes.every((s, i) => s === JSON.stringify(P.randomConfig(i + 1))), 'rem
       }
     }
   }
-  ok(combos === 10 * 6 * 8 * 8, `combinações esperadas ${10 * 6 * 8 * 8}, vieram ${combos}`);
+  ok(combos === 12 * 6 * 8 * 8, `combinações esperadas ${12 * 6 * 8 * 8}, vieram ${combos}`);
   ok(escondidoFalhou === 0, 'elmo e capuz deveriam esconder os óculos');
   ok(dentro === 0, `${dentro} voxel(s) de óculos/brincos dentro da cabeça`);
   ok(forasZ === 0, `${forasZ} voxel(s) de óculos fora da camada z = 8 (ou das hastes)`);

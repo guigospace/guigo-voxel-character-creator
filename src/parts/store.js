@@ -7,7 +7,7 @@
  * não existe (`fallback`) e o que precisa ser remontado quando a peça muda (`rebuilds`: malhas/ossos),
  * para a futura troca de equipamento.
  * @typedef {'hair' | 'headAccessory' | 'headwear' | 'eyes' | 'eyebrows' | 'mouth' | 'expression' |
- *   'glasses' | 'earrings' | 'top' | 'bottom' | 'shoes' | 'gloves' | 'wings' | 'tail' | 'cape' | 'bodyAccessory'} PartSlot
+ *   'glasses' | 'earrings' | 'top' | 'bottom' | 'shoes' | 'gloves' | 'wings' | 'tail' | 'cape' | 'bodyAccessory' | 'animalHead'} PartSlot
  */
 
 /**
@@ -39,6 +39,8 @@ export const SLOTS = {
   tail:          { key: 'accessories', multi: true, options: 'accessories', rebuilds: ['Rabo'], label: 'Rabo' },
   cape:          { key: 'accessories', multi: true, options: 'accessories', rebuilds: ['Capa'], label: 'Capa' },
   bodyAccessory: { key: 'accessories', multi: true, options: 'accessories', rebuilds: ['Tronco'], label: 'Acessório do corpo' },
+  // cabeça de animal: a pelagem vira a cor do corpo todo
+  animalHead:    { key: 'animalHead', multi: false, fallback: 'none', options: 'animalHeads', rebuilds: ['Quadril'], label: 'Cabeça de animal' },
 };
 export const SLOT_IDS = /** @type {PartSlot[]} */ (Object.keys(SLOTS));
 

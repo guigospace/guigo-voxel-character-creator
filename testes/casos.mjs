@@ -167,22 +167,25 @@ export function configsPersonagem(M) {
   const { P } = M, O = P.OPTIONS, lista = [];
   const add = (id, cfg, extra = {}) => lista.push({ id: 'personagem:' + id, cfg, bake: 0, ...extra });
   const base = (o = {}) => ({ ...P.DEFAULT_CONFIG, ...o });
+  // as peças extras (EXTRA_PARTS) têm os próprios casos, no fim: não entram nos cruzamentos de antes
+  const EX = new Set((P.EXTRA_PARTS || []).map(([s, d]) => s + '/' + d.id));
+  const chavesDe = (lista, slot) => chaves(lista).filter((id) => !EX.has(slot + '/' + id));
   const alt = chaves(O.heights), lar = chaves(O.widths);
   const H = (a) => ant('height', a), W = (l) => ant('width', l);
 
   // raças
   for (const k of Object.keys(P.RACES)) add('raca:' + ant('race', k), base(P.RACES[k].config));
   // conjuntos × altura × largura
-  for (const k of Object.keys(P.OUTFITS)) for (const a of alt) for (const l of lar)
+  for (const k of Object.keys(P.OUTFITS)) if (!P.OUTFITS[k].theme) for (const a of alt) for (const l of lar)
     add(`conjunto:${ant('outfit', k)}:${H(a)}:${W(l)}`, base({ ...comConjunto(P, k), height: a, width: l }));
   // cabelo × cabeça (chapéu)
-  for (const c of chaves(O.hair)) for (const h of chaves(O.headwear))
+  for (const c of chavesDe(O.hair, 'hair')) for (const h of chavesDe(O.headwear, 'headwear'))
     add(`cabelo:${ant('hair', c)}:cabeca:${ant('headwear', h)}`, base({ hair: c, headwear: h, headwearColor1: 'B9C1CA', headwearColor2: 'C9A227' }));
   // expressões × olhos, × boca, × sobrancelha
-  for (const e of chaves(O.expressions)) {
+  for (const e of chavesDe(O.expressions, 'expression')) {
     const E = ant('expression', e);
     for (const o of chaves(O.eyes)) add(`rosto:${E}:olhos:${ant('eyes', o)}`, base({ expression: e, eyes: o }));
-    for (const b of chaves(O.mouths)) add(`rosto:${E}:boca:${ant('mouth', b)}`, base({ expression: e, mouth: b }));
+    for (const b of chavesDe(O.mouths, 'mouth')) add(`rosto:${E}:boca:${ant('mouth', b)}`, base({ expression: e, mouth: b }));
     for (const s of chaves(O.brows)) add(`rosto:${E}:sobrancelha:${ant('brows', s)}`, base({ expression: e, brows: s }));
   }
   add('rosto:sem-rubor', base({ blush: false }));
@@ -198,21 +201,38 @@ export function configsPersonagem(M) {
     add(`busto:${ant('bust', b)}:${s ? 'seios' : 'sem'}:${W(l)}:${ant('top', sup)}`, base({ bust: b, breasts: s, width: l, top: sup }));
   // componentes de roupa individuais × altura (o id usa o nome antigo do campo)
   const comp = (lista2, campo, campoAntigo) => {
-    for (const k of chaves(lista2)) for (const h of alt) add(`${campoAntigo}:${ant(campo, k)}:${H(h)}`, base({ [campo]: k, height: h }));
+    for (const k of chavesDe(lista2, campo)) for (const h of alt) add(`${campoAntigo}:${ant(campo, k)}:${H(h)}`, base({ [campo]: k, height: h }));
   };
   comp(O.tops, 'top', 'superior'); comp(O.bottoms, 'bottom', 'inferior'); comp(O.shoes, 'shoes', 'sapatos'); comp(O.gloves, 'gloves', 'luvas');
   // config bem antiga (formato português com roupa + corRoupa1/2): passa por normalize()
-  for (const k of Object.keys(P.OUTFITS)) add(`antiga:${ant('outfit', k)}`, { nome: 'Antiga', roupa: ant('outfit', k), corRoupa1: 'A8282C', corRoupa2: 'C9A227' });
+  for (const k of Object.keys(P.OUTFITS)) if (!P.OUTFITS[k].theme) add(`antiga:${ant('outfit', k)}`, { nome: 'Antiga', roupa: ant('outfit', k), corRoupa1: 'A8282C', corRoupa2: 'C9A227' });
   // randomConfig com sementes fixas
   for (let s = 1; s <= 40; s++) add(`aleatorio:${s}`, P.randomConfig(s));
   // mudar expressão depois de criado
-  for (const e of chaves(O.expressions)) add(`mudarExpressao:${ant('expression', e)}`, base({ eyes: 'round' }), { depois: (p) => p.setExpression(e) });
+  for (const e of chavesDe(O.expressions, 'expression')) add(`mudarExpressao:${ant('expression', e)}`, base({ eyes: 'round' }), { depois: (p) => p.setExpression(e) });
   // 'assar' (ruído gravado nas cores)
   for (const k of Object.keys(P.RACES)) add(`assar:raca:${ant('race', k)}`, base(P.RACES[k].config), { bake: 0.04 });
-  for (const c of chaves(O.hair)) add(`assar:cabelo:${ant('hair', c)}`, base({ hair: c, headwear: c === 'short' ? 'helmet' : 'none' }), { bake: 0.04 });
+  for (const c of chavesDe(O.hair, 'hair')) add(`assar:cabelo:${ant('hair', c)}`, base({ hair: c, headwear: c === 'short' ? 'helmet' : 'none' }), { bake: 0.04 });
   for (const e of ['neutral', 'laughing', 'angry']) add(`assar:expressao:${ant('expression', e)}`, base({ expression: e }), { bake: 0.04 });
   add('assar:todos-acessorios', base({ accessories: ACESSORIOS_TODOS }), { bake: 0.04 });
   for (const k of ['knight', 'mage', 'barbarian']) add(`assar:conjunto:${ant('outfit', k)}`, base(comConjunto(P, k)), { bake: 0.04 });
+  // ---- peças extras: cada uma uma vez (roupas e capas nos três corpos), e as combinações que podem dar problema ----
+  if (!EX.size) return lista;
+  const CORPOS = [['medium', 'medium'], ['short', 'wide'], ['tall', 'narrow']];
+  for (const [slot, d] of P.EXTRA_PARTS) {
+    const S = P.SLOTS[slot], campo = S.multi ? { accessories: [d.id] } : { [S.key]: d.id };
+    const corpos = ['top', 'bottom', 'shoes', 'gloves', 'cape', 'bodyAccessory', 'tail'].includes(slot) ? CORPOS : CORPOS.slice(0, 1);
+    if (d.menu === false) continue;
+    for (const [height, width] of corpos) add(`extra:${slot}:${d.id}:${height}`, base({ ...campo, height, width }));
+  }
+  for (const k of Object.keys(P.OUTFITS)) if (P.OUTFITS[k].theme) add(`extra:conjunto:${k}`, base(comConjunto(P, k)));
+  for (const [k, ids] of [['scar', P.SCARS.slice(4)], ['facePaint', P.FACE_PAINTS.slice(5)]]) for (const id of ids) add(`extra:${k}:${id}`, base({ [k]: id }));
+  const pelo = { furColor: '4A7BD8', furColor2: 'F4EFE8', furMarkColor: '2A2A30', furEarColor: 'F2AEAA', furNoseColor: 'B53A2E', furHornColor: 'C9A227' };
+  for (const [slot, d] of P.EXTRA_PARTS) if (slot === 'animalHead') {
+    add(`extra:animalHead:${d.id}:cores`, base({ animalHead: d.id, hair: 'bald', expression: 'laughing', accessories: P.ANIMAL_TAILS ? [P.ANIMAL_TAILS[d.id]] : [], ...pelo }));
+    add(`extra:animalHead:${d.id}:elmo`, base({ animalHead: d.id, hair: 'long', headwear: 'helmet', expression: 'crying', glasses: 'round' }));
+    add(`extra:animalHead:${d.id}:mudarExpressao`, base({ animalHead: d.id, hair: 'bald' }), { depois: (p) => p.setExpression('angry') });
+  }
   return lista;
 }
 
