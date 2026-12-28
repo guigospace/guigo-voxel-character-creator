@@ -15,10 +15,10 @@ const libs = [
   MOTOR + 'colors.js', MOTOR + 'voxel.js', MOTOR + 'cache.js',
   RIG + 'common.js', RIG + 'lazyClips.js', RIG + 'animations.js', RIG + 'weaponMesh.js', RIG + 'archetypes.js', RIG + 'sockets.js', RIG + 'weapons.js', RIG + 'cache.js', RIG + 'swap.js',
   // mesma ordem do criador (options.js usa WEAPON_DEFAULTS ao ser avaliado)
-  'src/common.js', 'src/animations/base.js', 'src/weapons/archetypes.js', 'src/weapons/registry.js',
+  'src/common.js', 'src/animations/held.js', 'src/animations/base.js', 'src/weapons/archetypes.js', 'src/weapons/registry.js',
   'src/legacyConfig.js', 'src/parts/store.js', 'src/options.js', 'src/face.js', 'src/bust.js', 'src/head.js', 'src/facewear.js', 'src/clothing.js', 'src/skirt.js',
   'src/parts/registry.js', 'src/parts/builtin.js',
-  RIG + 'basicWeapons.js', 'src/animations/actions.js', 'src/animations/weapons.js', 'src/faceLife.js', 'src/parts.js', 'src/characterCache.js', 'src/swap.js', 'src/character.js',
+  RIG + 'basicWeapons.js', 'src/animations/gestures.js', 'src/animations/actions.js', 'src/animations/work.js', 'src/animations/weapons.js', 'src/faceLife.js', 'src/parts.js', 'src/characterCache.js', 'src/swap.js', 'src/character.js',
   'exemplos/espada_flamejante.js', 'testes/regra_armas.mjs', dados,
 ];
 const args = ['ferramentas/montar.mjs', '--modelo', 'avaliar/colisao.src.html', '--saida', 'avaliar/colisao.html',

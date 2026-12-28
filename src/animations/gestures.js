@@ -16,25 +16,25 @@
 // a outra fica na pose de segurar; com as duas ocupadas, ficam na arma e o gesto é só da cabeça e do tronco.
 
 import * as THREE from 'three';
-import { S } from '../common.js';
+import { S, D2R } from '../common.js';
 import { fistCenter } from '../weapons/registry.js';
 import { heldArms } from './weapons.js';
 
-const D2R = Math.PI / 180, RATE = 30;
+const RATE = 30;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const _e = new THREE.Euler();
-const quat = (r) => new THREE.Quaternion().setFromEuler(_e.set(r[0] * D2R, r[1] * D2R, r[2] * D2R));
-const degrees = (q) => { _e.setFromQuaternion(q); return [_e.x / D2R, _e.y / D2R, _e.z / D2R]; };
+const gestureEuler = new THREE.Euler();
+const quat = (r) => new THREE.Quaternion().setFromEuler(gestureEuler.set(r[0] * D2R, r[1] * D2R, r[2] * D2R));
+const degrees = (q) => { gestureEuler.setFromQuaternion(q); return [gestureEuler.x / D2R, gestureEuler.y / D2R, gestureEuler.z / D2R]; };
 
-export const smooth = (u) => u * u * (3 - 2 * u);
-const EASE = { linear: (u) => u, in: (u) => u * u, out: (u) => 1 - (1 - u) * (1 - u), inOut: smooth };
+export const easeInOut = (u) => u * u * (3 - 2 * u);
+const GESTURE_EASE = { linear: (u) => u, in: (u) => u * u, out: (u) => 1 - (1 - u) * (1 - u), inOut: easeInOut };
 /** Valor (número ou vetor) no tempo t de uma trilha [[t, valor, ease?], …]; `ease` é a curva que chega à chave. */
 export function track(t, keys) {
   if (t <= keys[0][0]) return keys[0][1];
   let i = 1;
   while (i < keys.length && t > keys[i][0]) i++;
   if (i === keys.length) return keys[i - 1][1];
-  const [ta, a] = keys[i - 1], [tb, b, ease] = keys[i], u = (EASE[ease] || smooth)((t - ta) / (tb - ta));
+  const [ta, a] = keys[i - 1], [tb, b, ease] = keys[i], u = (GESTURE_EASE[ease] || easeInOut)((t - ta) / (tb - ta));
   return Array.isArray(a) ? a.map((v, k) => v + (b[k] - v) * u) : a + (b - a) * u;
 }
 /** Pulso suave e periódico (f em 0..1) com pico 1 em `center` e largura total `width`. */
@@ -63,7 +63,7 @@ function armSolver(root, side) {
       for (let i = 0; i < 24; i++) { const mid = (lo + hi) / 2; if (reach(mid).length() > d) hi = mid; else lo = mid; }
       const bend = (lo + hi) / 2;
       // o cotovelo fica atrás do corpo com a mão baixa, e para baixo e para fora com ela à frente ou erguida
-      const low = smooth(Math.min(1, Math.max(0, 0.2 - w.y / w.length())));
+      const low = easeInOut(Math.min(1, Math.max(0, 0.2 - w.y / w.length())));
       const across = Math.min(1, Math.max(0, -out * w.x / len) * 2.5);   // mão cruzando para o meio: o cotovelo abre e livra o tronco
       const pole = V(out * (0.5 - 0.15 * low + 0.6 * across), -0.9 + 0.45 * low, -0.25 - 0.75 * low);
       const q = frame(w, V().crossVectors(w, pole)).multiply(frame(reach(bend), xAxis).invert());
@@ -115,7 +115,7 @@ function createKit(ctx) {
         if (!at || armed[side] || weight <= 0) continue;
         const a = arms[side], target = V(-a.out * at[0] * a.len, at[1] * a.len, at[2] * a.len).add(a.shoulder);
         // à frente do tronco, a mão e o antebraço passam por fora da roupa (a folga some aos poucos para os lados)
-        const inside = smooth(Math.min(1, Math.max(0, (m.tw / 2 + 4 - Math.abs(target.x)) / 4)));
+        const inside = easeInOut(Math.min(1, Math.max(0, (m.tw / 2 + 4 - Math.abs(target.x)) / 4)));
         if (target.y < m.torso) target.z += Math.max(0, front + 4.5 - target.z) * inside;
         if (!g.torso) target.applyQuaternion(torso);
         const r = a.solve(target);

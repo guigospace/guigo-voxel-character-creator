@@ -19,7 +19,7 @@
 // importe-o em qualquer lugar antes de createCharacter(). Exporta a fábrica (actionClips) para as armas de duas mãos.
 
 import * as THREE from 'three';
-import { S } from '../common.js';
+import { S, TAU } from '../common.js';
 import { registerClips, moveClip, legGround } from './base.js';
 import { limitLegQuaternion } from '../skirt.js';
 import { gestureKit, track, pulse } from './gestures.js';
@@ -290,7 +290,6 @@ registerClips(actionClips, { name: 'actions', priority: 10 });
 // gestos em pé: pés parados, quadril na altura de sempre. Coreografia para a mão direita (gestures.js explica as
 // coordenadas e o que muda com armas nas mãos).
 // ======================================================================================
-const TAU = Math.PI * 2;
 /** @type {import('./base.js').ClipFactory} */
 const gestureClips = (ctx) => ({
   // toca à frente, na altura do peito: recua um nada, estende com o ombro, encosta e recolhe

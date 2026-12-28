@@ -5,10 +5,10 @@
 // mão, quem trabalha é a livre, e com as duas ocupadas só a cabeça e o tronco se mexem (veja gestures.js).
 // WorkHammer traz o instante da batida em `clip.userData.impact` (segundos), para o som e a faísca.
 
+import { TAU } from '../common.js';
 import { registerClips } from './base.js';
 import { gestureKit, track, pulse } from './gestures.js';
 
-const TAU = Math.PI * 2;
 const BENCH = -0.6;   // altura da bancada: frações do braço abaixo do ombro (pouco acima da cintura)
 const HIT = 0.6;      // WorkHammer: fração do laço em que a mão bate
 

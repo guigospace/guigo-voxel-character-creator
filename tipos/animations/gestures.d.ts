@@ -15,4 +15,4 @@ export function gestureKit(ctx: import("./base.js").ClipContext): {
     /** Clipe em laço: f recebe a fração 0..1. */
     loop: (name: any, dur: any, fn: any) => any;
 };
-export function smooth(u: any): number;
+export function easeInOut(u: any): number;

@@ -15,7 +15,7 @@
 import * as THREE from 'three';
 import { clipBuilder, createClipRegistry } from 'guigo-voxel-rig/animations';
 import { lazyClip } from 'guigo-voxel-rig/lazyClips';
-import { S } from '../common.js';
+import { S, D2R, TAU } from '../common.js';
 import { limitLegs, limitLegQuaternion, skirtInfo } from '../skirt.js';
 import { heldArms } from './held.js';
 
@@ -202,7 +202,6 @@ registerClips((ctx) => {
 }, { name: 'base', priority: 0 });
 
 // ---------------- movimento: Crouch, CrouchWalk, Climb, Swim (adiados: só são criados quando usados) ----------------
-const D2R = Math.PI / 180, TAU = Math.PI * 2;
 /**
  * Medidor das pernas: `(pD, pE)` (graus) → altura (m) do Quadril acima da de repouso (negativa = desceu) em que a mais
  * baixa das duas toca o chão. Com saia, mede as pernas já limitadas ao que cabe nela (o clipe é limitado igual).

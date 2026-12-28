@@ -26,7 +26,7 @@
 // para a esquerda do personagem.
 
 import * as THREE from 'three';
-import { S } from '../common.js';
+import { S, D2R } from '../common.js';
 import { lazyClip } from 'guigo-voxel-rig/lazyClips';
 import { positionKey } from 'guigo-voxel-rig/cache';
 import { registerClips, bodyClipKey, withImpact, legGround } from './base.js';
@@ -39,7 +39,6 @@ const SAMPLES_PER_SECOND = 30;
 // usa a variante `short` dos alvos, quando houver (a pega fica mais à direita e mais baixa: o braço
 // esquerdo curto não alcança o meio do peito).
 const SHORT_ARM = 12;
-const D2R = Math.PI / 180;
 const BOW_RELEASE = 0.815;   // a flecha sai da corda (s)
 
 // ---------------------------------------------------------------------------------------
