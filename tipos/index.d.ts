@@ -27,7 +27,7 @@ export type BodyDrawContext = import("./parts/registry.js").BodyDrawContext;
 export type ClipPreloader = import("./clipPreloader.js").ClipPreloader;
 export type PartSwapResult = import("./swap.js").PartSwapResult;
 export type PartSwapOptions = import("./swap.js").PartSwapOptions;
-export { OPTIONS, PALETTES, OUTFITS, outfit, DEFAULT_CONFIG, RACES, CHARACTERS, normalize, randomConfig } from "./options.js";
+export { OPTIONS, PALETTES, OUTFITS, outfit, outfitAtTier, DEFAULT_CONFIG, RACES, CHARACTERS, normalize, randomConfig } from "./options.js";
 export { registerClips, unregisterClips, listClipFactories, createClips, bodyClipKey } from "./animations/base.js";
 export { validateAnimation, createSkirtMeter } from "./validation.js";
 export { limitLegs, legLimits, limitLegQuaternion, legAngles, skirtInfo, SKIRT_SETTINGS, SKIRT_BONES } from "./skirt.js";
@@ -37,6 +37,6 @@ export { LEGACY_KEYS, LEGACY_VALUES, fromLegacy, legacyValue } from "./legacyCon
 export { portrait, portraitPNG, portraitBatch, disposePortraits } from "./portrait.js";
 export { MOUTH_SHAPES, SCARS, FACE_PAINTS, buildFace, faceGeometries } from "./face.js";
 export { context, torsoMeshes, capePart, legPart, skirtPart, armPart, headPart, faceMesh, hairMesh, wingParts, tailPart, SLOT_BUILDERS, headDrawContext, bodyDrawContext, DIRECT_GEOMETRIES } from "./parts.js";
-export { registerPart, unregisterPart, listParts, getPart, validatePart, normalizeParts, SLOTS, SLOT_IDS, SLOT_BOUNDS, FACE_AREAS, RECIPE_KEYS } from "./parts/registry.js";
+export { registerPart, unregisterPart, listParts, getPart, validatePart, normalizeParts, SLOTS, SLOT_IDS, SLOT_BOUNDS, FACE_AREAS, RECIPE_KEYS, PART_TIERS, partTier, partAtTier } from "./parts/registry.js";
 export { characterCache, sharedCharacterCache, cachedGeometries, headContentKey, voxelKey, positionKey, animationClipKey, clipKey, CLIP_CONFIG_FIELDS } from "./characterCache.js";
 export { PART_GROUPS, SWAP_PARTS, partsToRebuild, swapClipActions } from "./swap.js";

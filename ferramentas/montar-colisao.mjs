@@ -17,7 +17,7 @@ const libs = [
   // mesma ordem do criador (options.js usa WEAPON_DEFAULTS ao ser avaliado)
   'src/common.js', 'src/animations/held.js', 'src/animations/base.js', 'src/weapons/archetypes.js', 'src/weapons/registry.js',
   'src/legacyConfig.js', 'src/parts/store.js', 'src/options.js', 'src/face.js', 'src/bust.js', 'src/head.js', 'src/facewear.js', 'src/clothing.js', 'src/skirt.js',
-  'src/parts/registry.js', 'src/parts/builtin.js',
+  'src/parts/registry.js', 'src/parts/detail.js', 'src/parts/builtin.js',
   RIG + 'basicWeapons.js', 'src/animations/gestures.js', 'src/animations/actions.js', 'src/animations/work.js', 'src/animations/weapons.js', 'src/faceLife.js', 'src/parts.js', 'src/characterCache.js', 'src/swap.js', 'src/character.js',
   'exemplos/espada_flamejante.js', 'testes/regra_armas.mjs', dados,
 ];

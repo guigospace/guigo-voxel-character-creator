@@ -30,6 +30,21 @@ export function accessorySlot(id: any): PartSlot;
  */
 export function partOptions(slot: PartSlot | "accessories"): Array<[string, string]>;
 /**
+ * Nível de detalhe de uma peça ('basic' se ela não disser).
+ * @param {PartSlot | 'accessories'} slot
+ * @param {string} id
+ * @returns {'basic' | 'detailed' | 'player'}
+ */
+export function partTier(slot: PartSlot | "accessories", id: string): "basic" | "detailed" | "player";
+/**
+ * A versão de uma peça num nível (a peça com `upgradeOf: id` e esse `tier`), ou a própria se não houver.
+ * @param {PartSlot} slot
+ * @param {string} id
+ * @param {'basic' | 'detailed' | 'player'} tier
+ * @returns {string}
+ */
+export function partAtTier(slot: PartSlot, id: string, tier: "basic" | "detailed" | "player"): string;
+/**
  * Peças sorteáveis de um encaixe (`random` verdadeiro), na ordem do menu.
  * @param {PartSlot | 'accessories'} slot
  * @returns {Array<[string, string]>}
@@ -69,6 +84,8 @@ export function extraRandomParts(slot: PartSlot, race?: string): Array<{
 export const SLOTS: Record<PartSlot, SlotInfo>;
 export const SLOT_IDS: PartSlot[];
 export function partSequence(slot: any, id: any): any;
+/** Níveis de detalhe das peças, do mais simples ao exclusivo do jogador. */
+export const PART_TIERS: string[];
 export function isPackagePart(slot: any, id: any): boolean;
 /**
  * Encaixes (slots) de peça. Cada encaixe diz em que campo da configuração a peça é escolhida

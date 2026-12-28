@@ -8,9 +8,9 @@
 // A configuração devolvida é completa (DEFAULT_CONFIG + raça + papel) e aceita por createCharacter().
 // Além dos campos do criador ela traz `race`, `role` e `age` (informativos; o criador os ignora).
 
-import { OPTIONS, PALETTES, DEFAULT_CONFIG, RACES, outfit, EXCLUDED_FROM_RANDOM } from './options.js';
+import { OPTIONS, PALETTES, DEFAULT_CONFIG, RACES, OUTFITS, outfit, outfitAtTier, EXCLUDED_FROM_RANDOM } from './options.js';
 import { legacyValue } from './legacyConfig.js';
-import { extraRandomParts, randomOptions } from './parts/store.js';
+import { extraRandomParts, randomOptions, partAtTier, SLOTS, accessorySlot } from './parts/store.js';
 
 // ======================================================================================
 // Sorteio determinístico
@@ -319,9 +319,11 @@ function faceWear(seed, { race, role, age, female, accessoryColor, headwear }) {
  * Gera uma configuração de NPC coerente com a raça (e o papel). Mesma raça + semente + opções → mesma configuração.
  * @param {string} [race] 'human' | 'elf' | 'fairy' | 'orc' | 'feline' | 'dwarf' | 'demon' (se omitida, é sorteada; os ids antigos em português também valem)
  * @param {number | string} [seed] semente do sorteio (se omitida, aleatória)
- * @param {{ role?: string, age?: 'young' | 'adult' | 'elder', gender?: 'female' | 'male', expression?: string, faceWear?: boolean }} [options]
+ * @param {{ role?: string, age?: 'young' | 'adult' | 'elder', gender?: 'female' | 'male', expression?: string, faceWear?: boolean, detail?: 'basic' | 'detailed' }} [options]
  *   role: 'guard' | 'peasant' | 'mage' | 'merchant' | 'noble' | 'rogue' | 'cleric' | 'hunter' | 'barbarian' (os ids antigos também valem);
  *   age e gender forçam o valor (gender 'female' = corpo com seios); expression força a expressão inicial;
+ *   detail: 'detailed' troca as peças que têm versão intermediária (parts/detail.js) por ela e dá às vezes pontas ou mecha
+ *   de outra cor ao cabelo; o resto do NPC é o mesmo da semente (padrão 'basic'). Peças exclusivas do jogador nunca saem;
  *   faceWear: true acrescenta, de vez em quando e de forma coerente com a raça, o papel e a idade, óculos e brincos
  *   (campos glasses/earrings e cores). Desligado por padrão: as sementes já usadas continuam dando o mesmo NPC.
  * @returns {Record<string, any>} configuração completa, aceita por createCharacter()
@@ -372,7 +374,7 @@ export function randomNpc(race, seed = Math.floor(Math.random() * 4294967296), o
   const [cP, cQ] = s.pick(P.colors);
   const outfitFields = outfit(outfitId, cP, cQ);
   const acc = new Set(T.fixed);
-  if (outfitFields._cape) acc.add('cape');
+  if (outfitFields._cape) acc.add(outfitFields._cape === true ? 'cape' : outfitFields._cape);
   if (outfitFields._quiver) acc.add('quiver');
   delete outfitFields._cape; delete outfitFields._quiver;
   for (const [a, p] of T.optional) if (s.chance(p)) acc.add(a);
@@ -403,7 +405,7 @@ export function randomNpc(race, seed = Math.floor(Math.random() * 4294967296), o
   let alt = height;
   if (role === 'guard' && alt === 'short' && k !== 'dwarf' && k !== 'fairy' && s.chance(0.6)) alt = 'medium';
 
-  return {
+  const npc = {
     ...DEFAULT_CONFIG,
     name: generateName(s, k), race: k, role, age,
     height: alt, width, breasts: female, bust, skin,
@@ -413,17 +415,41 @@ export function randomNpc(race, seed = Math.floor(Math.random() * 4294967296), o
     accessories: [...acc],
     ...(options.faceWear ? faceWear(seed, { race: k, role, age, female, accessoryColor, headwear }) : {}),
   };
+  if (options.detail !== undefined && !['basic', 'detailed'].includes(options.detail)) throw new Error(`randomNpc: detail desconhecido "${options.detail}" (use basic ou detailed)`);
+  return options.detail === 'detailed' ? detailedNpc(npc, seed) : npc;
+}
+
+const mixHex = (a, b, t) => [0, 2, 4].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join('').toUpperCase();
+/**
+ * O mesmo NPC com as peças de nível 'detailed'. Usa um sorteio próprio: nada do NPC básico da semente muda.
+ * @param {Record<string, any>} npc
+ * @param {number | string} seed
+ */
+function detailedNpc(npc, seed) {
+  const s = seededPicker(`${seed}:detalhe`), c = { ...npc };
+  // o conjunto só troca as peças que ele define; o chapéu sorteado e as cores ficam
+  const set = OUTFITS[outfitAtTier(npc.outfit, 'detailed')];
+  if (set.tier === 'detailed') { c.outfit = outfitAtTier(npc.outfit, 'detailed'); for (const k of ['top', 'bottom', 'shoes', 'gloves']) c[k] = set[k][0]; }
+  for (const slot of ['hair', 'headwear']) c[SLOTS[slot].key] = partAtTier(slot, c[SLOTS[slot].key], 'detailed');
+  c.accessories = npc.accessories.map((a) => partAtTier(accessorySlot(a), a, 'detailed'));
+  const tips = s.chance(0.45), streak = s.chance(0.08);
+  if (c.hair !== npc.hair) {   // só os cabelos em camadas mostram bem o degradê
+    if (tips) c.hairColor2 = mixHex(npc.hairColor, 'E8A860', 0.4);
+    if (streak && npc.age === 'young') c.streakColor = mixHex(npc.hairColor, 'F4EAD8', 0.55);
+  }
+  return c;
 }
 
 /**
  * Gera uma multidão variada (mesma semente → mesma multidão).
  * @param {number} n quantidade
  * @param {number | string} [seed]
- * @param {{ races?: string[], roles?: string[], raceWeights?: Record<string, number>, faceWear?: boolean }} [options]
- *   races: raças permitidas (padrão: todas; humanos entram com peso maior); roles: papéis permitidos (padrão: o mais comum de cada raça).
+ * @param {{ races?: string[], roles?: string[], raceWeights?: Record<string, number>, faceWear?: boolean, detail?: 'basic' | 'detailed' }} [options]
+ *   races: raças permitidas (padrão: todas; humanos entram com peso maior); roles: papéis permitidos (padrão: o mais comum de cada raça);
+ *   detail: 'detailed' usa as peças intermediárias (ver randomNpc).
  * @returns {Record<string, any>[]} lista de configurações
  */
-export function crowd(n, seed = Math.floor(Math.random() * 4294967296), { races, roles, raceWeights, faceWear } = {}) {
+export function crowd(n, seed = Math.floor(Math.random() * 4294967296), { races, roles, raceWeights, faceWear, detail } = {}) {
   const s = seededPicker(`multidao:${seed}`);
   const list = (races && races.length ? races : NPC_RACES).map(raceKey);
   for (const r of list) if (!RACE_TABLES[r]) throw new Error(`crowd: raça desconhecida "${r}"`);
@@ -432,7 +458,7 @@ export function crowd(n, seed = Math.floor(Math.random() * 4294967296), { races,
   for (let i = 0; i < n; i++) {
     const race = s.weighted(weights);
     const sub = Math.floor(s.r() * 4294967296);
-    out.push(randomNpc(race, sub, { role: roles && roles.length ? s.pick(roles) : undefined, faceWear }));
+    out.push(randomNpc(race, sub, { role: roles && roles.length ? s.pick(roles) : undefined, faceWear, detail }));
   }
   return out;
 }

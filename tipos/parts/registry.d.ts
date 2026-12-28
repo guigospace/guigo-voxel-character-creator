@@ -28,7 +28,7 @@ export function unregisterPart(slot: PartSlot, id: string): boolean;
 /**
  * Peças registradas num encaixe, na ordem dos menus.
  * @param {PartSlot} slot
- * @returns {Array<{ id: string, name: string, slot: PartSlot, random: boolean, menu: boolean }>}
+ * @returns {Array<{ id: string, name: string, slot: PartSlot, random: boolean, menu: boolean, tier: 'basic' | 'detailed' | 'player', upgradeOf?: string }>}
  */
 export function listParts(slot: PartSlot): Array<{
     id: string;
@@ -36,6 +36,8 @@ export function listParts(slot: PartSlot): Array<{
     slot: PartSlot;
     random: boolean;
     menu: boolean;
+    tier: "basic" | "detailed" | "player";
+    upgradeOf?: string;
 }>;
 /**
  * Troca as peças não registradas pela padrão do encaixe (com aviso) e tira da lista de acessórios os que
@@ -156,6 +158,16 @@ export type PartBase = {
      * entra nos sorteios (padrão: não)
      */
     random?: PartRandom;
+    /**
+     * nível de detalhe (padrão 'basic'): 'detailed' = versão para NPCs com
+     * `detail: 'detailed'`; 'player' = exclusiva do jogador e de personagens importantes (não pode ter `random`).
+     * O jogador pode usar peças de qualquer nível
+     */
+    tier?: "basic" | "detailed" | "player";
+    /**
+     * id da peça mais simples (do mesmo encaixe) de que esta é a versão melhor
+     */
+    upgradeOf?: string;
     /**
      * false = não aparece nos menus (ex.: bocas que só as expressões usam)
      */
@@ -453,5 +465,8 @@ export type PartDefinition = HairPart | HeadAccessoryPart | HeadwearPart | Glass
 import { getPart } from './store.js';
 import { SLOTS } from './store.js';
 import { SLOT_IDS } from './store.js';
+import { PART_TIERS } from './store.js';
+import { partTier } from './store.js';
+import { partAtTier } from './store.js';
 import { Voxels } from 'guigo-voxel-engine';
-export { getPart, SLOTS, SLOT_IDS };
+export { getPart, SLOTS, SLOT_IDS, PART_TIERS, partTier, partAtTier };

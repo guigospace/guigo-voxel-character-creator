@@ -8,7 +8,7 @@
 //    (y < -1 voxel falha);
 //  - Death e Sit terminam com o corpo apoiado no chão (ponto mais baixo entre -0,5 e +1 voxel);
 //  - Jump, Roll, Hit e PickUp terminam de pé (ponto mais baixo no chão e Quadril na altura do repouso).
-// Saias (uma peça em sino no Quadril, src/skirt.js; as pernas são limitadas ao que cabe nela): para as 5 saias ×
+// Saias (uma peça em sino no Quadril, src/skirt.js; as pernas são limitadas ao que cabe nela): para as 9 saias ×
 // humano, anão, fada e orc × 3 alturas, em todos os clipes (os de base e os de ação), a 60 quadros/s:
 //  - perna × saia: a perna não sai da saia entre a barra e a cintura (createSkirtMeter; tolerância de 1/4 de voxel,
 //    entre duas chaves limitadas a perna pode passar um pouco do limite);
@@ -80,7 +80,7 @@ for (const raca of racas) for (const altura of alturas) {
   linhas.push(linha.join('  '));
 }
 // ---------------- saias: perna × saia e chão dos painéis ----------------
-export const SAIAS = ['shortSkirt', 'loincloth', 'armor', 'ruffledSkirt', 'longSkirt'];
+export const SAIAS = ['shortSkirt', 'loincloth', 'armor', 'ruffledSkirt', 'longSkirt', 'pleatedSkirt', 'layeredSkirt', 'panelSkirt', 'openRobeSkirt'];
 const linhasSaia = [];
 if (!args['sem-saias']) {
   const saias = args.saia ? String(args.saia).split(',') : SAIAS;

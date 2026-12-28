@@ -32,10 +32,12 @@
     "testar:animacoes": "node testes/animacoes_custom.mjs",
     "testar:pecas": "node testes/pecas.mjs",
     "testar:clipes": "node testes/clipes.mjs",
+    "testar:detalhe": "node testes/detalhe.mjs",
     "testar:troca": "node testes/troca.mjs",
     "testar:acoes": "node testes/acoes.mjs && node testes/colisao_acoes.mjs",
     "testar:gestos": "node testes/gestos.mjs",
     "testar:luta": "node testes/luta.mjs",
+    "montar:niveis": "node ferramentas/montar-niveis.mjs",
     "montar": "node ferramentas/montar-criador.mjs"
   },
   "peerDependencies": {

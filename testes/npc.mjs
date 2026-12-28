@@ -7,6 +7,7 @@
 
 import { randomNpc, crowd, NPC_RACES, NPC_ROLES } from '../src/npc.js';
 import { createCharacter } from '../src/character.js';
+import { partTier } from '../src/parts/store.js';
 import { OPTIONS, PALETTES, RACES } from '../src/options.js';
 
 const falhas = [];
@@ -126,6 +127,22 @@ ok(typeof randomNpc(undefined, 9).race === 'string' && JSON.stringify(randomNpc(
   const m = crowd(100, 1, { races: ['orc', 'dwarf'], roles: ['guard', 'merchant'] });
   ok(m.every((c) => ['orc', 'dwarf'].includes(c.race) && ['guard', 'merchant'].includes(c.role)), 'multidão ignorou racas/papeis');
   ok(crowd(0, 1).length === 0, 'multidão vazia');
+  // nível de detalhe: o mesmo NPC da semente, só com as versões intermediárias; nada exclusivo do jogador
+  const simples = crowd(1500, 'detalhe'), det = crowd(1500, 'detalhe', { detail: 'detailed' });
+  ok(JSON.stringify(crowd(1500, 'detalhe', { detail: 'basic' })) === JSON.stringify(simples), "detail 'basic' mudou os NPCs");
+  ok(JSON.stringify(crowd(1500, 'detalhe', { detail: 'detailed' })) === JSON.stringify(det), 'detail não é determinístico');
+  let trocados = 0;
+  det.forEach((c, i) => {
+    validar(`detalhe#${i}`, c);
+    for (const slot of ['hair', 'top', 'bottom', 'shoes', 'gloves', 'headwear']) ok(partTier(slot, c[slot]) !== 'player', `detalhe#${i}: ${slot}="${c[slot]}" é exclusivo do jogador`);
+    for (const a of c.accessories) ok(partTier('accessories', a) !== 'player', `detalhe#${i}: acessório "${a}" é exclusivo do jogador`);
+    const livres = ['hair', 'hairColor2', 'streakColor', 'outfit', 'top', 'bottom', 'shoes', 'gloves', 'headwear', 'accessories'];
+    for (const k of Object.keys(simples[i])) if (!livres.includes(k)) ok(JSON.stringify(c[k]) === JSON.stringify(simples[i][k]), `detalhe#${i}: mudou ${k}`);
+    if (c.hair !== simples[i].hair || c.outfit !== simples[i].outfit) trocados++;
+  });
+  ok(trocados > 300, `poucos NPCs com peças intermediárias (${trocados})`);
+  let lancou = false; try { randomNpc('human', 1, { detail: 'player' }); } catch { lancou = true; }
+  ok(lancou, "detail 'player' deveria ser recusado num NPC");
   for (const [i, c] of a.entries()) validar(`multidao#${i}`, c);
 }
 

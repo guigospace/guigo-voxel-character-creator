@@ -39,6 +39,7 @@
   <div class="linha">
     <label><input type="checkbox" id="sombras" checked> sombras</label>
     <label><input type="checkbox" id="andando" checked> andando</label>
+    <label><input type="checkbox" id="detalhe" checked> peças detalhadas</label>
     <button id="recriar">Recriar</button>
   </div>
   <div class="linha">
@@ -123,7 +124,7 @@ function limpar() {
 function criar() {
   limpar();
   const n = +$('qtd').value, semente = +$('semente').value, modo = $('modo').value;
-  const cfgs = crowd(n, semente);
+  const cfgs = crowd(n, semente, { detail: document.getElementById('detalhe').checked ? 'detailed' : 'basic' });
   const rnd = sorteador(semente);
   const cache = characterCache();   // um cache novo por rodada: as medidas não herdam a anterior
   const t0 = performance.now();
@@ -243,7 +244,7 @@ window.criarMultidao = criar;
 
 $('recriar').onclick = criar;
 $('modo').onchange = criar; $('qtd').onchange = criar;
-$('sombras').onchange = aplicarSombras;
+$('sombras').onchange = aplicarSombras; $('detalhe').onchange = criar;
 $('vistaLonge').onclick = vistaGeral; $('vistaPerto').onclick = vistaMeio;
 $('medir').onclick = () => medirModos();
 criar();

@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Níveis de detalhe</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root{--bg:#17130f;--painel:#221c16;--borda:#3a2f24;--txt:#efe6d8;--sub:#b3a48e;--ouro:#e0b54a}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:14px/1.35 system-ui,Segoe UI,sans-serif}
+  body{display:flex;flex-direction:column;overflow:hidden}
+  header{background:var(--painel);border-bottom:1px solid var(--borda);padding:10px 14px;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
+  h1{font-size:17px;margin:0;color:var(--ouro)}
+  .g{display:flex;flex-wrap:wrap;gap:5px;align-items:center}.g>span{color:var(--sub);font-size:12px}
+  button{background:#2a221b;border:1px solid var(--borda);color:var(--txt);border-radius:6px;padding:5px 10px;cursor:pointer;font:inherit;font-size:13px}
+  button:hover{border-color:#6a5640} button[aria-pressed=true]{background:#e0b54a22;border-color:var(--ouro)}
+  #vista{flex:1;position:relative;min-height:0} canvas{display:block}
+  #cartoes{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--borda);background:var(--painel)}
+  .c{padding:10px 14px;text-align:center;border-left:1px solid var(--borda)} .c:first-child{border:0}
+  .c b{display:block;color:var(--ouro)} .c .n{font-size:20px;font-variant-numeric:tabular-nums} .c small{color:var(--sub)}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+</head><body>
+<header><h1>Níveis de detalhe</h1>
+  <div class="g" id="outfit"><span>Roupa</span></div><div class="g" id="hair"><span>Cabelo</span></div><div class="g" id="heroHair"><span>Estilo do cabelo do jogador</span></div>
+  <div class="g" id="hat"><span>Chapéu</span></div><div class="g" id="color"><span>Cor</span></div>
+  <div class="g" id="anim"><span>Animação</span></div><div class="g" id="view"><span>Câmera</span></div>
+</header>
+<div id="vista"></div><div id="cartoes"></div>
+<script type="module">
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+__LIB__
+
+// ===================== página =====================
+// as peças são as da biblioteca (src/parts/detail.js)
+const NV_LEVELS = [['current', 'NPC de hoje'], ['mid', 'NPC intermediário'], ['hero', 'Jogador / importante']];
+const NV_TIER = { current: 'basic', mid: 'detailed', hero: 'player' };
+const NV_HAIR = {
+  pony: ['Rabo de cavalo', { current: 'ponytail', mid: 'ponytailLayered', hero: 'ponytailFull' }],
+  long: ['Longo', { current: 'long', mid: 'longLayered', hero: 'longBraided' }],
+};
+const NV_OUTFIT = { adventurer: ['Aventureira'], mage: ['Maga'] };
+const NV_COLORS = {
+  copper: ['Ruivo', { hairColor: 'C4552F' }, 'F0A050'], pink: ['Rosa', { hairColor: 'F2C4D2' }, 'DB6A92'],
+  blond: ['Loiro', { hairColor: 'E6CB8A' }, 'B97A45'], dark: ['Escuro', { hairColor: '3B3B4A' }, '6A5AA8'],
+};
+const q = new URLSearchParams(location.search);
+const state = { outfit: q.get('outfit') || 'adventurer', hair: q.get('hair') || 'pony', heroHair: q.get('heroHair') || 'hero', hat: q.get('hat') || 'on', color: q.get('color') || 'copper', anim: q.get('anim') || 'Idle', view: q.get('view') || 'front' };
+const CHOICES = {
+  outfit: Object.entries(NV_OUTFIT).map(([k, v]) => [k, v[0]]), hair: Object.entries(NV_HAIR).map(([k, v]) => [k, v[0]]),
+  heroHair: [['hero', 'Exclusivo'], ['mid', 'NPC intermediário'], ['current', 'NPC de hoje']],
+  hat: [['on', 'Com'], ['off', 'Sem']], color: Object.entries(NV_COLORS).map(([k, v]) => [k, v[0]]),
+  anim: [['Idle', 'Parado'], ['Walk', 'Andar'], ['Run', 'Correr'], ['Attack', 'Atacar'], ['Sit', 'Sentar']],
+  view: [['front', 'Frente'], ['back', 'Costas'], ['side', 'Lado'], ['game', 'Distância de jogo']],
+};
+// [posição da câmera, giro das personagens]: elas giram no lugar, para a ordem continuar a dos cartões
+const VIEWS = { front: [[0.4, 1.35, 4.3], 0], back: [[0.4, 1.5, 4.3], Math.PI], side: [[0.4, 1.35, 4.3], -1.1], game: [[0, 7, 13], 0] };
+const vista = document.getElementById('vista');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true;
+vista.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x2a2620);
+const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 80);
+const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xfff4e6, 0x3a3020, 1.4));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(2, 4, 3); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -3.5, right: 3.5, top: 3, bottom: -2, near: 0.5, far: 14 }); scene.add(sun);
+const rim = new THREE.DirectionalLight(0x9ab8ff, 0.8); rim.position.set(-3, 2, -3); scene.add(rim);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(30, 48), new THREE.MeshStandardMaterial({ color: 0x4d6b3a, roughness: 1 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+
+function levelConfig(level) {
+  const { outfit: o } = state, wear = outfit(outfitAtTier(o, NV_TIER[level])), cape = wear._cape; delete wear._cape; delete wear._quiver;
+  const [, colors, tips] = NV_COLORS[state.color];
+  const c = { ...DEFAULT_CONFIG, ...wear, ...colors, hair: NV_HAIR[state.hair][1][level === 'hero' ? state.heroHair : level], accessories: cape ? [cape === true ? 'cape' : cape] : [] };
+  if (level !== 'current') c.hairColor2 = tips;
+  if (level === 'hero') c.streakColor = tips;
+  if (state.hat === 'off') c.headwear = 'none';
+  return c;
+}
+let chars = [];
+const cost = (p) => { let t = 0, d = 0; const by = {}; p.group.traverse((m) => { if (!m.isMesh) return; const n = m.geometry.index.count / 3; t += n; d++; const k = m.parent.name === 'Cabeca' ? 'head' : 'body'; by[k] = (by[k] || 0) + n; }); return { t, d, ...by }; };
+function build() {
+  for (const c of chars) { scene.remove(c.p.group); c.p.group.traverse((m) => { if (m.isMesh) m.geometry.dispose(); }); }
+  chars = NV_LEVELS.map(([level], i) => {
+    const p = createCharacter(levelConfig(level)); p.group.position.x = (i - 1) * 1.35; scene.add(p.group);
+    return { level, p, mixer: new THREE.AnimationMixer(p.group), cost: cost(p) };
+  });
+  const fmt = (n) => Math.round(n).toLocaleString('pt-BR'), base = chars[0].cost.t;
+  document.getElementById('cartoes').innerHTML = NV_LEVELS.map(([, name], i) => {
+    const c = chars[i].cost;
+    return `<div class="c"><b>${name}</b><span class="n">${fmt(c.t)}</span> triângulos${i ? ` · ${(c.t / base).toFixed(1).replace('.', ',')}×` : ''}<br><small>cabeça ${fmt(c.head)} · corpo e roupa ${fmt(c.body)} · ${c.d} malhas</small></div>`;
+  }).join('');
+  play(); turn();
+}
+function play() {
+  for (const c of chars) {
+    c.mixer.stopAllAction(); const clip = c.p.clips[state.anim], a = c.mixer.clipAction(clip), once = clip.userData?.loop === false && state.anim !== 'Attack';
+    a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat); a.clampWhenFinished = once; a.reset().play();
+  }
+}
+function turn() { for (const c of chars) c.p.group.rotation.y = VIEWS[state.view][1]; }
+function look() { camera.position.set(...VIEWS[state.view][0]); controls.target.set(0, 0.9, 0); controls.update(); turn(); }
+function buttons() {
+  for (const [k, list] of Object.entries(CHOICES)) {
+    const box = document.getElementById(k); box.querySelectorAll('button').forEach((b) => b.remove());
+    for (const [v, name] of list) {
+      const b = document.createElement('button'); b.textContent = name; b.setAttribute('aria-pressed', state[k] === v);
+      b.onclick = () => { state[k] = v; buttons(); if (k === 'anim') play(); else if (k === 'view') look(); else build(); };
+      box.append(b);
+    }
+  }
+  document.getElementById('hat').style.display = state.outfit === 'mage' ? '' : 'none';
+}
+function resize() { const w = vista.clientWidth, h = vista.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.fov = w / h < 1.5 ? 45 : 30; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize);
+buttons(); build(); resize(); look();
+let last = performance.now();
+renderer.setAnimationLoop(() => { const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; for (const c of chars) c.mixer.update(dt); controls.update(); renderer.render(scene, camera); });
+</script></body></html>

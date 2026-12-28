@@ -16,7 +16,7 @@
 /** @typedef {import('./validation.js').ValidationProblem} ValidationProblem */
 /** @typedef {import('guigo-voxel-rig').SocketDefinition} SocketDefinition */
 /** @typedef {import('guigo-voxel-rig').SocketPose} SocketPose */
-export { OPTIONS, PALETTES, OUTFITS, outfit, DEFAULT_CONFIG, RACES, CHARACTERS, normalize, randomConfig } from './options.js';
+export { OPTIONS, PALETTES, OUTFITS, outfit, outfitAtTier, DEFAULT_CONFIG, RACES, CHARACTERS, normalize, randomConfig } from './options.js';
 export { createCharacter } from './character.js';
 export { registerClips, unregisterClips, listClipFactories, createClips, bodyClipKey } from './animations/base.js';
 export { validateAnimation } from './validation.js';
@@ -33,6 +33,7 @@ export { MOUTH_SHAPES, SCARS, FACE_PAINTS, buildFace, faceGeometries } from './f
 export { context, torsoMeshes, capePart, legPart, skirtPart, armPart, headPart, faceMesh, hairMesh, wingParts, tailPart, SLOT_BUILDERS, headDrawContext, bodyDrawContext, DIRECT_GEOMETRIES } from './parts.js';
 export {
   registerPart, unregisterPart, listParts, getPart, validatePart, normalizeParts, SLOTS, SLOT_IDS, SLOT_BOUNDS, FACE_AREAS, RECIPE_KEYS,
+  PART_TIERS, partTier, partAtTier,
 } from './parts/registry.js';
 /** @typedef {import('./parts/store.js').PartSlot} PartSlot */
 /** @typedef {import('./parts/registry.js').PartDefinition} PartDefinition */

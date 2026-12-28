@@ -66,6 +66,7 @@ configs.forEach((a, i) => {
 });
 // casos escolhidos: saia entra/sai, asas/rabo/capa entram/saem, chapéu, busto, aljava, presas
 const base = P.normalize(P.DEFAULT_CONFIG);
+const completa = P.normalize({ ...P.DEFAULT_CONFIG, hair: 'longBraided', top: 'tunicWide', bottom: 'layeredSkirt', shoes: 'cuffedBoots', accessories: ['wideCape'] });
 const ESCOLHIDOS = [
   ['bottom', { bottom: 'longSkirt' }], ['bottom', { bottom: 'ruffledSkirt' }], ['bottom', { bottom: 'pants' }], ['bottom', { bottomColor1: '2F4F8F' }],
   ['accessories', { accessories: ['fairyWings'] }], ['accessories', { accessories: ['batWings', 'dragonTail', 'quiver'] }], ['accessories', { accessories: [] }],
@@ -73,8 +74,13 @@ const ESCOLHIDOS = [
   ['head', { hairColor: '4A7BD8' }], ['face', { mouth: 'tusks' }], ['face', { eyes: 'cross', expression: 'angry' }], ['top', { topColor2: 'C9A227' }],
   ['top', { top: 'gothic' }], ['shoes', { shoes: 'barefoot' }], ['gloves', { gloves: 'metal' }], ['body', { breasts: false }], ['body', { height: 'short', width: 'wide' }],
   ['body', { skin: '7C9CC9' }], ['weapons', { rightWeapon: 'sword1H', leftWeapon: 'shield' }], ['weapons', { rightWeaponColor1: 'C9A227' }],
+  // níveis de detalhe (parts/detail.js): roupas com desenho próprio, capas e fitas que usam topColor2
+  ['top', { top: 'tunicScarf' }], ['bottom', { bottom: 'pleatedSkirt' }], ['top', { top: 'robeOpen' }], ['bottom', { bottom: 'layeredSkirt' }], ['shoes', { shoes: 'cuffedBoots' }],
+  ['head', { hair: 'longBraided', hairColor2: 'F0A050' }], ['head', { hair: 'ponytailLayered', headwear: 'featherHat' }], ['accessories', { accessories: ['wideCape'] }],
 ];
 for (const [g, v] of ESCOLHIDOS) for (const a of [base, configs[1], configs[3]]) casos.push({ a, g, v });
+for (const v of [{ topColor2: 'C9A227' }, { topColor1: '2F4F8F' }, { top: 'robeBrooch' }]) casos.push({ a: completa, g: 'top', v });
+casos.push({ a: completa, g: 'bottom', v: { bottomColor1: '7A1A1F' } });
 // só cores (sem mudar a forma: os clipes não são refeitos)
 const CORES = /Color|^skin$/;
 configs.slice(0, args.rapido ? 6 : 16).forEach((a, i) => {

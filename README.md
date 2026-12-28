@@ -329,7 +329,7 @@ lista de erros (campos faltando, desenho que falha, voxels fora do espaço do en
 `getPart(slot, id)` consultam. Na config, peça não registrada vira a padrão do encaixe (`SLOTS[slot].fallback`) e acessório não
 registrado sai da lista, com aviso (`normalize(cfg, avisos)`).
 
-| Encaixe | Campo da config | Definição (além de `id`, `name`, `random?`, `menu?`) |
+| Encaixe | Campo da config | Definição (além de `id`, `name`, `random?`, `menu?`, `tier?`, `upgradeOf?`) |
 |---|---|---|
 | `hair` | `hair` | `draw(ctx: HeadDrawContext)`: voxels no modelo do cabelo (cobrir trás/laterais com `head.touchesHead`, franja em z = 7 e 8) |
 | `headAccessory` | `accessories` | `draw(ctx)`, `paired?` (um lado por chamada, `ctx.side`), `layer?` (ordem de pintura) |
@@ -352,6 +352,31 @@ O contexto de desenho traz o modelo do motor (`voxels`: `set`, `box`, `line`, `c
 (`torso`), os acessórios escolhidos e `recipeColor`. Coordenadas em voxels de 2,5 cm, locais à cabeça (x -8..8, y 0..16, frente em
 z = 7) ou ao osso. `SLOTS[slot].rebuilds` e `SLOT_BUILDERS` (em `parts.js`) dizem o que remontar quando a peça de um encaixe muda.
 Exemplo completo em `exemplos/pecas_personalizadas.js`; prévias em `previas/pecas/` (`node ferramentas/previa_pecas.mjs`).
+
+### Níveis de detalhe
+
+Cada peça tem um nível (`tier`), e as versões melhores dizem de qual peça simples vieram (`upgradeOf`):
+
+| Nível | Para quem | Como é feita |
+|---|---|---|
+| `basic` (padrão) | todos | as peças de sempre |
+| `detailed` | NPCs com `detail: 'detailed'`, e o jogador | forma em camadas e poucos tons em blocos grandes: o motor junta faces da mesma cor, então pesa **menos** que a básica |
+| `player` | só o jogador e personagens importantes | mais volume e forma; não pode ter `random`, então nunca é sorteada |
+
+O nível só limita os sorteios: **o jogador pode usar qualquer peça, inclusive as de NPC**.
+
+```js
+randomNpc('human', 42, { detail: 'detailed' });      // o mesmo NPC da semente 42, com as peças intermediárias
+crowd(200, 'praça', { detail: 'detailed' });
+outfit(outfitAtTier('mage', 'player'));              // roupa completa de mago (jogador)
+partAtTier('hair', 'long', 'detailed');              // 'longLayered' (ou o próprio id, se não houver versão)
+partTier('hair', 'longBraided');                     // 'player'
+```
+
+Hoje têm versões: os cabelos `ponytail` e `long`, o chapéu `wizardHat`, a capa e os conjuntos `adventurer` e `mage`
+(`src/parts/detail.js`). O padrão de `randomNpc` e `crowd` continua `'basic'`: as sementes já usadas dão o mesmo NPC.
+Uma peça do jogo com `tier: 'detailed'` e `upgradeOf` entra do mesmo jeito. Regra de desenho: **um destaque por região**
+(cabeça, peito, cintura, saia) e o resto liso. `avaliar/niveis.html` (`npm run montar:niveis`) mostra os três níveis lado a lado.
 
 ### Óculos e brincos
 
@@ -393,7 +418,7 @@ mesmo modelo de voxels do cabelo (`src/facewear.js`, registradas em `parts/built
 - `tipos/`: `.d.ts` gerados por `npm run tipos` (versionados).
 - `app/`: `criador.src.html`; `npm run montar` gera o `criador.html`, que abre direto do disco.
 - `exemplos/`: arma personalizada, animação customizada (dança e aceno), grade de retratos e rosto vivo.
-- `testes/`: `npm run testar` (800 instantâneos de geometria e animação + geração de todas as combinações), `npm run testar:compat`
+- `testes/`: `npm run testar` (935 instantâneos de geometria e animação + geração de todas as combinações), `npm run testar:compat`
   (configs no formato antigo), `npm run testar:multidao` (cache, clipes compartilhados e LOD), `npm run colisao` (distâncias entre partes em todas as animações) e `npm run testar:ts`
 
   `portrait.js` (retratos), `parts/` (registro de peças: `store.js`, `registry.js` e as peças do pacote em `builtin.js`), `animations/` (`base.js` com `clip()`, `registerClips` e os clipes básicos; `actions.js`; `weapons.js`)
@@ -401,7 +426,7 @@ mesmo modelo de voxels do cabelo (`src/facewear.js`, registradas em `parts/built
 - `tipos/`: `.d.ts` gerados por `npm run tipos` (versionados).
 - `app/`: `criador.src.html`; `npm run montar` gera o `criador.html`, que abre direto do disco.
 - `exemplos/`: arma personalizada, peças personalizadas (chifre em espiral e olho de gema), grade de retratos e rosto vivo.
-- `testes/`: `npm run testar` (800 instantâneos de geometria e animação + geração de todas as combinações), `npm run testar:compat`
+- `testes/`: `npm run testar` (935 instantâneos de geometria e animação + geração de todas as combinações), `npm run testar:compat`
   (configs no formato antigo), `npm run testar:pecas` (registro de peças), `npm run colisao` (distâncias entre partes em todas as animações) e `npm run testar:ts`
   (projeto mínimo em TypeScript); veja `testes/LEIA-ME.md`.
 

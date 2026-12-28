@@ -103,6 +103,30 @@ export function partOptions(slot) {
   return list.map(([, d]) => [d.id, d.name]);
 }
 
+/** Níveis de detalhe das peças, do mais simples ao exclusivo do jogador. */
+export const PART_TIERS = ['basic', 'detailed', 'player'];
+/**
+ * Nível de detalhe de uma peça ('basic' se ela não disser).
+ * @param {PartSlot | 'accessories'} slot
+ * @param {string} id
+ * @returns {'basic' | 'detailed' | 'player'}
+ */
+export function partTier(slot, id) {
+  const d = slot === 'accessories' ? getPart(accessorySlot(id), id) : getPart(slot, id);
+  return (d && d.tier) || 'basic';
+}
+/**
+ * A versão de uma peça num nível (a peça com `upgradeOf: id` e esse `tier`), ou a própria se não houver.
+ * @param {PartSlot} slot
+ * @param {string} id
+ * @param {'basic' | 'detailed' | 'player'} tier
+ * @returns {string}
+ */
+export function partAtTier(slot, id, tier) {
+  const d = partDefinitions(slot).find((p) => p.upgradeOf === id && (p.tier || 'basic') === tier);
+  return d ? d.id : id;
+}
+
 /**
  * Peças sorteáveis de um encaixe (`random` verdadeiro), na ordem do menu.
  * @param {PartSlot | 'accessories'} slot

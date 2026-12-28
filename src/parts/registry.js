@@ -15,7 +15,7 @@
 // olha para +Z e o lado direito dele é -X (side = -1 direito, +1 esquerdo).
 
 import { Voxels, color } from 'guigo-voxel-engine';
-import { SLOTS, SLOT_IDS, storePart, dropPart, getPart, partDefinitions, accessorySlot, partSequence } from './store.js';
+import { SLOTS, SLOT_IDS, storePart, dropPart, getPart, partDefinitions, accessorySlot, partSequence, PART_TIERS, partTier, partAtTier } from './store.js';
 import { HEAD_SPACE, hairColorFn, trim } from '../head.js';
 
 /** @typedef {import('./store.js').PartSlot} PartSlot */
@@ -35,6 +35,10 @@ import { HEAD_SPACE, hairColorFn, trim } from '../head.js';
  * @property {string} id identificador salvo no JSON (ex.: 'spiralHorns')
  * @property {string} name texto da interface (em português)
  * @property {PartRandom} [random] entra nos sorteios (padrão: não)
+ * @property {'basic' | 'detailed' | 'player'} [tier] nível de detalhe (padrão 'basic'): 'detailed' = versão para NPCs com
+ *   `detail: 'detailed'`; 'player' = exclusiva do jogador e de personagens importantes (não pode ter `random`).
+ *   O jogador pode usar peças de qualquer nível
+ * @property {string} [upgradeOf] id da peça mais simples (do mesmo encaixe) de que esta é a versão melhor
  * @property {boolean} [menu] false = não aparece nos menus (ex.: bocas que só as expressões usam)
  */
 
@@ -299,6 +303,9 @@ export function validatePart(slot, def) {
   if (!d.id || typeof d.id !== 'string') errors.push('id ausente');
   if (!d.name || typeof d.name !== 'string') errors.push('nome (name) ausente');
   if (d.random !== undefined && typeof d.random !== 'boolean' && (typeof d.random !== 'object' || d.random === null)) errors.push('random tem de ser true/false ou { weight, chance, races }');
+  if (d.tier !== undefined && !PART_TIERS.includes(d.tier)) errors.push(`tier: use ${PART_TIERS.join(', ')}`);
+  if (d.tier === 'player' && d.random) errors.push('peça exclusiva do jogador (tier "player") não pode ser sorteável (random)');
+  if (d.upgradeOf !== undefined && (typeof d.upgradeOf !== 'string' || d.upgradeOf === d.id)) errors.push('upgradeOf tem de ser o id de outra peça do encaixe');
   if (SLOTS[slot].multi && d.id) {
     const other = accessorySlot(d.id);
     if (other && other !== slot) errors.push(`id "${d.id}" já é um acessório do encaixe ${other} (os acessórios dividem cfg.accessories)`);
@@ -433,14 +440,15 @@ export function unregisterPart(slot, id) {
 /**
  * Peças registradas num encaixe, na ordem dos menus.
  * @param {PartSlot} slot
- * @returns {Array<{ id: string, name: string, slot: PartSlot, random: boolean, menu: boolean }>}
+ * @returns {Array<{ id: string, name: string, slot: PartSlot, random: boolean, menu: boolean, tier: 'basic' | 'detailed' | 'player', upgradeOf?: string }>}
  */
 export function listParts(slot) {
   if (!SLOTS[slot]) throw new Error(`encaixe inexistente: "${slot}"`);
-  return partDefinitions(slot).map((d) => ({ id: d.id, name: d.name, slot, random: !!d.random, menu: d.menu !== false }));
+  return partDefinitions(slot).map((d) => ({ id: d.id, name: d.name, slot, random: !!d.random, menu: d.menu !== false,
+    tier: d.tier || 'basic', ...(d.upgradeOf ? { upgradeOf: d.upgradeOf } : {}) }));
 }
 
-export { getPart, SLOTS, SLOT_IDS };
+export { getPart, SLOTS, SLOT_IDS, PART_TIERS, partTier, partAtTier };
 
 /**
  * Troca as peças não registradas pela padrão do encaixe (com aviso) e tira da lista de acessórios os que

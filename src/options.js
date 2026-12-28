@@ -28,7 +28,8 @@ export const OPTIONS = {
   /** @returns {Array<[string, string]>} acessórios de todos os encaixes (cabeça, asas, rabo, capa, corpo) */
   get accessories() { return partOptions('accessories'); },
   outfits: [['adventurer', 'Aventureira'], ['peasant', 'Camponês'], ['knight', 'Cavaleiro'], ['mage', 'Mago'],
-    ['rogue', 'Ladino'], ['dress', 'Vestido'], ['barbarian', 'Bárbaro'], ['cleric', 'Clérigo'], ['noble', 'Nobre'], ['hunter', 'Caçador'], ['gothic', 'Gótica']],
+    ['rogue', 'Ladino'], ['dress', 'Vestido'], ['barbarian', 'Bárbaro'], ['cleric', 'Clérigo'], ['noble', 'Nobre'], ['hunter', 'Caçador'], ['gothic', 'Gótica'],
+    ['adventurerDetailed', 'Aventureira detalhada'], ['mageDetailed', 'Mago detalhado'], ['adventurerPlayer', 'Aventureira completa'], ['magePlayer', 'Mago completo']],
   heights: [['short', 'Baixa'], ['medium', 'Média'], ['tall', 'Alta']],
   widths: [['narrow', 'Estreita'], ['medium', 'Média'], ['wide', 'Larga']],
   busts: [['small', 'Pequeno'], ['medium', 'Médio'], ['large', 'Grande']],
@@ -41,7 +42,8 @@ export const PALETTES = {
   clothes: ['3F7D3A', 'A8282C', '2F4F8F', '6B4423', 'E8E2D0', '2B2B33', '7A3E8E', 'C9A227', 'B9C1CA', '1F6F6A', '8B5A2B', '4A3B33'],
 };
 
-// Conjuntos prontos: preenchem todas as partes da roupa de uma vez (P/Q = cores 1 e 2 do conjunto)
+// Conjuntos prontos: preenchem todas as partes da roupa de uma vez (P/Q = cores 1 e 2 do conjunto).
+// tier / upgradeOf: como nas peças (parts/detail.js): 'detailed' = NPC intermediário, 'player' = exclusivo do jogador.
 export const OUTFITS = {
   adventurer: { P: '3F7D3A', Q: 'A8282C', top: ['tunic', 'P', 'Q'], bottom: ['shortSkirt', 'P', '4A3B33'], shoes: ['boots', '8B5A2B'], gloves: ['bracers', '8B5A2B'], headwear: ['none'], cape: true },
   peasant:   { P: '6B8E23', Q: '6B4423', top: ['shirt', 'P', 'Q'], bottom: ['pants', 'Q', 'Q'], shoes: ['shoes', '3A2E28'], gloves: ['none'], headwear: ['none'] },
@@ -53,9 +55,21 @@ export const OUTFITS = {
   cleric:    { P: 'EFE9DC', Q: 'C9A227', top: ['tabard', 'P', 'Q'], bottom: ['longSkirt', 'P', 'Q'], shoes: ['shoes', '8B5A2B'], gloves: ['none'], headwear: ['none'] },
   noble:      { P: '7A1A1F', Q: 'C9A227', top: ['noble', 'P', 'Q'], bottom: ['pants', 'Q', 'Q'], shoes: ['tallBoots', '2A2422'], gloves: ['none'], headwear: ['none'] },
   hunter:    { P: '3F6F3A', Q: '6B4A2E', top: ['mantle', 'P', 'Q'], bottom: ['pants', 'Q', 'Q'], shoes: ['boots', '8B5A2B'], gloves: ['bracers', '8B5A2B'], headwear: ['hunterHat', 'P', 'C0392B'], quiver: true },
-  gothic:     { P: '47474E', Q: 'B9B9C0', top: ['gothic', 'P', 'Q'], bottom: ['ruffledSkirt', '3E3E45', '56565E'], shoes: ['heels', '222226'], gloves: ['leather', 'ECECEF'], headwear: ['none'] },
+  gothic:     { P: '47474E', Q: 'B9B9C0', top: ['gothic', 'P', 'Q'], bottom: ['ruffledSkirt', '3E3E45', '56565E'], shoes: ['heels', '222226'], gloves: ['leather', 'ECECEF'], headwear: ['none'], tier: 'player' },
+  adventurerDetailed: { P: '3F7D3A', Q: 'A8282C', top: ['tunicScarf', 'P', 'Q'], bottom: ['pleatedSkirt', 'P', '4A3B33'], shoes: ['boots', '8B5A2B'], gloves: ['bracers', '8B5A2B'], headwear: ['none'], cape: 'pleatedCape', tier: 'detailed', upgradeOf: 'adventurer' },
+  mageDetailed: { P: '5B3A8E', Q: 'C9A227', top: ['robeBrooch', 'P', 'Q'], bottom: ['panelSkirt', 'P', 'Q'], shoes: ['shoes', '3A2E28'], gloves: ['none'], headwear: ['buckledHat', 'P', 'Q'], tier: 'detailed', upgradeOf: 'mage' },
+  adventurerPlayer: { P: '3F7D3A', Q: 'A8282C', top: ['tunicWide', 'P', 'Q'], bottom: ['layeredSkirt', 'P', '4A3B33'], shoes: ['cuffedBoots', '8B5A2B'], gloves: ['bracers', '8B5A2B'], headwear: ['none'], cape: 'wideCape', tier: 'player', upgradeOf: 'adventurer' },
+  magePlayer: { P: '5B3A8E', Q: 'C9A227', top: ['robeOpen', 'P', 'Q'], bottom: ['openRobeSkirt', 'P', 'Q'], shoes: ['shoes', '3A2E28'], gloves: ['none'], headwear: ['featherHat', 'P', 'Q'], tier: 'player', upgradeOf: 'mage' },
 };
+/**
+ * A versão de um conjunto num nível de detalhe, ou o próprio se não houver.
+ * @param {string} name
+ * @param {'basic' | 'detailed' | 'player'} tier
+ * @returns {string}
+ */
+export const outfitAtTier = (name, tier) => Object.keys(OUTFITS).find((k) => OUTFITS[k].upgradeOf === name && OUTFITS[k].tier === tier) || name;
 // Devolve os campos de roupa de um conjunto. P e Q opcionais trocam as duas cores principais.
+// _cape: false, true (a capa comum) ou o id da capa do conjunto.
 export function outfit(name, P, Q) {
   const c = OUTFITS[name] || OUTFITS.adventurer;
   const tr = (v, def) => v === 'P' ? (P || c.P) : v === 'Q' ? (Q || c.Q) : (v || def);
@@ -66,12 +80,12 @@ export function outfit(name, P, Q) {
     shoes: c.shoes[0], shoeColor: tr(c.shoes[1], '6B4423'),
     gloves: c.gloves[0], gloveColor: tr(c.gloves[1], '8B5A2B'),
     headwear: c.headwear[0], headwearColor1: tr(c.headwear[1], P || c.P), headwearColor2: tr(c.headwear[2], Q || c.Q),
-    _cape: !!c.cape, _quiver: !!c.quiver,
+    _cape: typeof c.cape === 'string' ? c.cape : !!c.cape, _quiver: !!c.quiver,
   };
 }
 const withOutfit = (name, P, Q, extra = {}) => {
   const r = outfit(name, P, Q), acc = new Set(extra.accessories || []);
-  if (r._cape) acc.add('cape'); if (r._quiver) acc.add('quiver');
+  if (r._cape) acc.add(r._cape === true ? 'cape' : r._cape); if (r._quiver) acc.add('quiver');
   delete r._cape; delete r._quiver;
   return { ...r, ...extra, accessories: [...acc] };
 };
@@ -113,7 +127,7 @@ export function normalize(cfg, warnings) {
   const c = { ...DEFAULT_CONFIG, ...input };
   if (input.roupa && !input.top) {
     const r = outfit(input.roupa, input.corRoupa1, input.corRoupa2), acc = new Set(c.accessories || []);
-    if (r._cape) acc.add('cape'); if (r._quiver) acc.add('quiver');
+    if (r._cape) acc.add(r._cape === true ? 'cape' : r._cape); if (r._quiver) acc.add('quiver');
     delete r._cape; delete r._quiver; Object.assign(c, r); c.accessories = [...acc];
   }
   delete c.roupa; delete c.corRoupa1; delete c.corRoupa2;
@@ -136,7 +150,7 @@ export function measurements(cfg) {
 
 // opções novas que ficam fora dos sorteios (randomConfig, NPCs): sementes já usadas continuam dando o mesmo personagem.
 // Nas peças, quem decide é o campo `random` de cada definição (randomOptions); esta lista vale para os conjuntos.
-export const EXCLUDED_FROM_RANDOM = new Set(['voluminous', 'cross', 'wide', 'gothic']);
+export const EXCLUDED_FROM_RANDOM = new Set(['voluminous', 'cross', 'wide', 'gothic', 'adventurerDetailed', 'mageDetailed', 'adventurerPlayer', 'magePlayer']);
 
 // Personagens prontos (configs completas, como um JSON salvo)
 export const CHARACTERS = {

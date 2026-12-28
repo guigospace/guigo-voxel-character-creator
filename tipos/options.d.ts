@@ -13,7 +13,7 @@ export function outfit(name: any, P: any, Q: any): {
     headwear: any;
     headwearColor1: any;
     headwearColor2: any;
-    _cape: boolean;
+    _cape: any;
     _quiver: boolean;
 };
 /**
@@ -239,8 +239,93 @@ export namespace OUTFITS {
         export { gloves_11 as gloves };
         let headwear_11: string[];
         export { headwear_11 as headwear };
+        export let tier: string;
+    }
+    namespace adventurerDetailed {
+        let P_11: string;
+        export { P_11 as P };
+        let Q_11: string;
+        export { Q_11 as Q };
+        let top_11: string[];
+        export { top_11 as top };
+        let bottom_11: string[];
+        export { bottom_11 as bottom };
+        let shoes_12: string[];
+        export { shoes_12 as shoes };
+        let gloves_12: string[];
+        export { gloves_12 as gloves };
+        let headwear_12: string[];
+        export { headwear_12 as headwear };
+        let cape_1: string;
+        export { cape_1 as cape };
+        let tier_1: string;
+        export { tier_1 as tier };
+        export let upgradeOf: string;
+    }
+    namespace mageDetailed {
+        let P_12: string;
+        export { P_12 as P };
+        let Q_12: string;
+        export { Q_12 as Q };
+        let top_12: string[];
+        export { top_12 as top };
+        let bottom_12: string[];
+        export { bottom_12 as bottom };
+        let shoes_13: string[];
+        export { shoes_13 as shoes };
+        let gloves_13: string[];
+        export { gloves_13 as gloves };
+        let headwear_13: string[];
+        export { headwear_13 as headwear };
+        let tier_2: string;
+        export { tier_2 as tier };
+        let upgradeOf_1: string;
+        export { upgradeOf_1 as upgradeOf };
+    }
+    namespace adventurerPlayer {
+        let P_13: string;
+        export { P_13 as P };
+        let Q_13: string;
+        export { Q_13 as Q };
+        let top_13: string[];
+        export { top_13 as top };
+        let bottom_13: string[];
+        export { bottom_13 as bottom };
+        let shoes_14: string[];
+        export { shoes_14 as shoes };
+        let gloves_14: string[];
+        export { gloves_14 as gloves };
+        let headwear_14: string[];
+        export { headwear_14 as headwear };
+        let cape_2: string;
+        export { cape_2 as cape };
+        let tier_3: string;
+        export { tier_3 as tier };
+        let upgradeOf_2: string;
+        export { upgradeOf_2 as upgradeOf };
+    }
+    namespace magePlayer {
+        let P_14: string;
+        export { P_14 as P };
+        let Q_14: string;
+        export { Q_14 as Q };
+        let top_14: string[];
+        export { top_14 as top };
+        let bottom_14: string[];
+        export { bottom_14 as bottom };
+        let shoes_15: string[];
+        export { shoes_15 as shoes };
+        let gloves_15: string[];
+        export { gloves_15 as gloves };
+        let headwear_15: string[];
+        export { headwear_15 as headwear };
+        let tier_4: string;
+        export { tier_4 as tier };
+        let upgradeOf_3: string;
+        export { upgradeOf_3 as upgradeOf };
     }
 }
+export function outfitAtTier(name: string, tier: "basic" | "detailed" | "player"): string;
 export const DEFAULT_CONFIG: {
     accessories: any[];
     outfit: any;
@@ -257,7 +342,7 @@ export const DEFAULT_CONFIG: {
     headwear: any;
     headwearColor1: any;
     headwearColor2: any;
-    _cape: boolean;
+    _cape: any;
     _quiver: boolean;
     rightWeapon: string;
     leftWeapon: string;
@@ -294,25 +379,25 @@ export namespace RACES {
             let accessories_1: any[];
             export { accessories_1 as accessories };
             export { name as outfit };
-            let top_11: any;
-            export { top_11 as top };
+            let top_15: any;
+            export { top_15 as top };
             export let topColor1: any;
             export let topColor2: any;
-            let bottom_11: any;
-            export { bottom_11 as bottom };
+            let bottom_15: any;
+            export { bottom_15 as bottom };
             export let bottomColor1: any;
             export let bottomColor2: any;
-            let shoes_12: any;
-            export { shoes_12 as shoes };
+            let shoes_16: any;
+            export { shoes_16 as shoes };
             export let shoeColor: any;
-            let gloves_12: any;
-            export { gloves_12 as gloves };
+            let gloves_16: any;
+            export { gloves_16 as gloves };
             export let gloveColor: any;
-            let headwear_12: any;
-            export { headwear_12 as headwear };
+            let headwear_16: any;
+            export { headwear_16 as headwear };
             export let headwearColor1: any;
             export let headwearColor2: any;
-            export let _cape: boolean;
+            export let _cape: any;
             export let _quiver: boolean;
             export let height: string;
             export let width: string;
@@ -494,7 +579,7 @@ export namespace CHARACTERS {
             headwear: any;
             headwearColor1: any;
             headwearColor2: any;
-            _cape: boolean;
+            _cape: any;
             _quiver: boolean;
             name: string;
             height: string;

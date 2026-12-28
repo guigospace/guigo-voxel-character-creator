@@ -8,11 +8,14 @@ import { EYES, BROWS, MOUTHS, EXPRESSIONS } from '../face.js';
 import { HAIRSTYLES, HEADWEAR, HEAD_ACCESSORIES, tusksVoxels } from '../head.js';
 import { GLASSES, EARRINGS, GLASSES_HIDDEN_BY } from '../facewear.js';
 import { BASE, TOPS, BOTTOMS, SHOES, GLOVES } from '../clothing.js';
+import { DETAIL_PARTS } from './detail.js';
 
 // opções do pacote que ficam fora dos sorteios: sementes já usadas continuam dando o mesmo personagem
 const NOT_RANDOM = new Set(['voluminous', 'cross', 'wide']);
+// peças elaboradas que já existiam: exclusivas do jogador (nunca sorteadas)
+const PLAYER_TIER = new Set(['hair:voluminous', 'top:gothic', 'bottom:ruffledSkirt']);
 const builtin = (slot, list, make) => {
-  for (const [id, name] of list) registerPart(slot, { id, name, random: !NOT_RANDOM.has(id), ...make(id) });
+  for (const [id, name] of list) registerPart(slot, { id, name, ...(PLAYER_TIER.has(slot + ':' + id) ? { tier: 'player' } : { random: !NOT_RANDOM.has(id) }), ...make(id) });
 };
 
 // ---------------- cabelos ----------------
@@ -143,6 +146,8 @@ registerPart('tail', { id: 'dragonTail', name: 'Rabo de dragão', random: true, 
 headAcc('beard', 'Barba', { layer: 2 });
 registerPart('cape', { id: 'cape', name: 'Capa', random: true, draw: capeVoxels });
 registerPart('bodyAccessory', { id: 'quiver', name: 'Aljava', random: true, draw: quiverVoxels });
-headAcc('curvedHorns', 'Chifres curvos');
-registerPart('tail', { id: 'demonTail', name: 'Rabo demoníaco', random: true, draw: TAILS.demonTail });
+headAcc('curvedHorns', 'Chifres curvos', { random: false, tier: 'player' });
+registerPart('tail', { id: 'demonTail', name: 'Rabo demoníaco', tier: 'player', draw: TAILS.demonTail });
+// versões melhores das peças básicas (detail.js)
+for (const [slot, def] of DETAIL_PARTS) registerPart(/** @type {any} */ (slot), def);
 markPackageParts();

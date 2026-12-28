@@ -67,6 +67,9 @@ for (const r of P.NPC_RACES) for (let s = 0; s < 6; s++) nova(`npc:${ant('race',
 for (const role of P.NPC_ROLES) nova(`npc:papel:${ant('role', role)}`, P.randomNpc('human', 11, { role, age: 'elder', gender: 'female', expression: 'happy' }));
 P.crowd(12, 'vila').forEach((c, i) => nova(`npc:multidao:${i}`, c));
 for (let s = 41; s <= 60; s++) nova(`aleatorio:${s}`, P.randomConfig(s));
+// as versões em níveis de detalhe (parts/detail.js) não existiam no formato antigo: não há com o que comparar
+const semAntiga = (c) => { const n = P.normalize(c.cfg); return ['hair', 'headwear', 'top', 'bottom', 'shoes', 'gloves'].some((k) => P.getPart(k, n[k])?.upgradeOf); };
+for (const [id, c] of novas) if (semAntiga(c)) novas.delete(id);
 const totalNovas = novas.size;
 
 const ANTIGAS = { ...LEGACY_KEYS, roupa: 1, corRoupa1: 1, corRoupa2: 1 };
