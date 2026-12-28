@@ -172,9 +172,9 @@ export type PartBase = {
      */
     tier?: "basic" | "detailed" | "player";
     /**
-     * tema da peça (os menus podem agrupar por ele): 'modern' = mundo moderno
+     * tema da peça (os menus podem agrupar por ele): 'modern' = mundo moderno; 'underwear' = roupas íntimas
      */
-    theme?: "modern";
+    theme?: "modern" | "underwear";
     /**
      * id da peça mais simples (do mesmo encaixe) de que esta é a versão melhor
      */
@@ -350,9 +350,12 @@ export type HairPart = PartBase & {
  * paired: draw é chamado duas vezes, side = -1 e depois +1; layer: ordem de pintura (maior pinta por cima; padrão 0)
  */
 export type HeadAccessoryPart = PartBase & {
-    draw: (ctx: HeadDrawContext) => void;
+    draw: (ctx: HeadDrawContext & {
+        muzzle?: ((x: number, y: number) => number) | null;
+    }) => void;
     paired?: boolean;
     layer?: number;
+    fitsMuzzle?: boolean;
 };
 /**
  * Chapéu / capacete: desenha depois do cabelo e corta o cabelo que ficaria por cima (`trim`).

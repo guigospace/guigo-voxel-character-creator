@@ -15,6 +15,7 @@ import './extraFace.js';
 import './extraClothes.js';
 import './animalHeads.js';
 import './modern.js';
+import './underwear.js';
 
 // opções do pacote que ficam fora dos sorteios: sementes já usadas continuam dando o mesmo personagem
 const NOT_RANDOM = new Set(['voluminous', 'cross', 'wide']);

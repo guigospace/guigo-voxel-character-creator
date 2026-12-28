@@ -35,7 +35,9 @@ export const OPTIONS = {
     ['rogue', 'Ladino'], ['dress', 'Vestido'], ['barbarian', 'Bárbaro'], ['cleric', 'Clérigo'], ['noble', 'Nobre'], ['hunter', 'Caçador'], ['gothic', 'Gótica'],
     ['adventurerDetailed', 'Aventureira detalhada'], ['mageDetailed', 'Mago detalhado'], ['adventurerPlayer', 'Aventureira completa'], ['magePlayer', 'Mago completo'],
     // mundo moderno
-    ['street', 'Urbano'], ['biker', 'Motoqueiro'], ['office', 'Executivo'], ['soldier', 'Soldado'], ['scientist', 'Cientista'], ['student', 'Estudante'], ['athlete', 'Esportista'], ['builder', 'Construção']],
+    ['street', 'Urbano'], ['biker', 'Motoqueiro'], ['office', 'Executivo'], ['soldier', 'Soldado'], ['scientist', 'Cientista'], ['student', 'Estudante'], ['athlete', 'Esportista'], ['builder', 'Construção'],
+    // roupas íntimas
+    ['underwearBasic', 'Íntima básica'], ['underwearSport', 'Íntima esportiva'], ['underwearLace', 'Íntima de renda'], ['nightwear', 'Camisola']],
   heights: [['short', 'Baixa'], ['medium', 'Média'], ['tall', 'Alta']],
   widths: [['narrow', 'Estreita'], ['medium', 'Média'], ['wide', 'Larga']],
   busts: [['small', 'Pequeno'], ['medium', 'Médio'], ['large', 'Grande']],
@@ -75,6 +77,11 @@ export const OUTFITS = {
   student: { P: '2F4F8F', Q: 'A8282C', top: ['sailor', 'P', 'Q'], bottom: ['schoolSkirt', 'P', 'C0392B'], shoes: ['highTops', '2B2B33'], gloves: ['none'], headwear: ['none'], theme: 'modern' },
   athlete: { P: '1F6F6A', Q: 'F2F1EC', top: ['trackJacket', 'P', 'Q'], bottom: ['trackPants', '2B2B33', 'Q'], shoes: ['sneakers', 'D9742C'], gloves: ['none'], headwear: ['none'], theme: 'modern' },
   builder: { P: 'B5482A', Q: '2B2B33', top: ['plaidShirt', 'P', 'Q'], bottom: ['cargoPants', '8A6E48', '4A3324'], shoes: ['laceBoots', '8B5A2B'], gloves: ['leather', 'C9A15A'], headwear: ['hardHat', 'E8B923', '3A3D44'], theme: 'modern' },
+  // roupas íntimas (parts/underwear.js)
+  underwearBasic: { P: 'F2F1EC', Q: '3E5F8A', top: ['undershirt', 'P', 'Q'], bottom: ['boxers', 'Q', 'P'], shoes: ['barefoot', 'P'], gloves: ['none'], headwear: ['none'], theme: 'underwear' },
+  underwearSport: { P: '3B3F4A', Q: '59A7A0', top: ['sportsBra', 'P', 'Q'], bottom: ['boxers', 'P', 'Q'], shoes: ['barefoot', 'P'], gloves: ['none'], headwear: ['none'], theme: 'underwear' },
+  underwearLace: { P: '7A2F45', Q: 'F2D6D9', top: ['laceBra', 'P', 'Q'], bottom: ['lacePanties', 'P', 'Q'], shoes: ['barefoot', 'P'], gloves: ['none'], headwear: ['none'], theme: 'underwear' },
+  nightwear: { P: 'B9C7E8', Q: 'F2F1EC', top: ['camisole', 'P', 'Q'], bottom: ['bloomers', 'Q', 'P'], shoes: ['slippers', 'P'], gloves: ['none'], headwear: ['none'], theme: 'underwear' },
 };
 /**
  * A versão de um conjunto num nível de detalhe, ou o próprio se não houver.
@@ -166,7 +173,8 @@ export function measurements(cfg) {
 // opções novas que ficam fora dos sorteios (randomConfig, NPCs): sementes já usadas continuam dando o mesmo personagem.
 // Nas peças, quem decide é o campo `random` de cada definição (randomOptions); esta lista vale para os conjuntos.
 export const EXCLUDED_FROM_RANDOM = new Set(['voluminous', 'cross', 'wide', 'gothic', 'adventurerDetailed', 'mageDetailed', 'adventurerPlayer', 'magePlayer',
-  'street', 'biker', 'office', 'soldier', 'scientist', 'student', 'athlete', 'builder']);
+  'street', 'biker', 'office', 'soldier', 'scientist', 'student', 'athlete', 'builder',
+  'underwearBasic', 'underwearSport', 'underwearLace', 'nightwear']);
 
 // Personagens prontos (configs completas, como um JSON salvo)
 export const CHARACTERS = {

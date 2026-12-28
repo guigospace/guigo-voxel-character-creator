@@ -38,7 +38,7 @@ import { HEAD_SPACE, hairColorFn, trim } from '../head.js';
  * @property {'basic' | 'detailed' | 'player'} [tier] nível de detalhe (padrão 'basic'): 'detailed' = versão para NPCs com
  *   `detail: 'detailed'`; 'player' = exclusiva do jogador e de personagens importantes (não pode ter `random`).
  *   O jogador pode usar peças de qualquer nível
- * @property {'modern'} [theme] tema da peça (os menus podem agrupar por ele): 'modern' = mundo moderno
+ * @property {'modern' | 'underwear'} [theme] tema da peça (os menus podem agrupar por ele): 'modern' = mundo moderno; 'underwear' = roupas íntimas
  * @property {string} [upgradeOf] id da peça mais simples (do mesmo encaixe) de que esta é a versão melhor
  * @property {boolean} [menu] false = não aparece nos menus (ex.: bocas que só as expressões usam)
  */
@@ -106,7 +106,7 @@ import { HEAD_SPACE, hairColorFn, trim } from '../head.js';
 /**
  * Acessório de cabeça (orelhas, chifres, barba…): voxels no modelo do cabelo, em coordenadas locais da
  * cabeça; entram na vizinhança 26 e são cortados pelos chapéus como o cabelo.
- * @typedef {PartBase & { draw: (ctx: HeadDrawContext) => void, paired?: boolean, layer?: number }} HeadAccessoryPart
+ * @typedef {PartBase & { draw: (ctx: HeadDrawContext & { muzzle?: ((x: number, y: number) => number) | null }) => void, paired?: boolean, layer?: number, fitsMuzzle?: boolean }} HeadAccessoryPart
  *   paired: draw é chamado duas vezes, side = -1 e depois +1; layer: ordem de pintura (maior pinta por cima; padrão 0)
  */
 /**

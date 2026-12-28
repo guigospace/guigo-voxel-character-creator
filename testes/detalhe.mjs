@@ -36,14 +36,14 @@ if (!isMainThread) {
   const E = Object.fromEntries(['hair', 'headwear', 'top', 'bottom', 'shoes', 'gloves', 'wings', 'tail', 'cape', 'bodyAccessory', 'animalHead'].map((s) => [s, extras(s)]));
   const vez = (slot, i) => E[slot][i % E[slot].length];
   const basicaDe = (bottom) => { const s = P.getPart('bottom', bottom).style.skirt; return !s ? 'pants' : s[1] > 0.6 ? 'longSkirt' : 'shortSkirt'; };
-  for (const [height, width] of CORPOS.slice(0, 2)) for (let i = 0; i < 20; i++) {
+  for (const [height, width] of CORPOS.slice(0, 2)) for (let i = 0; i < 26; i++) {
     const corpo = { ...P.DEFAULT_CONFIG, height, width }, bottom = vez('bottom', i), grupo = `extra ${i} ${height}/${width}`;
     const so = height === 'medium' ? null : PRINCIPAIS;
     casos.push({ grupo, tier: 'basic', so, cfg: { ...corpo, hair: 'short', headwear: 'none', top: 'tunic', bottom: basicaDe(bottom), shoes: 'boots', gloves: 'leather', accessories: ['cape', 'catTail', 'fairyWings'] } });
     const cfg = { ...corpo, hair: vez('hair', i), headwear: 'none', top: vez('top', i), bottom, shoes: vez('shoes', i + 5), gloves: vez('gloves', i),
       accessories: [vez('cape', i), vez('tail', i), vez('wings', i), ...(i % 2 && i < 8 ? [] : [vez('bodyAccessory', i)])] };
     casos.push({ grupo, tier: `[${[cfg.hair, cfg.top, cfg.bottom, cfg.shoes, cfg.gloves, ...cfg.accessories].join(' ')}]`, so, cfg });
-    if (height === 'medium') casos.push({ grupo, tier: `[${vez('animalHead', i)}]`, so: PRINCIPAIS, cfg: { ...corpo, hair: 'bald', headwear: 'none', top: 'tunic', bottom: basicaDe(bottom), shoes: 'boots', gloves: 'leather', animalHead: vez('animalHead', i), accessories: [P.ANIMAL_TAILS[vez('animalHead', i)]] } });
+    if (height === 'medium' && i < 20) casos.push({ grupo, tier: `[${vez('animalHead', i)}]`, so: PRINCIPAIS, cfg: { ...corpo, hair: 'bald', headwear: 'none', top: 'tunic', bottom: basicaDe(bottom), shoes: 'boots', gloves: 'leather', animalHead: vez('animalHead', i), accessories: [P.ANIMAL_TAILS[vez('animalHead', i)], ['gasMask', 'faceMask', 'headset'][i % 3]] } });
   }
   if (arg('extra')) { const so = arg('extra').split(','); casos.splice(0, casos.length, ...casos.filter((c) => c.grupo.startsWith('extra ') && so.includes(c.grupo.split(' ')[1]))); }
   const LOTE = 7, lotesDe = (l) => Array.from({ length: Math.ceil(l.length / LOTE) }, (_, i) => l.slice(i * LOTE, i * LOTE + LOTE));

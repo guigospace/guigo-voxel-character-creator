@@ -390,6 +390,9 @@ orelha), `furNoseColor`, `furHornColor`. Campos **fora de `DEFAULT_CONFIG`**: co
 createCharacter({ ...DEFAULT_CONFIG, animalHead: 'fox', hair: 'bald', furColor: '4A7BD8', accessories: [ANIMAL_TAILS.fox] });
 ```
 
+Óculos, acessórios de cabeça, bocas em voxel e chapéus são levados para a frente do focinho na montagem (`overMuzzle` em `parts.js`). Um
+acessório com `fitsMuzzle: true` se molda sozinho: recebe `muzzle(x, y)`, o relevo em voxels (`null` sem cabeça de animal).
+
 `ANIMAL_TAILS` diz a cauda de cada animal (o acessório é à parte: dá para trocar ou tirar). As caudas (`src/parts/tails.js`) saem para
 trás e para baixo e nunca chegam à nuca (`npm run testar:caudas`).
 
@@ -399,7 +402,12 @@ Peças com `theme: 'modern'` (`src/parts/modern.js`): roupas, sapatos, luvas, ch
 do criador, e os conjuntos `street`, `biker`, `office`, `soldier`, `scientist`, `student`, `athlete` e `builder`. O coldre (`holster`), a
 cartucheira (`ammoBelt`) e o colete (`tacticalVest`) já existem à espera das armas de fogo.
 
-Nenhuma peça de `EXTRA_PARTS` (extras, animais e modernas) entra nos sorteios de `randomNpc`, `crowd` ou `randomConfig`.
+### Roupas íntimas
+
+Peças com `theme: 'underwear'` (`src/parts/underwear.js`) nos encaixes `top` e `bottom`, e os conjuntos `underwearBasic`, `underwearSport`,
+`underwearLace` e `nightwear`. São peças comuns: ocupam o lugar da roupa, não ficam por baixo dela.
+
+Nenhuma peça de `EXTRA_PARTS` (extras, animais, modernas e íntimas) entra nos sorteios de `randomNpc`, `crowd` ou `randomConfig`.
 
 ### Óculos e brincos
 
@@ -429,7 +437,7 @@ mesmo modelo de voxels do cabelo (`src/facewear.js`, registradas em `parts/built
 
 - `src/`: `options.js` (opções, paletas, raças, conjuntos, `normalize`, `randomConfig`), `legacyConfig.js` (leitura do formato
   antigo da configuração), `face.js` e `faceLife.js` (rosto e vida no rosto), `bust.js`, `head.js` (cabelos, acessórios, chapéus), `facewear.js` (óculos e brincos),
-  `parts/` (registro e desenhos: `detail.js` níveis de detalhe, `extraHead.js`, `extraClothes.js`, `extraFace.js`, `tails.js`, `animalHeads.js`, `modern.js`),
+  `parts/` (registro e desenhos: `detail.js` níveis de detalhe, `extraHead.js`, `extraClothes.js`, `extraFace.js`, `tails.js`, `animalHeads.js`, `modern.js`, `underwear.js`),
   `clothing.js`, `parts.js` (construtores de cada parte), `character.js` (montagem, `createCharacter`), `npc.js` (`randomNpc`, `crowd`),
   `portrait.js` (retratos), `characterCache.js` (cache por parte e clipes compartilhados), `lod.js` (`createCharacterLOD`), `animations/` (`base.js` com `clip()`, `registerClips` e os clipes básicos; `actions.js`; `weapons.js`)
   e `weapons/` (arquétipos, registro e as 10 armas básicas).

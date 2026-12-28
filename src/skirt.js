@@ -29,6 +29,8 @@ export const SKIRT_SETTINGS = {
   maxAngle: 120,
   /** passo da busca do limite (graus) */
   step: 0.5,
+  /** fecha o vão entre a cintura da saia e o tronco (false = o sino aberto de antes) */
+  closedWaist: true,
 };
 
 /**
@@ -85,6 +87,12 @@ export function skirtParts(ctx, draws) {
     }
   });
   if (draws) draws(ctx, V, 'skirt');
+  // cós: fecha o vão entre a cintura da saia e o tronco (corpo mais estreito que o sino), na cor da borda ao lado
+  const w = rows[rows.length - 1], { tx0, tx1, tz0, tz1 } = ctx, waist = resolve(ctx.R.skirt[0], ctx.cfg);
+  if (SKIRT_SETTINGS.closedWaist) for (let x = w.x0 + 1; x < w.x1 - 1; x++) for (let z = w.z0 + 1; z < w.z1 - 1; z++) {
+    if ((x >= tx0 && x < tx1 && z >= tz0 && z < tz1) || V.has(x, w.y, z)) continue;
+    V.set(x, w.y, z, V.get(x < 0 ? w.x0 : w.x1 - 1, w.y, z)?.color || waist);
+  }
   /** @type {SkirtInfo} */
   const info = { length: shape.length, len: shape.len, full: shape.full, rows: rows.map((r) => [r.y, r.x0, r.x1, r.z0, r.z1]), limits: null };
   return { part: { name: 'Saia', pos: [0, 0, 0], meshes: [meshOf(V)] }, info };

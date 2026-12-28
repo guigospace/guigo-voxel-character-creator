@@ -223,9 +223,9 @@ mdGlasses('techVisor', 'Visor tecnológico', 'player', (H, c) => {
 });
 
 // ---------------- acessórios da cabeça ----------------
-const mdHead = (id, name, tier, draw) => mdAdd('headAccessory', id, name, tier, { layer: 3, draw });
+const mdHead = (id, name, tier, draw, extra) => mdAdd('headAccessory', id, name, tier, { layer: 3, draw, ...extra });
 const mdOwn = (cfg, natural) => color(cfg.accessoryColor2 || natural);
-function mdPhones({ voxels: H, color1, cfg }, mic) {
+function mdPhones({ voxels: H, color1, cfg, muzzle }, mic) {
   const own = mdOwn(cfg, 'C0392B'); let top = 16; while (top < 20 && H.has(0, top, -1)) top++;
   let k = 0; for (const s of [-1, 1]) for (let y = 4; y < 14; y += 3) while (k < 2 && H.has(s < 0 ? -9 - k : 8 + k, y, 0)) k++;
   const X = 8 + k;
@@ -234,21 +234,41 @@ function mdPhones({ voxels: H, color1, cfg }, mic) {
     const bx = (a0, y0, z0, a1, y1, z1, c) => H.box(s < 0 ? -a1 : a0, y0, z0, s < 0 ? -a0 : a1, y1, z1, c);
     bx(X, 11, -2, X + 1, top + 1, 1, color1); bx(X, 4, -4, X + 2, 11, 3, (x, y, z) => ((y === 4 || y === 10) && (z === -4 || z === 2) ? null : darken(color1, 0.8))); bx(X + 2, 5, -3, X + 3, 10, 2, own);
   }
-  if (mic) { H.line(-X - 0.5, 4, 2, -X + 1, 2, HZ + 1, 0.6, 0.6, color1); H.box(-6, 1, HZ + 1, -3, 3, HZ + 2, darken(color1, 0.7)); }
+  if (mic) {   // com focinho, o microfone fica ao lado dele, mais à frente
+    let a = 2, d = 0; if (muzzle) { while (a < 5 && muzzle(-1 - a, 1) > 1) a++; d = Math.min(4, Math.round(muzzle(-1, 2) * 0.6)); }
+    H.line(-X - 0.5, 4, 2, -a - 4 + 0.5, 2, HZ + 1 + d, 0.6, 0.6, color1); H.box(-a - 4, 1, HZ + 1 + d, -a - 1, 3, HZ + 2 + d, darken(color1, 0.7));
+  }
 }
 mdHead('headphones', 'Fones de ouvido', 'player', (c) => mdPhones(c, false));
-mdHead('headset', 'Headset com microfone', 'player', (c) => mdPhones(c, true));
-/** Peça que cobre a boca: na frente do rosto (e do focinho não: some por baixo dele). */
+mdHead('headset', 'Headset com microfone', 'player', (c) => mdPhones(c, true), { fitsMuzzle: true });
+/** Cobre o focinho inteiro, até o nariz, com 1 voxel de pano por fora (e as laterais dos degraus). c(x, y) → cor. */
+function mdMuzzle(H, muzzle, c) {
+  const on = (x, y) => { const a = x < 0 ? -1 - x : x; return y >= 0 && (y < 4 ? a < 6 && (y > 0 || a < 5) : y < 6 && a < (y === 4 ? 3 : 2) && muzzle(x, y) > 0); };
+  for (let x = -6; x < 6; x++) for (let y = 0; y < 6; y++) if (on(x, y)) {
+    const d = muzzle(x, y), far = Math.max(d, ...[[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => (on(x + a, y + b) ? muzzle(x + a, y + b) : 0)));
+    for (let z = HZ + d; z <= HZ + far; z++) H.set(x, y, z, c(x, y, on(x, y + 1)));
+  }
+}
+/** Tiras que prendem a máscara pelos lados da cabeça. */
 const mdStrap = (H, c, ys) => { for (const s of [-1, 1]) for (const y of ys) for (let z = 0; z < HZ + 1; z++) { let k = 0; while (k < 3 && H.has(s < 0 ? -9 - k : 8 + k, y, z)) k++; if (k < 2) H.set(s < 0 ? -9 - k : 8 + k, y, z, c); } };
-mdHead('faceMask', 'Máscara de pano', 'detailed', ({ voxels: H, cfg }) => {
-  const c = mdOwn(cfg, '3B3F4A'); H.box(-6, 0, HZ, 6, 4, HZ + 1, (x, y) => (y === 0 && xcX(x) > 5 ? null : y === 3 ? darken(c, 0.8) : c)); H.box(-3, 1, HZ + 1, 3, 4, HZ + 2, c); mdStrap(H, darken(c, 0.8), [3]);
-});
-mdHead('gasMask', 'Máscara de gás', 'player', ({ voxels: H, color1, cfg }) => {
+mdHead('faceMask', 'Máscara de pano', 'detailed', ({ voxels: H, cfg, muzzle }) => {
+  const c = mdOwn(cfg, '3B3F4A');
+  if (muzzle) { mdMuzzle(H, muzzle, (x, y, in_) => (in_ ? c : darken(c, 0.8))); mdStrap(H, darken(c, 0.8), [3]); return; }
+  H.box(-6, 0, HZ, 6, 4, HZ + 1, (x, y) => (y === 0 && xcX(x) > 5 ? null : y === 3 ? darken(c, 0.8) : c)); H.box(-3, 1, HZ + 1, 3, 4, HZ + 2, c); mdStrap(H, darken(c, 0.8), [3]);
+}, { fitsMuzzle: true });
+mdHead('gasMask', 'Máscara de gás', 'player', ({ voxels: H, color1, cfg, muzzle }) => {
   const c = color1, f = mdOwn(cfg, '7D8691');
+  if (muzzle) {   // moldada ao focinho: respirador na ponta e um filtro de cada lado
+    mdMuzzle(H, muzzle, () => c);
+    const D = Math.max(...[0, 1, 2, 3].map((y) => muzzle(0, y))), z0 = HZ + 1 + D, zf = HZ + 1 + Math.floor(D / 3); let a = 3; while (a < 5 && muzzle(a, 1) > D / 2) a++;
+    H.box(-2, 0, z0, 2, 3, z0 + 2, (x, y) => (y & 1 ? darken(c, 0.7) : f));
+    for (const s of [-1, 1]) H.box(s < 0 ? -a - 4 : a, -1, zf, s < 0 ? -a : a + 4, 3, zf + 3, (x, y, z) => (z === zf + 2 ? f : darken(f, 0.7)));
+    mdStrap(H, darken(c, 0.7), [3]); return;
+  }
   H.box(-6, 0, HZ, 6, 4, HZ + 2, (x, y, z) => (xcX(x) > 5 && (y === 0 || z > HZ) ? null : c)); H.box(-2, 0, HZ + 2, 2, 4, HZ + 4, (x, y) => (y & 1 ? darken(c, 0.7) : f));
   for (const s of [-1, 1]) H.box(s < 0 ? -8 : 4, -1, HZ + 1, s < 0 ? -4 : 8, 3, HZ + 4, (x, y, z) => (z === HZ + 3 ? f : darken(f, 0.7)));   // filtros
   mdStrap(H, darken(c, 0.7), [3]);
-});
+}, { fitsMuzzle: true });
 
 // ---------------- acessórios do corpo ----------------
 const mdBody = (id, name, tier, draw) => mdAdd('bodyAccessory', id, name, tier, { draw: ({ voxels: T, ...c }) => draw(T, c.torso, c) });

@@ -280,6 +280,30 @@ export function headDrawContext(ctx, H, { side, colorKeys = ['accessoryColor', '
   if (side) o.side = side;
   return /** @type {any} */ (lazyColors(o, ctx.cfg, colorKeys[0], colorKeys[1]));
 }
+/**
+ * Focinho: leva para a frente dele as células novas de uma peça que ficariam enterradas (z >= HZ), fechando os degraus.
+ * @param {Voxels} H
+ * @param {Map<string, any>} before células de antes da peça
+ * @param {(x: number, y: number) => number} depth relevo do focinho
+ * @param {number} [yMin] abaixo disso a peça fica atrás do focinho (aro de baixo dos óculos)
+ */
+function overMuzzle(H, before, depth, yMin = 0) {
+  const cols = new Map();
+  for (const [k, e] of H.cells) if (e.z >= HZ && e.y >= yMin && e.y < 16 && e.x >= -8 && e.x < 8 && before.get(k) !== e) { const c = e.x + ',' + e.y; if (!cols.has(c)) cols.set(c, []); cols.get(c).push([k, e]); }
+  const moves = [];
+  for (const cells of cols.values()) {
+    const { x, y } = cells[0][1], d = depth(x, y);
+    const near = Math.max(d, ...[[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => (cols.has((x + a) + ',' + (y + b)) ? depth(x + a, y + b) : 0)));
+    if (near) moves.push({ cells, d, near });
+  }
+  for (const { cells } of moves) for (const [k] of cells) H.cells.delete(k);
+  for (const { cells, d, near } of moves) {
+    cells.sort((a, b) => a[1].z - b[1].z);
+    const { x, y, z, color: c } = cells[0][1];
+    for (let q = z + d; q < z + near; q++) H.set(x, y, q, c);
+    for (const [, e] of cells) H.set(e.x, e.y, e.z + d, e.color);
+  }
+}
 export function hairMesh(ctx) {
   const { cfg } = ctx;
   const H = new Voxels();
@@ -291,20 +315,26 @@ export function hairMesh(ctx) {
   partOrFallback('hair', cfg.hair).draw(headDrawContext(ctx, H, { colorKeys: ['hairColor', 'hairColor2'] }));
   hairStreak(H, cfg);
   if (animal && animal.draw) animal.draw(/** @type {any} */ ({ ...headDrawContext(ctx, H), animal: A }));
+  // `muzzle`: relevo do focinho, para as peças que se moldam a ele (as outras são levadas para a frente dele)
+  const depth = animal && animalDepth(animal);
+  const over = (draw, yMin) => { const old = depth && new Map(H.cells); draw(); if (depth) overMuzzle(H, old, depth, yMin); };
   for (const d of chosenAccessories(cfg, 'headAccessory')) {
-    for (const side of d.paired ? [-1, 1] : [undefined]) d.draw(headDrawContext(ctx, H, { side }));
+    for (const side of d.paired ? [-1, 1] : [undefined]) {
+      const draw = () => d.draw(/** @type {any} */ ({ ...headDrawContext(ctx, H, { side }), muzzle: depth }));
+      if (d.fitsMuzzle) draw(); else over(draw);
+    }
   }
   const mouth = partOrFallback('mouth', cfg.mouth);
-  if (mouth.drawHead && mouth.id === cfg.mouth) mouth.drawHead(headDrawContext(ctx, H));
+  if (mouth.drawHead && mouth.id === cfg.mouth) over(() => mouth.drawHead(headDrawContext(ctx, H)));
   const glasses = partOrFallback('glasses', cfg.glasses), earrings = partOrFallback('earrings', cfg.earrings);
   const wear = (glasses && glasses.id !== 'none') || (earrings && earrings.id !== 'none');
   const beforeHat = wear ? new Map(H.cells) : null;
-  partOrFallback('headwear', cfg.headwear).draw(headDrawContext(ctx, H, { colorKeys: ['headwearColor1', 'headwearColor2'] }));
+  over(() => partOrFallback('headwear', cfg.headwear).draw(headDrawContext(ctx, H, { colorKeys: ['headwearColor1', 'headwearColor2'] })));
   if (wear) {
     // óculos e brincos (depois do chapéu): os voxels do chapéu têm prioridade e voltam ao lugar no fim
     const hat = [...H.cells].filter(([k, e]) => beforeHat.get(k) !== e);
     const w = { ...ctx, cfg: { ...cfg, glassesColor: cfg.glassesColor || GLASSES_DEFAULT_COLOR, earringsColor: cfg.earringsColor || EARRINGS_DEFAULT_COLOR } };
-    glasses.draw(headDrawContext(w, H, { colorKeys: ['glassesColor', 'glassesColor'] }));
+    over(() => glasses.draw(headDrawContext(w, H, { colorKeys: ['glassesColor', 'glassesColor'] })), 7);
     for (const side of earrings.paired ? [-1, 1] : [undefined]) earrings.draw(headDrawContext(w, H, { side, colorKeys: ['earringsColor', 'earringsColor'] }));
     for (const [k, e] of hat) H.cells.set(k, e);
   }

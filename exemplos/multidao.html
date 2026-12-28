@@ -3517,7 +3517,9 @@ const OPTIONS = {
     ['rogue', 'Ladino'], ['dress', 'Vestido'], ['barbarian', 'Bárbaro'], ['cleric', 'Clérigo'], ['noble', 'Nobre'], ['hunter', 'Caçador'], ['gothic', 'Gótica'],
     ['adventurerDetailed', 'Aventureira detalhada'], ['mageDetailed', 'Mago detalhado'], ['adventurerPlayer', 'Aventureira completa'], ['magePlayer', 'Mago completo'],
     // mundo moderno
-    ['street', 'Urbano'], ['biker', 'Motoqueiro'], ['office', 'Executivo'], ['soldier', 'Soldado'], ['scientist', 'Cientista'], ['student', 'Estudante'], ['athlete', 'Esportista'], ['builder', 'Construção']],
+    ['street', 'Urbano'], ['biker', 'Motoqueiro'], ['office', 'Executivo'], ['soldier', 'Soldado'], ['scientist', 'Cientista'], ['student', 'Estudante'], ['athlete', 'Esportista'], ['builder', 'Construção'],
+    // roupas íntimas
+    ['underwearBasic', 'Íntima básica'], ['underwearSport', 'Íntima esportiva'], ['underwearLace', 'Íntima de renda'], ['nightwear', 'Camisola']],
   heights: [['short', 'Baixa'], ['medium', 'Média'], ['tall', 'Alta']],
   widths: [['narrow', 'Estreita'], ['medium', 'Média'], ['wide', 'Larga']],
   busts: [['small', 'Pequeno'], ['medium', 'Médio'], ['large', 'Grande']],
@@ -3557,6 +3559,11 @@ const OUTFITS = {
   student: { P: '2F4F8F', Q: 'A8282C', top: ['sailor', 'P', 'Q'], bottom: ['schoolSkirt', 'P', 'C0392B'], shoes: ['highTops', '2B2B33'], gloves: ['none'], headwear: ['none'], theme: 'modern' },
   athlete: { P: '1F6F6A', Q: 'F2F1EC', top: ['trackJacket', 'P', 'Q'], bottom: ['trackPants', '2B2B33', 'Q'], shoes: ['sneakers', 'D9742C'], gloves: ['none'], headwear: ['none'], theme: 'modern' },
   builder: { P: 'B5482A', Q: '2B2B33', top: ['plaidShirt', 'P', 'Q'], bottom: ['cargoPants', '8A6E48', '4A3324'], shoes: ['laceBoots', '8B5A2B'], gloves: ['leather', 'C9A15A'], headwear: ['hardHat', 'E8B923', '3A3D44'], theme: 'modern' },
+  // roupas íntimas (parts/underwear.js)
+  underwearBasic: { P: 'F2F1EC', Q: '3E5F8A', top: ['undershirt', 'P', 'Q'], bottom: ['boxers', 'Q', 'P'], shoes: ['barefoot', 'P'], gloves: ['none'], headwear: ['none'], theme: 'underwear' },
+  underwearSport: { P: '3B3F4A', Q: '59A7A0', top: ['sportsBra', 'P', 'Q'], bottom: ['boxers', 'P', 'Q'], shoes: ['barefoot', 'P'], gloves: ['none'], headwear: ['none'], theme: 'underwear' },
+  underwearLace: { P: '7A2F45', Q: 'F2D6D9', top: ['laceBra', 'P', 'Q'], bottom: ['lacePanties', 'P', 'Q'], shoes: ['barefoot', 'P'], gloves: ['none'], headwear: ['none'], theme: 'underwear' },
+  nightwear: { P: 'B9C7E8', Q: 'F2F1EC', top: ['camisole', 'P', 'Q'], bottom: ['bloomers', 'Q', 'P'], shoes: ['slippers', 'P'], gloves: ['none'], headwear: ['none'], theme: 'underwear' },
 };
 /**
  * A versão de um conjunto num nível de detalhe, ou o próprio se não houver.
@@ -3648,7 +3655,8 @@ function measurements(cfg) {
 // opções novas que ficam fora dos sorteios (randomConfig, NPCs): sementes já usadas continuam dando o mesmo personagem.
 // Nas peças, quem decide é o campo `random` de cada definição (randomOptions); esta lista vale para os conjuntos.
 const EXCLUDED_FROM_RANDOM = new Set(['voluminous', 'cross', 'wide', 'gothic', 'adventurerDetailed', 'mageDetailed', 'adventurerPlayer', 'magePlayer',
-  'street', 'biker', 'office', 'soldier', 'scientist', 'student', 'athlete', 'builder']);
+  'street', 'biker', 'office', 'soldier', 'scientist', 'student', 'athlete', 'builder',
+  'underwearBasic', 'underwearSport', 'underwearLace', 'nightwear']);
 
 // Personagens prontos (configs completas, como um JSON salvo)
 const CHARACTERS = {
@@ -4700,6 +4708,8 @@ const SKIRT_SETTINGS = {
   maxAngle: 120,
   /** passo da busca do limite (graus) */
   step: 0.5,
+  /** fecha o vão entre a cintura da saia e o tronco (false = o sino aberto de antes) */
+  closedWaist: true,
 };
 
 /**
@@ -4756,6 +4766,12 @@ function skirtParts(ctx, draws) {
     }
   });
   if (draws) draws(ctx, V, 'skirt');
+  // cós: fecha o vão entre a cintura da saia e o tronco (corpo mais estreito que o sino), na cor da borda ao lado
+  const w = rows[rows.length - 1], { tx0, tx1, tz0, tz1 } = ctx, waist = resolve(ctx.R.skirt[0], ctx.cfg);
+  if (SKIRT_SETTINGS.closedWaist) for (let x = w.x0 + 1; x < w.x1 - 1; x++) for (let z = w.z0 + 1; z < w.z1 - 1; z++) {
+    if ((x >= tx0 && x < tx1 && z >= tz0 && z < tz1) || V.has(x, w.y, z)) continue;
+    V.set(x, w.y, z, V.get(x < 0 ? w.x0 : w.x1 - 1, w.y, z)?.color || waist);
+  }
   /** @type {SkirtInfo} */
   const info = { length: shape.length, len: shape.len, full: shape.full, rows: rows.map((r) => [r.y, r.x0, r.x1, r.z0, r.z1]), limits: null };
   return { part: { name: 'Saia', pos: [0, 0, 0], meshes: [meshOf(V)] }, info };
@@ -4962,7 +4978,7 @@ function limitLegs(clip, character) {
  * @property {'basic' | 'detailed' | 'player'} [tier] nível de detalhe (padrão 'basic'): 'detailed' = versão para NPCs com
  *   `detail: 'detailed'`; 'player' = exclusiva do jogador e de personagens importantes (não pode ter `random`).
  *   O jogador pode usar peças de qualquer nível
- * @property {'modern'} [theme] tema da peça (os menus podem agrupar por ele): 'modern' = mundo moderno
+ * @property {'modern' | 'underwear'} [theme] tema da peça (os menus podem agrupar por ele): 'modern' = mundo moderno; 'underwear' = roupas íntimas
  * @property {string} [upgradeOf] id da peça mais simples (do mesmo encaixe) de que esta é a versão melhor
  * @property {boolean} [menu] false = não aparece nos menus (ex.: bocas que só as expressões usam)
  */
@@ -5030,7 +5046,7 @@ function limitLegs(clip, character) {
 /**
  * Acessório de cabeça (orelhas, chifres, barba…): voxels no modelo do cabelo, em coordenadas locais da
  * cabeça; entram na vizinhança 26 e são cortados pelos chapéus como o cabelo.
- * @typedef {PartBase & { draw: (ctx: HeadDrawContext) => void, paired?: boolean, layer?: number }} HeadAccessoryPart
+ * @typedef {PartBase & { draw: (ctx: HeadDrawContext & { muzzle?: ((x: number, y: number) => number) | null }) => void, paired?: boolean, layer?: number, fitsMuzzle?: boolean }} HeadAccessoryPart
  *   paired: draw é chamado duas vezes, side = -1 e depois +1; layer: ordem de pintura (maior pinta por cima; padrão 0)
  */
 /**
@@ -7036,9 +7052,9 @@ mdGlasses('techVisor', 'Visor tecnológico', 'player', (H, c) => {
 });
 
 // ---------------- acessórios da cabeça ----------------
-const mdHead = (id, name, tier, draw) => mdAdd('headAccessory', id, name, tier, { layer: 3, draw });
+const mdHead = (id, name, tier, draw, extra) => mdAdd('headAccessory', id, name, tier, { layer: 3, draw, ...extra });
 const mdOwn = (cfg, natural) => color(cfg.accessoryColor2 || natural);
-function mdPhones({ voxels: H, color1, cfg }, mic) {
+function mdPhones({ voxels: H, color1, cfg, muzzle }, mic) {
   const own = mdOwn(cfg, 'C0392B'); let top = 16; while (top < 20 && H.has(0, top, -1)) top++;
   let k = 0; for (const s of [-1, 1]) for (let y = 4; y < 14; y += 3) while (k < 2 && H.has(s < 0 ? -9 - k : 8 + k, y, 0)) k++;
   const X = 8 + k;
@@ -7047,21 +7063,41 @@ function mdPhones({ voxels: H, color1, cfg }, mic) {
     const bx = (a0, y0, z0, a1, y1, z1, c) => H.box(s < 0 ? -a1 : a0, y0, z0, s < 0 ? -a0 : a1, y1, z1, c);
     bx(X, 11, -2, X + 1, top + 1, 1, color1); bx(X, 4, -4, X + 2, 11, 3, (x, y, z) => ((y === 4 || y === 10) && (z === -4 || z === 2) ? null : darken(color1, 0.8))); bx(X + 2, 5, -3, X + 3, 10, 2, own);
   }
-  if (mic) { H.line(-X - 0.5, 4, 2, -X + 1, 2, HZ + 1, 0.6, 0.6, color1); H.box(-6, 1, HZ + 1, -3, 3, HZ + 2, darken(color1, 0.7)); }
+  if (mic) {   // com focinho, o microfone fica ao lado dele, mais à frente
+    let a = 2, d = 0; if (muzzle) { while (a < 5 && muzzle(-1 - a, 1) > 1) a++; d = Math.min(4, Math.round(muzzle(-1, 2) * 0.6)); }
+    H.line(-X - 0.5, 4, 2, -a - 4 + 0.5, 2, HZ + 1 + d, 0.6, 0.6, color1); H.box(-a - 4, 1, HZ + 1 + d, -a - 1, 3, HZ + 2 + d, darken(color1, 0.7));
+  }
 }
 mdHead('headphones', 'Fones de ouvido', 'player', (c) => mdPhones(c, false));
-mdHead('headset', 'Headset com microfone', 'player', (c) => mdPhones(c, true));
-/** Peça que cobre a boca: na frente do rosto (e do focinho não: some por baixo dele). */
+mdHead('headset', 'Headset com microfone', 'player', (c) => mdPhones(c, true), { fitsMuzzle: true });
+/** Cobre o focinho inteiro, até o nariz, com 1 voxel de pano por fora (e as laterais dos degraus). c(x, y) → cor. */
+function mdMuzzle(H, muzzle, c) {
+  const on = (x, y) => { const a = x < 0 ? -1 - x : x; return y >= 0 && (y < 4 ? a < 6 && (y > 0 || a < 5) : y < 6 && a < (y === 4 ? 3 : 2) && muzzle(x, y) > 0); };
+  for (let x = -6; x < 6; x++) for (let y = 0; y < 6; y++) if (on(x, y)) {
+    const d = muzzle(x, y), far = Math.max(d, ...[[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => (on(x + a, y + b) ? muzzle(x + a, y + b) : 0)));
+    for (let z = HZ + d; z <= HZ + far; z++) H.set(x, y, z, c(x, y, on(x, y + 1)));
+  }
+}
+/** Tiras que prendem a máscara pelos lados da cabeça. */
 const mdStrap = (H, c, ys) => { for (const s of [-1, 1]) for (const y of ys) for (let z = 0; z < HZ + 1; z++) { let k = 0; while (k < 3 && H.has(s < 0 ? -9 - k : 8 + k, y, z)) k++; if (k < 2) H.set(s < 0 ? -9 - k : 8 + k, y, z, c); } };
-mdHead('faceMask', 'Máscara de pano', 'detailed', ({ voxels: H, cfg }) => {
-  const c = mdOwn(cfg, '3B3F4A'); H.box(-6, 0, HZ, 6, 4, HZ + 1, (x, y) => (y === 0 && xcX(x) > 5 ? null : y === 3 ? darken(c, 0.8) : c)); H.box(-3, 1, HZ + 1, 3, 4, HZ + 2, c); mdStrap(H, darken(c, 0.8), [3]);
-});
-mdHead('gasMask', 'Máscara de gás', 'player', ({ voxels: H, color1, cfg }) => {
+mdHead('faceMask', 'Máscara de pano', 'detailed', ({ voxels: H, cfg, muzzle }) => {
+  const c = mdOwn(cfg, '3B3F4A');
+  if (muzzle) { mdMuzzle(H, muzzle, (x, y, in_) => (in_ ? c : darken(c, 0.8))); mdStrap(H, darken(c, 0.8), [3]); return; }
+  H.box(-6, 0, HZ, 6, 4, HZ + 1, (x, y) => (y === 0 && xcX(x) > 5 ? null : y === 3 ? darken(c, 0.8) : c)); H.box(-3, 1, HZ + 1, 3, 4, HZ + 2, c); mdStrap(H, darken(c, 0.8), [3]);
+}, { fitsMuzzle: true });
+mdHead('gasMask', 'Máscara de gás', 'player', ({ voxels: H, color1, cfg, muzzle }) => {
   const c = color1, f = mdOwn(cfg, '7D8691');
+  if (muzzle) {   // moldada ao focinho: respirador na ponta e um filtro de cada lado
+    mdMuzzle(H, muzzle, () => c);
+    const D = Math.max(...[0, 1, 2, 3].map((y) => muzzle(0, y))), z0 = HZ + 1 + D, zf = HZ + 1 + Math.floor(D / 3); let a = 3; while (a < 5 && muzzle(a, 1) > D / 2) a++;
+    H.box(-2, 0, z0, 2, 3, z0 + 2, (x, y) => (y & 1 ? darken(c, 0.7) : f));
+    for (const s of [-1, 1]) H.box(s < 0 ? -a - 4 : a, -1, zf, s < 0 ? -a : a + 4, 3, zf + 3, (x, y, z) => (z === zf + 2 ? f : darken(f, 0.7)));
+    mdStrap(H, darken(c, 0.7), [3]); return;
+  }
   H.box(-6, 0, HZ, 6, 4, HZ + 2, (x, y, z) => (xcX(x) > 5 && (y === 0 || z > HZ) ? null : c)); H.box(-2, 0, HZ + 2, 2, 4, HZ + 4, (x, y) => (y & 1 ? darken(c, 0.7) : f));
   for (const s of [-1, 1]) H.box(s < 0 ? -8 : 4, -1, HZ + 1, s < 0 ? -4 : 8, 3, HZ + 4, (x, y, z) => (z === HZ + 3 ? f : darken(f, 0.7)));   // filtros
   mdStrap(H, darken(c, 0.7), [3]);
-});
+}, { fitsMuzzle: true });
 
 // ---------------- acessórios do corpo ----------------
 const mdBody = (id, name, tier, draw) => mdAdd('bodyAccessory', id, name, tier, { draw: ({ voxels: T, ...c }) => draw(T, c.torso, c) });
@@ -7100,6 +7136,102 @@ mdBody('electricGuitar', 'Guitarra nas costas', 'player', (T, t, { cfg }) => {
   const body = ['..##..##', '.###.###', '.#######', '..#####.', '..#####.', '.######.', '########', '.######.'];
   body.forEach((row, i) => [...row].forEach((ch, j) => { if (ch === '#') T.box(-4 + j, 7 - i, z, -3 + j, 8 - i, z + 2, i > 2 && i < 6 && j > 2 && j < 5 ? w : c); }));
   for (let i = 0; i < t.tL - 3; i++) T.box(0, 5 + i, z - 1, 2, 6 + i, z + 1, i > t.tL - 7 ? c : i % 3 === 0 ? color(MD_STEEL) : color('6B4423'));
+});
+
+// parts/underwear.js — roupas de baixo (tema 'underwear': grupo próprio no criador).
+//
+// São peças comuns dos encaixes `top` e `bottom`, opacas e simples: pintura sobre a pele e um destaque por peça.
+// Nunca entram em sorteios. A peça de baixo só pinta o quadril quando a de cima deixa a barriga à mostra.
+
+const uwAdd = (slot, id, name, tier, style, draws) => exAdd(slot, { id, name, tier, theme: 'underwear', style,
+  draw(c) { const f = draws[c.region]; if (f && c.voxels.cells.size) f(c.voxels, dtBounds(c.voxels), c, c.torso); } });
+const uwBack = (cfg) => (xcCape(cfg) ? 0 : 1);   // com capa, sem folga atrás: a peça não atravessa o pano
+const uwIn = (t, x) => x >= t.tx0 && x < t.tx1;   // só o tronco, sem os ombros
+
+// ---------------- parte de cima ----------------
+/** Faixa do peito com alças: rows acima do busto, largura das alças e cores. */
+const uwBra = (T, t, { top = 0, strap = [2.5, 3.5], paint }) => {
+  const y0 = Math.max(3, t.tL - 10), y1 = t.tL - 2 + top;
+  T.paint((x, y, z) => {
+    if (!uwIn(t, x) || y < y0 || y >= t.tL) return null;
+    const a = xcX(x), front = z === t.tz1 - 1;
+    if (y < y1) return front || y < y0 + 4 || (a > strap[0] && a <= strap[1]) ? paint(a, y - y0, y1 - 1 - y, front) : null;   // atrás, só a faixa e as alças
+    return a > strap[0] && a <= strap[1] ? paint(a, 99, 0, front) : null;
+  });
+};
+const uwBow = (T, y, z, c) => T.box(-2, y, z, 2, y + 1, z + 1, (x) => (xcX(x) < 1 ? darken(c, 0.75) : c));
+uwAdd('top', 'bra', 'Sutiã', 'detailed', { shirt: 'skin', sleeves: 'none' }, {
+  torso(T, b, { color1 }, t) { const dk = darken(color1, 0.82); uwBra(T, t, { paint: (a, up, down, front) => (up === 0 || (front && a < 1) ? dk : color1) }); },
+});
+uwAdd('top', 'laceBra', 'Sutiã de renda', 'player', { shirt: 'skin', sleeves: 'none' }, {
+  torso(T, b, { color1, color2, cfg }, t) {
+    uwBra(T, t, { paint: (a, up, down, front) => (up === 0 || (front && down === 0 && up !== 99) ? (Math.floor(a) & 1 ? color2 : mix(color1, color2, 0.5)) : up === 1 && Math.floor(a) & 1 ? mix(color1, color2, 0.5) : color1) });
+    if (!cfg.breasts) uwBow(T, Math.max(3, t.tL - 10), t.tz1, color2);
+  },
+});
+uwAdd('top', 'sportsBra', 'Top esportivo', 'detailed', { shirt: 'skin', sleeves: 'none' }, {
+  torso(T, b, { color1, color2 }, t) { uwBra(T, t, { top: 1, strap: [1.5, 4], paint: (a, up) => (up < 2 ? color2 : color1) }); },
+});
+uwAdd('top', 'undershirt', 'Regata de baixo', 'detailed', { shirt: 'S1', sleeves: 'none' }, {
+  torso(T, b, { color1, skin }, t) {   // canelada, com cavas
+    T.paint((x, y, z) => { if (!uwIn(t, x) || y >= t.tL) return null; const a = xcX(x); return (y >= t.tL - 2 && a > 4) || (y === t.tL - 1 && a < 2) ? skin : y === 0 ? darken(color1, 0.82) : (x + 40) % 2 && z >= t.tz1 - 1 ? darken(color1, 0.93) : color1; });
+  },
+});
+uwAdd('top', 'camisole', 'Camisola de alcinha', 'player', { shirt: 'S1', sleeves: 'none' }, {
+  torso(T, b, { color1, color2, skin }, t) {
+    T.paint((x, y) => { if (!uwIn(t, x) || y >= t.tL) return null; const a = xcX(x); return y >= t.tL - 2 ? (a > 2.5 && a < 4 ? color1 : skin) : y === t.tL - 3 ? (Math.floor(a) & 1 ? color2 : mix(color1, color2, 0.5)) : color1; });
+  },
+  leg(V, b, { color1, color2, side, cfg }) {   // barra solta sobre a coxa, com renda na ponta
+    if (getPart('bottom', cfg.bottom)?.style?.skirt) return;
+    const y0 = Math.round(b.y0 * 0.32);
+    V.box(b.x0 - (side < 0 ? 1 : 0), y0, b.z0 - uwBack(cfg), b.x1 + (side > 0 ? 1 : 0), 0, b.z1, (x, y, z) => (x >= b.x0 && x < b.x1 && z >= b.z0 && z < b.z1 - 1 ? null : y === y0 ? ((x + z + 80) & 1 ? color2 : mix(color1, color2, 0.5)) : color1));
+  },
+});
+uwAdd('top', 'thermalShirt', 'Camisa térmica', 'detailed', { shirt: 'S1', sleeves: 'long', sleeve: 'S1' }, {
+  torso(T, b, { color1 }, t) { T.paint((x, y, z) => (y === t.tL - 1 && xcX(x) < 3 ? darken(color1, 0.8) : z === t.tz1 - 1 && xcX(x) < 1 && y > t.tL - 7 && y < t.tL ? (y & 1 ? dtLight(color1, 0.4) : darken(color1, 0.85)) : null)); },
+  forearm(F, b, { color1 }) { F.paint((x, y) => (y === b.y0 + 3 ? darken(color1, 0.8) : null)); },
+});
+
+// ---------------- parte de baixo ----------------
+/** Quadril: três fileiras do tronco e o fundo entre as pernas. waist = cor do elástico. */
+const uwHips = (T, t, cfg, c, waist, low = -2) => {
+  if (getPart('top', cfg.top)?.style?.shirt === 'skin') T.paint((x, y) => (uwIn(t, x) && y >= 0 && y < 3 ? (y === 2 ? waist : c) : null));
+  T.box(-1, low, t.tz0 + 1, 1, 0, t.tz1 - 1, darken(c, 0.88));
+};
+/** Peça curta: cobre as fileiras de cima da perna; cut = quanto a cava sobe para o lado de fora. */
+const uwBrief = (id, name, tier, rows, cut, hem, waist) => uwAdd('bottom', id, name, tier, { pants: 'skin' }, {
+  torso(T, b, c, t) { uwHips(T, t, c.cfg, c.color1, waist(c)); if (id === 'lacePanties' && getPart('top', c.cfg.top)?.style?.shirt === 'skin') uwBow(T, 2, t.tz1, c.color2); },
+  leg(V, b, c) { V.paint((x, y) => { const low = -rows + (cut ? Math.floor((c.side < 0 ? b.x1 - 1 - x : x - b.x0) * cut) : 0); return y < low ? null : y === low ? hem(c, x) : c.color1; }); },
+});
+uwBrief('briefs', 'Cueca slip', 'detailed', 3, 0.4, (c) => c.color2, (c) => c.color2);
+uwBrief('panties', 'Calcinha', 'detailed', 3, 0.4, (c) => darken(c.color1, 0.82), (c) => darken(c.color1, 0.82));
+uwBrief('lacePanties', 'Calcinha de renda', 'player', 4, 0.4, (c, x) => (x & 1 ? c.color2 : mix(c.color1, c.color2, 0.5)), (c) => mix(c.color1, c.color2, 0.5));
+uwAdd('bottom', 'boxers', 'Cueca boxer', 'detailed', { pants: 'I1', pantsLength: 0.34 }, {
+  torso(T, b, c, t) { uwHips(T, t, c.cfg, c.color1, c.color2); },
+  leg(V, b, { color1 }) { const y0 = Math.ceil(b.y0 * 0.34); V.paint((x, y) => (y < y0 ? null : y === y0 ? darken(color1, 0.75) : color1)); },
+});
+uwAdd('bottom', 'heartBoxers', 'Samba-canção de corações', 'player', { pants: 'I1', pantsLength: 0.42 }, {
+  torso(T, b, c, t) { uwHips(T, t, c.cfg, c.color1, darken(c.color1, 0.85)); },
+  leg(V, b, { color1, color2, side, cfg }) {
+    const y0 = Math.round(b.y0 * 0.42), heart = ['#.#', '###', '.#.'], hx = Math.floor((b.x0 + b.x1 - 3) / 2), hy = y0 + (side > 0 ? 6 : 4);
+    V.box(b.x0 - (side < 0 ? 1 : 0), y0, b.z0 - uwBack(cfg), b.x1 + (side > 0 ? 1 : 0), 0, b.z1, (x, y, z) => (y === y0 ? darken(color1, 0.85)
+      : (z === b.z1 - 1 || z === b.z0 - 1) && heart[hy - y] && heart[hy - y][x - hx] === '#' ? color2 : color1));   // soltinha, um coração por perna
+  },
+});
+uwAdd('bottom', 'bloomers', 'Calçola antiga', 'player', { pants: 'skin' }, {
+  torso(T, b, c, t) { uwHips(T, t, c.cfg, c.color1, c.color2); },
+  leg(V, b, { color1, color2, side, cfg }) {   // bufante, com fita e babado
+    const y0 = Math.round(b.y0 * 0.5);
+    V.box(b.x0 - (side < 0 ? 1 : 0), y0, b.z0 - uwBack(cfg), b.x1 + (side > 0 ? 1 : 0), 0, b.z1, (x, y, z) => (y === y0 + 1 ? color2 : y === y0 && (x + z + 80) % 2 ? null : (x + z + 80) % 3 === 0 ? darken(color1, 0.9) : color1));
+  },
+});
+uwAdd('bottom', 'longJohns', 'Ceroula', 'detailed', { pants: 'I1' }, {
+  torso(T, b, c, t) { uwHips(T, t, c.cfg, c.color1, darken(c.color1, 0.8)); },
+  leg(V, b, { color1 }) { V.paint((x, y, z) => (y === b.y0 + 3 || y === b.y0 + 4 ? darken(color1, 0.8) : null)); },
+});
+uwAdd('bottom', 'tights', 'Meia-calça', 'detailed', { pants: 'I1' }, {
+  torso(T, b, c, t) { uwHips(T, t, c.cfg, c.color1, darken(c.color1, 0.7)); },
+  leg(V, b, { color1 }) { const m = (b.x0 + b.x1) >> 1; V.paint((x, y, z) => (z >= b.z1 - 2 && x === m && y > b.y0 + 3 ? dtLight(color1, 0.12) : color1)); },
 });
 
 // parts/builtin.js — registra as peças do pacote pelo mesmo caminho das peças personalizadas.
@@ -9582,6 +9714,30 @@ function headDrawContext(ctx, H, { side, colorKeys = ['accessoryColor', 'accesso
   if (side) o.side = side;
   return /** @type {any} */ (lazyColors(o, ctx.cfg, colorKeys[0], colorKeys[1]));
 }
+/**
+ * Focinho: leva para a frente dele as células novas de uma peça que ficariam enterradas (z >= HZ), fechando os degraus.
+ * @param {Voxels} H
+ * @param {Map<string, any>} before células de antes da peça
+ * @param {(x: number, y: number) => number} depth relevo do focinho
+ * @param {number} [yMin] abaixo disso a peça fica atrás do focinho (aro de baixo dos óculos)
+ */
+function overMuzzle(H, before, depth, yMin = 0) {
+  const cols = new Map();
+  for (const [k, e] of H.cells) if (e.z >= HZ && e.y >= yMin && e.y < 16 && e.x >= -8 && e.x < 8 && before.get(k) !== e) { const c = e.x + ',' + e.y; if (!cols.has(c)) cols.set(c, []); cols.get(c).push([k, e]); }
+  const moves = [];
+  for (const cells of cols.values()) {
+    const { x, y } = cells[0][1], d = depth(x, y);
+    const near = Math.max(d, ...[[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => (cols.has((x + a) + ',' + (y + b)) ? depth(x + a, y + b) : 0)));
+    if (near) moves.push({ cells, d, near });
+  }
+  for (const { cells } of moves) for (const [k] of cells) H.cells.delete(k);
+  for (const { cells, d, near } of moves) {
+    cells.sort((a, b) => a[1].z - b[1].z);
+    const { x, y, z, color: c } = cells[0][1];
+    for (let q = z + d; q < z + near; q++) H.set(x, y, q, c);
+    for (const [, e] of cells) H.set(e.x, e.y, e.z + d, e.color);
+  }
+}
 function hairMesh(ctx) {
   const { cfg } = ctx;
   const H = new Voxels();
@@ -9593,20 +9749,26 @@ function hairMesh(ctx) {
   partOrFallback('hair', cfg.hair).draw(headDrawContext(ctx, H, { colorKeys: ['hairColor', 'hairColor2'] }));
   hairStreak(H, cfg);
   if (animal && animal.draw) animal.draw(/** @type {any} */ ({ ...headDrawContext(ctx, H), animal: A }));
+  // `muzzle`: relevo do focinho, para as peças que se moldam a ele (as outras são levadas para a frente dele)
+  const depth = animal && animalDepth(animal);
+  const over = (draw, yMin) => { const old = depth && new Map(H.cells); draw(); if (depth) overMuzzle(H, old, depth, yMin); };
   for (const d of chosenAccessories(cfg, 'headAccessory')) {
-    for (const side of d.paired ? [-1, 1] : [undefined]) d.draw(headDrawContext(ctx, H, { side }));
+    for (const side of d.paired ? [-1, 1] : [undefined]) {
+      const draw = () => d.draw(/** @type {any} */ ({ ...headDrawContext(ctx, H, { side }), muzzle: depth }));
+      if (d.fitsMuzzle) draw(); else over(draw);
+    }
   }
   const mouth = partOrFallback('mouth', cfg.mouth);
-  if (mouth.drawHead && mouth.id === cfg.mouth) mouth.drawHead(headDrawContext(ctx, H));
+  if (mouth.drawHead && mouth.id === cfg.mouth) over(() => mouth.drawHead(headDrawContext(ctx, H)));
   const glasses = partOrFallback('glasses', cfg.glasses), earrings = partOrFallback('earrings', cfg.earrings);
   const wear = (glasses && glasses.id !== 'none') || (earrings && earrings.id !== 'none');
   const beforeHat = wear ? new Map(H.cells) : null;
-  partOrFallback('headwear', cfg.headwear).draw(headDrawContext(ctx, H, { colorKeys: ['headwearColor1', 'headwearColor2'] }));
+  over(() => partOrFallback('headwear', cfg.headwear).draw(headDrawContext(ctx, H, { colorKeys: ['headwearColor1', 'headwearColor2'] })));
   if (wear) {
     // óculos e brincos (depois do chapéu): os voxels do chapéu têm prioridade e voltam ao lugar no fim
     const hat = [...H.cells].filter(([k, e]) => beforeHat.get(k) !== e);
     const w = { ...ctx, cfg: { ...cfg, glassesColor: cfg.glassesColor || GLASSES_DEFAULT_COLOR, earringsColor: cfg.earringsColor || EARRINGS_DEFAULT_COLOR } };
-    glasses.draw(headDrawContext(w, H, { colorKeys: ['glassesColor', 'glassesColor'] }));
+    over(() => glasses.draw(headDrawContext(w, H, { colorKeys: ['glassesColor', 'glassesColor'] })), 7);
     for (const side of earrings.paired ? [-1, 1] : [undefined]) earrings.draw(headDrawContext(w, H, { side, colorKeys: ['earringsColor', 'earringsColor'] }));
     for (const [k, e] of hat) H.cells.set(k, e);
   }

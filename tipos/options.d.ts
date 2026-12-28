@@ -470,6 +470,78 @@ export namespace OUTFITS {
         let theme_7: string;
         export { theme_7 as theme };
     }
+    namespace underwearBasic {
+        let P_23: string;
+        export { P_23 as P };
+        let Q_23: string;
+        export { Q_23 as Q };
+        let top_23: string[];
+        export { top_23 as top };
+        let bottom_23: string[];
+        export { bottom_23 as bottom };
+        let shoes_24: string[];
+        export { shoes_24 as shoes };
+        let gloves_24: string[];
+        export { gloves_24 as gloves };
+        let headwear_24: string[];
+        export { headwear_24 as headwear };
+        let theme_8: string;
+        export { theme_8 as theme };
+    }
+    namespace underwearSport {
+        let P_24: string;
+        export { P_24 as P };
+        let Q_24: string;
+        export { Q_24 as Q };
+        let top_24: string[];
+        export { top_24 as top };
+        let bottom_24: string[];
+        export { bottom_24 as bottom };
+        let shoes_25: string[];
+        export { shoes_25 as shoes };
+        let gloves_25: string[];
+        export { gloves_25 as gloves };
+        let headwear_25: string[];
+        export { headwear_25 as headwear };
+        let theme_9: string;
+        export { theme_9 as theme };
+    }
+    namespace underwearLace {
+        let P_25: string;
+        export { P_25 as P };
+        let Q_25: string;
+        export { Q_25 as Q };
+        let top_25: string[];
+        export { top_25 as top };
+        let bottom_25: string[];
+        export { bottom_25 as bottom };
+        let shoes_26: string[];
+        export { shoes_26 as shoes };
+        let gloves_26: string[];
+        export { gloves_26 as gloves };
+        let headwear_26: string[];
+        export { headwear_26 as headwear };
+        let theme_10: string;
+        export { theme_10 as theme };
+    }
+    namespace nightwear {
+        let P_26: string;
+        export { P_26 as P };
+        let Q_26: string;
+        export { Q_26 as Q };
+        let top_26: string[];
+        export { top_26 as top };
+        let bottom_26: string[];
+        export { bottom_26 as bottom };
+        let shoes_27: string[];
+        export { shoes_27 as shoes };
+        let gloves_27: string[];
+        export { gloves_27 as gloves };
+        let headwear_27: string[];
+        export { headwear_27 as headwear };
+        let theme_11: string;
+        export { theme_11 as theme };
+    }
 }
 export function outfitAtTier(name: string, tier: "basic" | "detailed" | "player"): string;
 export const DEFAULT_CONFIG: {
@@ -525,22 +597,22 @@ export namespace RACES {
             let accessories_1: any[];
             export { accessories_1 as accessories };
             export { name as outfit };
-            let top_23: any;
-            export { top_23 as top };
+            let top_27: any;
+            export { top_27 as top };
             export let topColor1: any;
             export let topColor2: any;
-            let bottom_23: any;
-            export { bottom_23 as bottom };
+            let bottom_27: any;
+            export { bottom_27 as bottom };
             export let bottomColor1: any;
             export let bottomColor2: any;
-            let shoes_24: any;
-            export { shoes_24 as shoes };
+            let shoes_28: any;
+            export { shoes_28 as shoes };
             export let shoeColor: any;
-            let gloves_24: any;
-            export { gloves_24 as gloves };
+            let gloves_28: any;
+            export { gloves_28 as gloves };
             export let gloveColor: any;
-            let headwear_24: any;
-            export { headwear_24 as headwear };
+            let headwear_28: any;
+            export { headwear_28 as headwear };
             export let headwearColor1: any;
             export let headwearColor2: any;
             export let _cape: any;

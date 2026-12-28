@@ -34,6 +34,8 @@ const ARMA_ANTIGA = Object.fromEntries(Object.entries(LEGACY_VALUES.weapon).map(
 
 // as caudas de antes foram redesenhadas (src/parts/tails.js): aqui valem os desenhos antigos
 for (const [id, draw] of Object.entries(CAUDAS_ANTIGAS)) P.registerPart('tail', { ...P.getPart('tail', id), draw });
+// idem para a cintura da saia, que antes ficava aberta
+P.SKIRT_SETTINGS.closedWaist = false;
 function resumo(cfg, bake, expressao, nomes) {
   const avisos = [];
   const orig = console.warn; console.warn = (m) => avisos.push(String(m));

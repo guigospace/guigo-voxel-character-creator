@@ -90,6 +90,7 @@ export namespace SKIRT_SETTINGS {
     let margin: number;
     let maxAngle: number;
     let step: number;
+    let closedWaist: boolean;
 }
 export type SkirtLimits = {
     /**

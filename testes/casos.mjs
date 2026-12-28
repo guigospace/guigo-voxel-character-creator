@@ -231,6 +231,10 @@ export function configsPersonagem(M) {
   for (const [slot, d] of P.EXTRA_PARTS) if (slot === 'animalHead') {
     add(`extra:animalHead:${d.id}:cores`, base({ animalHead: d.id, hair: 'bald', expression: 'laughing', accessories: P.ANIMAL_TAILS ? [P.ANIMAL_TAILS[d.id]] : [], ...pelo }));
     add(`extra:animalHead:${d.id}:elmo`, base({ animalHead: d.id, hair: 'long', headwear: 'helmet', expression: 'crying', glasses: 'round' }));
+    if (P.getPart('headAccessory', 'gasMask')) {   // peças do rosto moldadas ao focinho
+      add(`extra:focinho:${d.id}:mascara`, base({ animalHead: d.id, hair: 'bald', glasses: 'square', accessories: ['gasMask'] }));
+      add(`extra:focinho:${d.id}:capacete`, base({ animalHead: d.id, hair: 'bald', headwear: 'motoHelmet', mouth: 'tusks', accessories: ['beard', 'headset'] }));
+    }
     add(`extra:animalHead:${d.id}:mudarExpressao`, base({ animalHead: d.id, hair: 'bald' }), { depois: (p) => p.setExpression('angry') });
   }
   return lista;
