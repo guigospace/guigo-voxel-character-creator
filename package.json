@@ -1,6 +1,6 @@
 {
   "name": "guigo-voxel-character-creator",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Criador de personagens voxel para Three.js (usa guigo-voxel-engine)",
   "type": "module",
   "main": "src/index.js",
