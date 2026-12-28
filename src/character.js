@@ -17,6 +17,8 @@
 // e, quando existirem, Capa, AsaD, AsaE, Rabo e a saia (Quadril > Saia, uma peça só, sem animação).
 
 import * as THREE from 'three';
+import { copyClips, closeClips, clipEdits } from 'guigo-voxel-rig/lazyClips';
+import { memoClipKey } from 'guigo-voxel-rig/swap';
 import { S } from './common.js';
 import { normalize } from './options.js';
 import { legacyValue } from './legacyConfig.js';
@@ -51,7 +53,8 @@ function buildPart(desc, parent, track) {
 /**
  * @typedef {object} Character
  * @property {THREE.Group} group raiz do personagem (adicione à cena)
- * @property {Record<string, THREE.AnimationClip>} clips Idle, Walk, Run, Attack (e os registrados por outros módulos)
+ * @property {Record<string, THREE.AnimationClip>} clips Idle, Walk, Run, Attack (e os registrados por outros módulos).
+ *   Cada um é criado ao ser lido pela primeira vez; `Object.keys` e `in` não criam nada
  * @property {object} config configuração normalizada usada (setPart / updateConfig a atualizam)
  * @property {object} measurements medidas do corpo em voxels
  * @property {number} heightMeters altura total aproximada
@@ -69,10 +72,13 @@ function buildPart(desc, parent, track) {
  * @property {import('./characterCache.js').CharacterCache | null} cache cache usado (null = sem cache)
  * @property {readonly import('guigo-voxel-rig').SocketDefinition[]} sockets encaixes nomeados do esqueleto ('maoD', 'maoE',
  *   'costas', 'cintura'): use com `mountWeapons(character.group, character.sockets, { costas: { id } })` do rig
- * @property {(clip: THREE.AnimationClip) => THREE.AnimationClip} addClip
- *   acrescenta (ou substitui, pelo nome) um clipe em `clips`. Sobrevive a `equipWeapons` e a `setPart`, que refazem os
+ * @property {import('guigo-voxel-rig').AddClip} addClip
+ *   acrescenta (ou substitui, pelo nome) um clipe em `clips`: `addClip(clipe)`, ou `addClip(nome, (personagem) => clipe)`
+ *   para um clipe derivado dos do pacote: a função roda no primeiro uso e de novo a cada troca de arma ou de corpo. Sobrevive a `equipWeapons` e a `setPart`, que refazem os
  *   clipes do pacote. Marque `clip.userData.loop = false` nos clipes que tocam uma vez só. Com saia, um clipe cujas
  *   pernas passam do que cabe nela é copiado com as pernas limitadas (limitLegs): use o clipe devolvido.
+ * @property {(names?: string[]) => void} prepareClips cria já os clipes citados (padrão: todos). Sem isso, cada clipe é
+ *   criado no primeiro acesso a `clips[nome]`; use no carregamento para os que não podem atrasar um quadro
  * @property {(name: string) => boolean} removeClip remove o clipe de `clips` (mesmo um do pacote); devolve se existia
  * @property {(name: string) => boolean} hasClip diz se há um clipe com esse nome em `clips`
  */
@@ -125,10 +131,6 @@ export function createCharacter(input = {}, { bake = 0, cache = null, sources = 
   buildPart(tailPart(ctx), hips, track);
 
   attachWeapons(root, cfg, { bake });            // ossos ArmaD/ArmaE (precisam existir antes dos clipes)
-  // clipes acrescentados/removidos com addClip/removeClip: valem também quando `clips` é refeito (equipWeapons, setPart)
-  /** @type {Map<string, { original: THREE.AnimationClip, clip: THREE.AnimationClip } | null>} */
-  const edits = new Map();   // nome → clipe acrescentado (o do jogo e o usado, limitado à saia) | null (removido)
-  const applyEdits = (c) => { for (const [n, v] of edits) { if (v) c[n] = v.clip; else delete c[n]; } return c; };
   // com saia, um clipe cujas pernas passam do que cabe nela é copiado com as pernas limitadas
   const fitSkirt = (clip) => {
     if (!skirtInfo(root)) return clip;
@@ -137,13 +139,15 @@ export function createCharacter(input = {}, { bake = 0, cache = null, sources = 
     limitLegs(own, root);
     return own.tracks.some((t, i) => t !== before[i]) ? own : clip;   // pernas dentro da saia: fica o original
   };
+  // clipes acrescentados/removidos com addClip/removeClip: valem também quando `clips` é refeito (equipWeapons, setPart)
+  const edits = clipEdits({ clips: () => clips, base: () => baseClips, character: () => character, fit: fitSkirt, same: (a, b) => memoClipKey(a) === memoClipKey(b) });
   /** @type {Record<string, THREE.AnimationClip>} */ let baseClips;   // os do pacote (createClips / cache)
   let clips, clipsKey = null;
   if (cc) {   // clipes compartilhados: cópia rasa do registro (addClip/removeClip só mexem na cópia deste personagem)
     const shared = cc.acquireClips(root, m, cfg, () => createClips(root, m, cfg), clipKey);
-    clipsKey = shared.key; baseClips = { ...shared.clips };
-  } else baseClips = createClips(root, m, cfg);
-  clips = applyEdits({ ...baseClips });
+    clipsKey = shared.key; baseClips = shared.clips;
+  } else baseClips = createClips(root, m, cfg);   // cada clipe só é criado no primeiro uso, com o corpo em repouso
+  clips = copyClips(baseClips);
   const mc = headBone.getObjectByName('Rosto');
   // troca só o rosto (rápido) — use no jogo para emoções e diálogos
   /** @type {import('./faceLife.js').FaceLife | null} */ let life = null;
@@ -181,17 +185,11 @@ export function createCharacter(input = {}, { bake = 0, cache = null, sources = 
     get clips() { return clips; },
     set clips(c) {   // clipes do pacote refeitos por fora (equipWeapons de versões antigas): saem do cache
       if (clipsKey) { cc.releaseClips(clipsKey); clipsKey = null; }
-      baseClips = { ...c }; clips = applyEdits({ ...c });
+      closeClips(clips); baseClips = copyClips(c); clips = edits.apply(copyClips(c));
     },
-    addClip(clip) {
-      if (!clip || !clip.name) throw new TypeError('addClip: o clipe precisa de um nome');
-      const used = fitSkirt(clip);
-      edits.set(clip.name, { original: clip, clip: used }); clips[clip.name] = used; return used;
-    },
-    removeClip(name) {
-      const had = name in clips;
-      edits.set(name, null); delete clips[name]; return had;
-    },
+    addClip: /** @type {any} */ (edits.add),
+    removeClip: edits.remove,
+    prepareClips(names = Object.keys(clips)) { for (const n of names) clips[n]; },
     hasClip: (name) => Object.prototype.hasOwnProperty.call(clips, name),
     setPart(group, values, options) {
       checkPartGroup(group, values);
@@ -214,8 +212,8 @@ export function createCharacter(input = {}, { bake = 0, cache = null, sources = 
     set clipsKey(k) { clipsKey = k; },
     setBaseClips(c, { relimit = false } = {}) {
       baseClips = c;
-      if (relimit) for (const [n, v] of edits) if (v) edits.set(n, { original: v.original, clip: fitSkirt(v.original) });
-      clips = applyEdits({ ...c });
+      closeClips(clips);   // o registro velho guarda só os clipes que já criou
+      clips = edits.apply(copyClips(c), relimit);
     },
     rebuildClips: (o) => swapRebuildClips(st, o),
   };

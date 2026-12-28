@@ -14,6 +14,7 @@
 
 import * as THREE from 'three';
 import { clipBuilder, createClipRegistry } from 'guigo-voxel-rig/animations';
+import { lazyClip } from 'guigo-voxel-rig/lazyClips';
 import { S } from '../common.js';
 import { limitLegs, skirtInfo } from '../skirt.js';
 
@@ -56,7 +57,10 @@ const ALL_BONES = [...CLIP_BONES, 'ArmaD', 'ArmaE'];
  * @typedef {import('guigo-voxel-rig').ClipBuilder} ClipBuilder
  */
 
-/** @typedef {(ctx: ClipContext) => Record<string, THREE.AnimationClip>} ClipFactory */
+/**
+ * Fábrica de clipes. Devolva uma função no lugar do clipe (`Nome: () => clip(…)`) para ele só ser criado no primeiro uso.
+ * @typedef {(ctx: ClipContext) => Record<string, THREE.AnimationClip | import('guigo-voxel-rig').LazyClip>} ClipFactory
+ */
 
 /**
  * @typedef {object} ClipFactoryOptions
@@ -117,6 +121,31 @@ export function unregisterClips(name) { return HUMANOID_CLIPS.unregister(name); 
  */
 export function listClipFactories() { return HUMANOID_CLIPS.list(); }
 
+/** Muda a cada registerClips / unregisterClips (entra na chave dos clipes no cache). */
+export function clipsVersion() { return HUMANOID_CLIPS.version; }
+
+/**
+ * Chave de conteúdo dos clipes que NÃO medem o contorno do corpo, para `lazyClip(() => clip(…), () => bodyClipKey(ctx))`:
+ * corpos com as mesmas medidas, ossos, asas, saia e armas dividem o clipe, seja qual for o cabelo ou a roupa. Um clipe
+ * que lê mais que isto do personagem não pode usá-la (ou acrescenta o que lê: `bodyClipKey(ctx) + …`).
+ * @param {ClipContext} ctx
+ * @returns {string}
+ */
+export function bodyClipKey(ctx) {
+  let k = BODY_KEYS.get(ctx);
+  if (!k) {
+    const { root, m, cfg, bones, isFairy, skirt } = ctx;
+    const weapon = (w) => { const o = root.getObjectByName(w); const out = []; o?.traverse((x) => out.push(x.name, ...x.position.toArray(), ...x.quaternion.toArray(), ...x.scale.toArray())); return out; };
+    k = JSON.stringify([m, bones, isFairy, skirt && [skirt.length, skirt.limits],
+      bones.map((n) => root.getObjectByName(n)).map((o) => [...o.position.toArray(), o.userData.hand]),
+      ['rightWeapon', 'leftWeapon', 'rightArchetype', 'leftArchetype'].map((f) => cfg[f] ?? null), weapon('ArmaD'), weapon('ArmaE')]);
+    BODY_KEYS.set(ctx, k);
+  }
+  return k;
+}
+/** @type {WeakMap<object, string>} */
+const BODY_KEYS = new WeakMap();
+
 /**
  * Cria todos os clipes registrados para um personagem.
  * @param {THREE.Object3D} root grupo do personagem (para saber quais ossos existem)
@@ -127,7 +156,9 @@ export function listClipFactories() { return HUMANOID_CLIPS.list(); }
 export function createClips(root, m, cfg = {}) { return HUMANOID_CLIPS.create(root, m, cfg); }
 
 // ---------------- clipes básicos ----------------
-registerClips(({ clip, wings, tail, isFairy, stride }) => {
+registerClips((ctx) => {
+  const { clip, wings, tail, isFairy, stride } = ctx;
+  const lazy = (make) => lazyClip(make, () => bodyClipKey(ctx));
   // Parado
   const idle = [];
   for (let i = 0; i <= 8; i++) {
@@ -158,11 +189,11 @@ registerClips(({ clip, wings, tail, isFairy, stride }) => {
     { t: 0.92, p: { AntebracoD: [-8, 0, 0], AntebracoE: [-8, 0, 0] } },
   ];
   return {
-    Idle: clip('Idle', 2, idle),
+    Idle: lazy(() => clip('Idle', 2, idle)),
     // com saia, o passo é o que cabe nela (vestido longo: passo curto)
     // (o sobe e desce do corpo acompanha o tamanho do passo)
-    Walk: clip('Walk', 1, step(1, stride(28), 17, 12, 0.02 * stride(28) / 28, 0, 14)),
-    Run: clip('Run', 0.66, step(0.66, stride(45), 40, 70, 0.035 * stride(45) / 45, 10, 34)),
-    Attack: clip('Attack', 0.92, atk, false),
+    Walk: lazy(() => clip('Walk', 1, step(1, stride(28), 17, 12, 0.02 * stride(28) / 28, 0, 14))),
+    Run: lazy(() => clip('Run', 0.66, step(0.66, stride(45), 40, 70, 0.035 * stride(45) / 45, 10, 34))),
+    Attack: lazy(() => clip('Attack', 0.92, atk, false)),
   };
 }, { name: 'base', priority: 0 });

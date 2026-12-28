@@ -27,7 +27,8 @@
 
 import * as THREE from 'three';
 import { S } from '../common.js';
-import { registerClips } from './base.js';
+import { lazyClip } from 'guigo-voxel-rig/lazyClips';
+import { registerClips, bodyClipKey } from './base.js';
 import { actionClips } from './actions.js';
 import { weaponsInHands, fistCenter, mountQuaternion } from '../weapons/registry.js';
 
@@ -477,7 +478,9 @@ function createSecondaryHand(root, fixed, free, arch) {
 // ---------------------------------------------------------------------------------------
 // fábrica de clipes
 // ---------------------------------------------------------------------------------------
-/** @type {WeakMap<object, object>} */
+/** Algum alvo do arquétipo depende da altura do queixo (barba, franja)? */
+const usesChin = (id) => /"chin":/.test(JSON.stringify(POSES[id]));
+/** @type {WeakMap<object, () => object>} contexto → função que calcula (uma vez) a pose */
 const HELD = new WeakMap();
 /**
  * Mãos armadas deste personagem, para os clipes que não são de arma (gestos, trabalho, movimento) respeitarem o que
@@ -487,7 +490,7 @@ const HELD = new WeakMap();
  *  - sample(nome, dur, (t) => ({ t, x, y, z, p, sec }), loop): monta o clipe amostrado, com a mão secundária na pegada
  *    (`sec`: 0 = solta, 1 = na arma), as trilhas do arco e os ossos Arma*
  */
-export const heldArms = (ctx) => HELD.get(ctx) || null;
+export const heldArms = (ctx) => HELD.get(ctx)?.() ?? null;
 registerClips((ctx) => {
   const { root, cfg, clip, wings, tail, isFairy } = ctx;
   const hands = weaponsInHands(cfg, []);
@@ -497,6 +500,12 @@ registerClips((ctx) => {
   const bow = aE && aE.id === 'bow';
   const hasWeapon = { D: !!root.getObjectByName('ArmaD'), E: !!root.getObjectByName('ArmaE') };
 
+  // Tudo o que custa (solucionador, poses de segurar) fica em prepare(), que roda uma vez, no primeiro clipe pedido.
+  /** @type {ReturnType<typeof prepare> | null} */ let ready = null;
+  const make = (name) => (ready ??= prepare())[name];
+  HELD.set(ctx, () => make('held'));
+
+  function prepare() {
   // solucionadores de cada mão armada e da mão secundária
   const chinY = chinHeight(root);
   const sun = { D: aD ? createSolver(root, 'D', aD, chinY) : null, E: aE ? createSolver(root, 'E', aE, chinY) : null };
@@ -514,10 +523,8 @@ registerClips((ctx) => {
     const s = sun[side], target = d && d[side];
     if (!s || !target) return { p: {}, x: guess };
     const r = s(target, guess);
-    diag.push({ side, target, cost: r.cost });
     return r;
   };
-  const diag = [];
 
   // corda e flecha do arco
   const bowstringTop = root.getObjectByName('CordaSup'), bowstringBottom = root.getObjectByName('CordaInf'), arrow = root.getObjectByName('Flecha');
@@ -624,12 +631,11 @@ registerClips((ctx) => {
       return { t, y: rise * up, sec, p: withArms(p, heldPose, arm * ph * swingScale.D, -arm * ph * swingScale.E) };
     };
   }
-  HELD.set(ctx, { hold, holdBody, both: !!both, bow: !!bow, short, sample });
-
-  const out = {
-    Idle: sample('Idle', 2, idle),
-    Walk: sample('Walk', 1, step(1, 28, 17, 12, 0.02, 0, 14, hold, holdBody, secHold)),
-    Run: sample('Run', 0.66, step(0.66, 45, 40, 70, 0.035, 10, 34, run, runBody, secRun)),
+  /** @type {Record<string, any>} */ const out = {
+    held: { hold, holdBody, both: !!both, bow: !!bow, short, sample },
+    Idle: () => sample('Idle', 2, idle),
+    Walk: () => sample('Walk', 1, step(1, 28, 17, 12, 0.02, 0, 14, hold, holdBody, secHold)),
+    Run: () => sample('Run', 0.66, step(0.66, 45, 40, 70, 0.035, 10, 34, run, runBody, secRun)),
   };
 
   // ---------- chaves com alvos → chaves com ângulos ----------
@@ -693,7 +699,6 @@ registerClips((ctx) => {
         const u = j / n, q = A.q.clone().slerp(B.q, u), pos = A.pos.clone().lerp(B.pos, u);
         const tip = new THREE.Vector3(0, 1, 0).applyQuaternion(q), edge = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
         const r = sun.D({ abs: pos.toArray(), tip: tip.toArray(), edge: edge.toArray() }, x, true);
-        diag.push({ side: 'D', target: 'strike', cost: r.cost });
         x = r.x; sols.push(x);
       }
       x = sols[sols.length - 1];
@@ -741,11 +746,11 @@ registerClips((ctx) => {
     hip.position.copy(hp); root.updateMatrixWorld(true);
     return min < -0.5 * S ? -min - 0.5 * S : 0;
   }
-  const actionDefs = both && POSES[aD.id].actions;
   if (actionDefs) {
     const made = actionClips(ctx);
     const e = new THREE.Euler(), q = new THREE.Quaternion();
-    for (const [name, c] of Object.entries(made)) {
+    for (const name of Object.keys(made)) out[name] = () => {
+      const c = made[name]();
       const posTrack = c.tracks.find((tr) => tr.name === 'Quadril.position');
       const times = Array.from(posTrack.times);
       const rot = c.tracks.filter((tr) => tr.name.endsWith('.quaternion')).map((tr) => [tr.name.split('.')[0], tr]);
@@ -753,7 +758,7 @@ registerClips((ctx) => {
       const def = actionDefs[name] || {};
       const goal = def.D ? resolve('D', { D: def.D }, holdX.D).p : null;
       const index = new Map(times.map((tt, i) => [tt, i]));
-      out[name] = sample(name, c.duration, (t) => {
+      return sample(name, c.duration, (t) => {
         const i = index.get(t), p = {};
         for (const [n, tr] of rot) { q.fromArray(tr.values, i * 4); e.setFromQuaternion(q); p[n] = [e.x / D2R, e.y / D2R, e.z / D2R]; }
         const w = goal ? smooth(Math.min(1, t / c.duration / (def.until || 1))) : 0;
@@ -761,35 +766,33 @@ registerClips((ctx) => {
         for (const [n, r] of Object.entries(def.body || {})) p[n] = addVec(p[n], r, w);
         return { t, x: posTrack.values[i * 3], y: posTrack.values[i * 3 + 1] - ctx.baseY, z: posTrack.values[i * 3 + 2], sec: 1, retry: true, ground: !!def.ground, p };
       }, false, SAMPLES_PER_SECOND, times);
-    }
+    };
   }
 
   // ---------- Attack ----------
-  const [attackSide, attackArch] = aD ? ['D', aD] : ['E', aE];
   if (POSES[attackArch.id].attack && POSES[attackArch.id].attack.arc && attackSide === 'D' && both) {
     const A = POSES[attackArch.id].attack;
-    out.Attack = sample('Attack', A.dur, strike(A), false, 2 * SAMPLES_PER_SECOND);
-    out.Attack.userData.impact = A.impact;
+    out.Attack = () => { const c = sample('Attack', A.dur, strike(A), false, 2 * SAMPLES_PER_SECOND); c.userData.impact = A.impact; return c; };
   } else if (attackArch.id === 'bow') {
-    out.Attack = sample('Attack', 1.3, bowAttack(false), false);
-    out.Aim = sample('Aim', 0.8, bowAttack(true), false);
-  } else {
+    out.Attack = () => sample('Attack', 1.3, bowAttack(false), false);
+    out.Aim = () => sample('Aim', 0.8, bowAttack(true), false);
+  } else out.Attack = () => {
     const A = POSES[attackArch.id].attack;
     const ch = keysFor(attackArch, attackSide, A.keys);
     if (!aE && attackSide === 'D' && !both) for (const k of ch) for (const [n, r] of Object.entries(FREE_ARM)) if (!k.p[n]) k.p[n] = r.slice();
     // o golpe de duas mãos é rápido: amostrado com o dobro de quadros (a mão esquerda não escapa da pegada entre eles)
-    out.Attack = sample('Attack', A.dur, (t) => sampleKeys(ch, t), false, both && attackArch.id !== 'crossbow' ? 2 * SAMPLES_PER_SECOND : SAMPLES_PER_SECOND);
-  }
+    return sample('Attack', A.dur, (t) => sampleKeys(ch, t), false, both && attackArch.id !== 'crossbow' ? 2 * SAMPLES_PER_SECOND : SAMPLES_PER_SECOND);
+  };
   // ---------- Aim (besta) ----------
-  if (aD && aD.id === 'crossbow') {
+  if (aD && aD.id === 'crossbow') out.Aim = () => {
     const ch = keysFor(aD, 'D', [{ t: 0, hold: true }, { t: 0.45, aim: true }]);
-    out.Aim = sample('Aim', 0.45, (t) => sampleKeys(ch, t), false);
-  }
+    return sample('Aim', 0.45, (t) => sampleKeys(ch, t), false);
+  };
   // ---------- Block (escudo) ----------
-  if (aE && aE.id === 'shield') {
+  if (aE && aE.id === 'shield') out.Block = () => {
     const ch = keysFor(aE, 'E', [{ t: 0, hold: true, p: { AntebracoD: [-8, 0, 0] } }, { t: 0.3, y: -0.012, block: true, p: { PernaE: [-10, 0, 0], PernaD: [6, 0, 0], AntebracoD: [-20, 0, 0] } }]);
-    out.Block = sample('Block', 0.3, (t) => sampleKeys(ch, t), false);
-  }
+    return sample('Block', 0.3, (t) => sampleKeys(ch, t), false);
+  };
 
   // arco: preparar, puxar, (segurar), soltar, voltar. aimOnly = Aim (termina puxado).
   // bowstring = quanto a corda está puxada; hand = quanto a mão direita está atrás do arco (voxels);
@@ -816,9 +819,20 @@ registerClips((ctx) => {
     };
   }
 
-  // diagnóstico: custo dos alvos (≈ voxels² de erro da mão + desalinhamento da arma)
-  for (const c of Object.values(out)) c.userData.targets = diag;
   return out;
+  }
+
+  // nomes dos clipes desta combinação, na ordem de sempre; cada um só é criado quando alguém o lê
+  const [attackSide, attackArch] = aD ? ['D', aD] : ['E', aE];
+  const actionDefs = both && POSES[aD.id].actions;
+  const actions = actionDefs ? Object.keys(actionClips(ctx)) : [];   // medem o chão com o corpo todo: sem chave de conteúdo
+  const names = ['Idle', 'Walk', 'Run', ...actions, 'Attack'];
+  if (bow || (aD && aD.id === 'crossbow')) names.push('Aim');
+  if (aE && aE.id === 'shield') names.push('Block');
+  // os clipes de arma leem do corpo as medidas, os ossos, a saia, as armas e, nos alvos com `chin`, a altura do queixo
+  let chinKey = null;
+  const key = () => (chinKey ??= bodyClipKey(ctx) + '|' + ([aD, aE].some((a) => a && usesChin(a.id)) ? chinHeight(root) : ''));
+  return Object.fromEntries(names.map((n) => [n, actions.includes(n) ? () => make(n)() : lazyClip(() => make(n)(), key)]));
 }, { name: 'weapons', priority: 100 });
 
 /** Poses (alvos) de cada arquétipo, para consulta. */

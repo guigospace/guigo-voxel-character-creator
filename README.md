@@ -110,13 +110,15 @@ Grupos (`PART_GROUPS`): `head` (cabelo, chapéu e cores), `face` (olhos, boca, e
 passa a ser a configuração nova (normalizada). O que cada grupo remonta está no começo de `src/swap.js`; dentro das partes
 refeitas, a malha só é gerada de novo se os voxels mudaram.
 
-**Clipes.** Se a troca muda a forma do corpo, a saia, as armas nas mãos ou as medidas, os clipes do pacote são refeitos;
+**Clipes.** Cada clipe só é criado quando alguém lê `p.clips[nome]` (`Object.keys` e `in` não criam nada), então a troca
+custa só os que estão tocando. Se a troca muda a forma do corpo, a saia, as armas nas mãos ou as medidas, os clipes do pacote são refeitos;
 os que saem iguais continuam sendo os mesmos objetos. Com `{ mixer }`, as ações dos que mudaram são trocadas mantendo o
 tempo, o peso, o laço e um *fade* em curso (`r.actions`: ação velha → nova; guarde a nova se você guardava a velha). Sem
 `mixer`, faça o mesmo com `swapClipActions(mixer, r.previousClips, p.clips)` ou à mão:
 
 ```js
 for (const n of r.changedClips) {
+  if (!r.previousClips[n]) continue;   // não chegou a ser usado antes da troca
   const velha = mixer.existingAction(r.previousClips[n]);
   if (!velha || !p.clips[n]) continue;
   const nova = mixer.clipAction(p.clips[n]);
@@ -130,6 +132,16 @@ Clipes de `addClip`/`removeClip` sobrevivem (com saia nova, o clipe do jogo é l
 `{ cache }` (a geometria compartilhada volta ao cache, nunca é descartada) e com `createCharacterLOD` (os níveis reduzidos
 são refeitos, no nível em que estavam), e com `createFaceLife` (as geometrias do rosto vivo acompanham). `equipWeapons`
 usa a mesma troca.
+
+**Preparar no carregamento.** `p.prepareClips(['Idle', 'Walk', 'Run', 'Attack'])` cria já os clipes citados (sem nomes, todos).
+Para as armas que o personagem ainda vai pegar, com cache:
+
+```js
+const pronto = createClipPreloader(p.config, { clips: ['Idle', 'Walk', 'Run', 'Attack'] });   // o cache do módulo
+pronto.prepare({ rightWeapon: 'spear' });   // uma arma por chamada: reparta entre os quadros do carregamento
+pronto.has({ rightWeapon: 'spear' });       // true: equipar não cria nenhum clipe da lista
+pronto.release();                           // solta os clipes que ninguém mais usa
+```
 
 ## Multidões (cache por parte, clipes compartilhados e LOD)
 
@@ -159,6 +171,7 @@ for (const p of gente) p.dispose();                     // devolve as geometrias
 - **Clipes compartilhados** — com cache, corpos com a mesma forma (medidas, ossos, silhueta das malhas, armas) usam o
   mesmo conjunto de `AnimationClip` sem rodar `createClips`, e cada clipe idêntico a um já criado é trocado por ele
   (Idle/Walk/Run/Attack se repetem muito; Roll/Death/Sit dependem do contorno exato do corpo e quase sempre são únicos).
+  Corpos que só diferem no cabelo ou nas cores dividem, sem recriar, todos os que não medem o contorno.
   Uma fábrica de clipes nova que leia outro campo da configuração deve entrar em `CLIP_CONFIG_FIELDS`.
 - **LOD** — `createCharacterLOD(cfg, { distances, factors, hysteresis, hideBeyond, shadows, cache })`: nível 0 é o
   personagem completo; cada nível seguinte é **uma** `SkinnedMesh` com as partes reduzidas por `Voxels.reduce`
@@ -211,6 +224,7 @@ listClipFactories();                                   // [{ name, priority, con
 ```js
 // 2. Num personagem já criado
 p.addClip(clip);            // acrescenta/substitui em p.clips (sobrevive a equipWeapons e setPart)
+p.addClip('Guarda', (q) => derivar(q.clips.Idle));   // derivado: criado ao ser usado, e de novo a cada troca de arma ou de corpo
 p.hasClip('Wave');          // true
 p.removeClip('Wave');       // remove (também serve para um clipe do pacote, só neste personagem)
 
