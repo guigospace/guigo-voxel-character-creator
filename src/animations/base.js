@@ -15,7 +15,8 @@
 import * as THREE from 'three';
 import { clipBuilder, createClipRegistry } from 'guigo-voxel-rig/animations';
 import { S } from '../common.js';
-import { limitLegs, skirtInfo } from '../skirt.js';
+import { limitLegs, limitLegQuaternion, skirtInfo } from '../skirt.js';
+import { heldArms } from './held.js';
 
 const CLIP_BONES = ['Quadril', 'Tronco', 'Cabeca', 'BracoD', 'BracoE', 'AntebracoD', 'AntebracoE', 'PernaD', 'PernaE', 'Capa', 'AsaD', 'AsaE', 'Rabo'];
 /** Ossos que a fábrica pode animar (existem conforme o personagem: Capa, Asa*, Rabo e Arma* são opcionais). */
@@ -127,6 +128,8 @@ export function listClipFactories() { return HUMANOID_CLIPS.list(); }
 export function createClips(root, m, cfg = {}) { return HUMANOID_CLIPS.create(root, m, cfg); }
 
 // ---------------- clipes básicos ----------------
+/** Marca o instante do contato (segundos) em `clip.userData.impact`. */
+export const withImpact = (c, t) => { c.userData.impact = t; return c; };
 registerClips(({ clip, wings, tail, isFairy, stride }) => {
   // Parado
   const idle = [];
@@ -163,6 +166,137 @@ registerClips(({ clip, wings, tail, isFairy, stride }) => {
     // (o sobe e desce do corpo acompanha o tamanho do passo)
     Walk: clip('Walk', 1, step(1, stride(28), 17, 12, 0.02 * stride(28) / 28, 0, 14)),
     Run: clip('Run', 0.66, step(0.66, stride(45), 40, 70, 0.035 * stride(45) / 45, 10, 34)),
-    Attack: clip('Attack', 0.92, atk, false),
+    Attack: withImpact(clip('Attack', 0.92, atk, false), 0.4),
   };
 }, { name: 'base', priority: 0 });
+
+// ---------------- movimento: Crouch, CrouchWalk, Climb, Swim (adiados: só são criados quando usados) ----------------
+const D2R = Math.PI / 180, TAU = Math.PI * 2;
+/**
+ * Medidor das pernas: `(pD, pE)` (graus) → altura (m) do Quadril acima da de repouso (negativa = desceu) em que a mais
+ * baixa das duas toca o chão. Com saia, mede as pernas já limitadas ao que cabe nela (o clipe é limitado igual).
+ */
+export function legGround(ctx) {
+  const lim = ctx.skirt && ctx.skirt.limits, e = new THREE.Euler(), q = new THREE.Quaternion(), M = new THREE.Matrix4();
+  const legs = [['PernaD', -1], ['PernaE', 1]].map(([name, side]) => {
+    const bone = ctx.root.getObjectByName(name), pts = new Map();
+    bone.traverse((o) => {
+      if (!o.isMesh) return;
+      const pos = o.geometry.getAttribute('position');
+      for (let i = 0; i < pos.count; i++) { const v = [pos.getX(i) + o.position.x, pos.getY(i) + o.position.y, pos.getZ(i) + o.position.z]; pts.set(v.join(), v); }
+    });
+    return { side, y: bone.position.y, pts: [...pts.values()] };
+  });
+  return (...angles) => {
+    let min = Infinity;
+    legs.forEach((leg, k) => {
+      const r = angles[k];
+      q.setFromEuler(e.set(r[0] * D2R, r[1] * D2R, r[2] * D2R));
+      if (lim) limitLegQuaternion(q, leg.side, lim);
+      const m = M.makeRotationFromQuaternion(q).elements;
+      for (const [x, y, z] of leg.pts) { const h = leg.y + m[1] * x + m[5] * y + m[9] * z; if (h < min) min = h; }
+    });
+    return -min - ctx.baseY;
+  };
+}
+/**
+ * Clipe amostrado que respeita o que está nas mãos: `fn(f)` (f = 0..1) devolve a chave { x, y, z, p } de mãos vazias, e
+ * `arms(lado, f, mãos)` os ângulos do braço armado (padrão: a pose de segurar com `shift(lado, f)` graus somados ao X).
+ */
+export function moveClip(ctx, name, dur, n, fn, { shift = () => 0, arms = null, loop = true, free = false } = {}) {
+  const held = heldArms(ctx);
+  if (!held) return ctx.clip(name, dur, Array.from({ length: n + 1 }, (_, i) => ({ t: i / n * dur, ...fn(i / n) })), loop);
+  return held.sample(name, dur, (t) => {
+    const f = t / dur, k = fn(f), p = { ...k.p };
+    for (const [b, r] of Object.entries(held.holdBody)) p[b] = (p[b] || [0, 0, 0]).map((v, i) => v + r[i]);
+    for (const L of Object.keys(held.hold)) {
+      const own = arms && arms(L, f, held);
+      for (const [b, r] of Object.entries(own || held.hold[L])) p[b] = !own && b.startsWith('Braco') ? [r[0] + shift(L, f), r[1], r[2]] : r.slice();
+    }
+    return { ...k, t, p, ...(free ? { sec: 0 } : {}) };
+  }, loop);
+}
+
+registerClips((ctx) => {
+  const { m, wings, tail, isFairy } = ctx;
+  const LEAN = 34, HEAD = -28;
+  let measured = null;
+  // agachado: pernas abertas à frente e atrás (o osso da perna não tem joelho) até o quadril descer 30% da perna
+  const crouched = () => {
+    if (measured) return measured;
+    const ground = legGround(ctx), want = -0.3 * m.leg * S;
+    let a = 30; while (a < 66 && ground([-a, 0, -4], [a, 0, 4]) > want) a += 0.5;
+    return (measured = { ground, a });
+  };
+  // a guarda sobe de volta uma parte da inclinação do tronco: a arma não aponta para o chão
+  // arco e cajado são compridos para baixo da mão: agachado, sobem para não raspar o chão (o cajado segue em pé)
+  const LONG = { bow: { hand: [0.45, -0.3, 0.75], tip: [0.15, 0.8, 0.6], edge: [0.8, 0, 0.5] }, staff: { hand: [-0.66, -0.25, 0.55], tip: [-0.12, 0.88, -0.4] } };
+  const longArms = (swing) => { let r = null; return (L, f, held) => {
+    const t = LONG[held.hands[L]]; if (!t) return null;
+    r ||= held.solve(L, t); const b = 'Braco' + L;
+    return { ...r, [b]: [r[b][0] + swing * Math.cos(f * TAU), r[b][1], r[b][2]] };
+  }; };
+  const armShift = (swing) => (L, f) => -LEAN * 0.7 + (L === 'D' ? 1 : -1) * swing * Math.cos(f * TAU);
+  return {
+    Crouch: () => {
+      const { ground, a } = crouched(), D = [-a, 0, -4], E = [a, 0, 4], y = ground(D, E);
+      return moveClip(ctx, 'Crouch', 2, 8, (f) => {
+        const b = Math.sin(f * TAU), c = (1 - Math.cos(f * TAU)) / 2;
+        return { y, p: { PernaD: D, PernaE: E, Tronco: [LEAN + 1.5 * c, 0, 0], Cabeca: [HEAD - 1.5 * b, 0, 0],
+          BracoD: [-44 - 2 * b, 0, -8], BracoE: [-30 + 2 * b, 0, 10], AntebracoD: [-52, 0, 0], AntebracoE: [-58, 0, 0],
+          Capa: [-6 + 2 * b, 0, 0], ...wings(f, isFairy), ...tail(f) } };
+      }, { shift: armShift(0), arms: longArms(0) });
+    },
+    CrouchWalk: () => {
+      const { ground, a } = crouched(), A = a * 0.88, OPEN = ctx.skirt ? 14 : 24, MORE = ctx.skirt ? 0 : 7;
+      return moveClip(ctx, 'CrouchWalk', 1, 24, (f) => {
+        const ph = Math.cos(f * TAU), s = Math.sin(f * TAU), up = s * s;
+        // no meio do passo as pernas passam abertas para os lados (o corpo segue baixo); a que vai à frente, um pouco mais
+        const D = [-A * ph, 0, -4 - OPEN * up - (s < 0 ? MORE * up : 0)], E = [A * ph, 0, 4 + OPEN * up + (s > 0 ? MORE * up : 0)];
+        return { y: ground(D, E), p: { PernaD: D, PernaE: E, Tronco: [LEAN, 4 * ph, 0], Cabeca: [HEAD, -4 * ph, 0],
+          BracoD: [-37 + 14 * ph, 0, -8], BracoE: [-37 - 14 * ph, 0, 8], AntebracoD: [-55, 0, 0], AntebracoE: [-55, 0, 0],
+          Capa: [-2 + 4 * up, 0, 3 * ph], ...wings(f, isFairy), ...tail(f, 1) } };
+      }, { shift: armShift(5), arms: longArms(3) });
+    },
+    Climb: () => {
+      // corpo de frente para a parede (+Z); a mão e o pé de lados opostos sobem juntos
+      let up = null;
+      const lift = Math.max(0, legGround(ctx)([-6, 0, -14], [-54, 0, 6])) + 0.02;   // os pés não passam do chão no começo da escalada
+      return moveClip(ctx, 'Climb', 1.05, 16, (f) => {
+        const s = Math.sin(f * TAU), D = [-30 + 24 * s, 0, -10], E = [-30 - 24 * s, 0, 10];
+        return { y: lift + 0.02 * Math.cos(f * TAU * 2), p: { Quadril: [0, 5 * s, 4 * s], Tronco: [3, -6 * s, -3 * s], Cabeca: [-20, 2 * s, 0],
+          BracoD: [-134 - 24 * s, 0, -20], BracoE: [-134 + 24 * s, 0, 20], AntebracoD: [-30 + 24 * s, 0, 0], AntebracoE: [-30 - 24 * s, 0, 0],
+          PernaD: D, PernaE: E, Capa: [10, 0, 2 * s], ...wings(f, false), ...tail(f) } };
+      }, {
+        free: true,   // arma de duas mãos: a direita a leva, a esquerda fica livre para a parede
+        arms: (L, f, held) => {
+          if (held.hands[L] === 'shield') return null;
+          const k = L === 'D' ? 1 : -1;
+          up ||= {};
+          up[L] ||= [[0.3, 0.8], [0.72, 0.5]].map(([y, z]) => held.solve(L, { hand: [-0.25 * k, y, z], tip: [-0.75 * k, 0.5, -0.45] }));
+          const u = (1 + k * Math.sin(f * TAU)) / 2, [lo, hi] = up[L];
+          return Object.fromEntries(Object.keys(lo).map((b) => [b, lo[b].map((v, i) => v + (hi[b][i] - v) * u)]));
+        },
+      });
+    },
+    Swim: () => {
+      let ahead = null; const held = heldArms(ctx), y = held && held.both ? 0.05 : 0;   // a arma de duas mãos vai por baixo do corpo
+      return moveClip(ctx, 'Swim', 1.3, 24, (f) => {
+        const s = Math.sin(f * TAU);
+        // crawl: cada braço dá a volta inteira (puxa por baixo, volta por cima da água), meio ciclo depois do outro
+        const arm = (g, side) => { const over = Math.max(0, Math.sin((g - 0.5) * TAU)); return { b: [-180 + 360 * g, 0, side * (10 + 22 * over)], a: [-8 - 40 * over, 0, 0] }; };
+        const D = arm(f, -1), E = arm((f + 0.5) % 1, 1);
+        return { y, p: { Quadril: [68, 0, 6 * s], Tronco: [0, 10 * s, 0], Cabeca: [-52, -4 * s, 0], BracoD: D.b, BracoE: E.b, AntebracoD: D.a, AntebracoE: E.a,
+          PernaD: [16 * Math.sin(f * TAU * 2), 0, -3], PernaE: [-16 * Math.sin(f * TAU * 2), 0, 3], Capa: [-4 + 3 * s, 0, 0], ...wings(f, false), ...tail(f) } };
+      }, {
+        arms: (L, f, held) => {   // arma de uma mão: o braço fica estendido, a ponta na direção do nado
+          if (held.both || held.hands[L] === 'shield') return null;
+          const k = L === 'D' ? 1 : -1;
+          ahead ||= {};
+          const h = ahead[L] ||= held.solve(L, held.bow ? { hand: [0.85, -0.45, 0.25], tip: [0.15, 1, 0], edge: [1, -0.15, 0.2] } : { hand: [-0.35 * k, 0.75, 0.5], tip: [-0.1 * k, 1, 0.15] });
+          return { ...h, ['Braco' + L]: [h['Braco' + L][0] + 6 * Math.sin(f * TAU), ...h['Braco' + L].slice(1)] };
+        },
+      });
+    },
+  };
+}, { name: 'movement', priority: 0 });
