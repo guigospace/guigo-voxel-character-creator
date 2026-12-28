@@ -33,6 +33,7 @@
     "testar:pecas": "node testes/pecas.mjs",
     "testar:troca": "node testes/troca.mjs",
     "testar:acoes": "node testes/acoes.mjs && node testes/colisao_acoes.mjs",
+    "testar:gestos": "node testes/gestos.mjs",
     "montar": "node ferramentas/montar-criador.mjs"
   },
   "peerDependencies": {

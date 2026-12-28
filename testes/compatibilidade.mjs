@@ -41,8 +41,10 @@ function resumo(cfg, bake, expressao) {
     p.group.traverse((o) => { const id = o.name.startsWith('Arma_') && ARMA_ANTIGA[o.name.slice(5)]; if (id) { nomesAntigos.push([o, o.name]); o.name = 'Arma_' + id; } });
     const geo = resumoNumeros(resumoObjeto(p.group));
     for (const [o, n] of nomesAntigos) o.name = n;
-    const clipes = Object.fromEntries(Object.entries(p.clips).map(([k, c]) => [k, resumoClipe(c).hash]));
-    return { p, geo, clipes: resumoNumeros(clipes), nomesClipes: Object.keys(p.clips).join(','), avisos: avisos.length };
+    // os clipes que existiam naquela época (o Interact de então é o PickUp de hoje); os criados depois não entram
+    const daEpoca = ['Idle', 'Walk', 'Run', 'Attack', 'Jump', 'Roll', 'Hit', 'Death', 'PickUp', 'Sit', 'Block', 'Aim'];
+    const clipes = Object.fromEntries(Object.entries(p.clips).filter(([k]) => daEpoca.includes(k)).map(([k, c]) => (k === 'PickUp' ? ['Interact', resumoClipe({ name: 'Interact', duration: c.duration, tracks: c.tracks }).hash] : [k, resumoClipe(c).hash])));
+    return { p, geo, clipes: resumoNumeros(clipes), nomesClipes: Object.keys(clipes).join(','), avisos: avisos.length };
   } finally { console.warn = orig; }
 }
 

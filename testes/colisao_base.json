@@ -983,7 +983,7 @@
       }
      }
     },
-    "Interact": {
+    "PickUp": {
      "bracoD×cabeca": {
       "min": 0.0001,
       "quadro": 49,
@@ -2206,7 +2206,7 @@
       }
      }
     },
-    "Interact": {
+    "PickUp": {
      "bracoD×cabeca": {
       "min": 0.0001,
       "quadro": 42,
@@ -3429,7 +3429,7 @@
       }
      }
     },
-    "Interact": {
+    "PickUp": {
      "bracoD×cabeca": {
       "min": 0.0005,
       "quadro": 21,
@@ -4652,7 +4652,7 @@
       }
      }
     },
-    "Interact": {
+    "PickUp": {
      "bracoD×cabeca": {
       "min": 0.0007,
       "quadro": 36,
@@ -5875,7 +5875,7 @@
       }
      }
     },
-    "Interact": {
+    "PickUp": {
      "bracoD×cabeca": {
       "min": 0.0485,
       "quadro": 17,
@@ -7098,7 +7098,7 @@
       }
      }
     },
-    "Interact": {
+    "PickUp": {
      "bracoD×cabeca": {
       "min": 0.0003,
       "quadro": 39,
@@ -8321,7 +8321,7 @@
       }
      }
     },
-    "Interact": {
+    "PickUp": {
      "bracoD×cabeca": {
       "min": 0.0004,
       "quadro": 19,

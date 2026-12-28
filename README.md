@@ -17,7 +17,7 @@ import { createCharacter, RACES, DEFAULT_CONFIG } from 'guigo-voxel-character-cr
 const p = createCharacter({ ...DEFAULT_CONFIG, ...RACES.elf.config, hair: 'long', rightWeapon: 'bow' });
 cena.add(p.group);
 const mixer = new THREE.AnimationMixer(p.group);
-mixer.clipAction(p.clips.Walk).play();   // Idle, Walk, Run, Attack, Jump, Roll, Hit, Death, Interact, Sit (+ Block / Aim com escudo, arco ou besta)
+mixer.clipAction(p.clips.Walk).play();   // Idle, Walk, Run, Attack, Jump, Roll, Hit, Death, PickUp, Sit, os gestos e o trabalho (+ Block / Aim com escudo, arco ou besta)
 p.setExpression('happy');
 ```
 
@@ -50,8 +50,29 @@ mixer.addEventListener('finished', …);    // e, no seu laço, dispare o dano q
 ```
 
 Fases (s): espada — antecipação 0–0,36, golpe 0,36–0,46, segue 0,46–0,58, pausa 0,58–0,63, recuperação 0,63–0,95; machado
-(mais pesado) — 0–0,46, 0,46–0,58, 0,58–0,74, 0,74–0,81, 0,81–1,18. Com essas armas, Jump, Roll, Hit, Death, Interact e Sit
+(mais pesado) — 0–0,46, 0,46–0,58, 0,58–0,74, 0,74–0,81, 0,81–1,18. Com essas armas, Jump, Roll, Hit, Death, PickUp e Sit
 também ficam com as duas mãos na arma (sentado, a arma fica de pé ao lado direito).
+
+### Gestos e trabalho
+
+> **Atenção (mudou):** `Interact` agora é em pé, para portas, botões, alavancas e mesas. A animação antiga, que se abaixa até o
+> chão, chama-se `PickUp` (mesmos valores). Onde o item estiver no chão (itens, plantas, baús), troque `Interact` por `PickUp`.
+
+| Clipe | Movimento | Duração | Repete |
+|---|---|---|---|
+| `PickUp` | abaixa e pega algo do chão | 1,1 s | não |
+| `Interact` | toca à frente, na altura do peito, e recolhe | 0,8 s | não |
+| `Talk` / `TalkBig` | conversa / fala para o público, de braços abertos | 2,4 / 2,8 s | sim |
+| `Give` / `Receive` | estende algo com uma mão / recebe com as duas e traz ao peito | 1,2 s | não |
+| `Wave` / `Nod` | dois acenos / dois "sim" com a cabeça | 1,4 / 0,8 s | não |
+| `WorkHammer` | martela a peça que a outra mão segura; `clip.userData.impact` = instante da batida | 1,0 s | sim |
+| `WorkHands` | trabalho miúdo com as duas mãos | 1,6 s | sim |
+| `WorkStir` / `WorkSaw` | mexe em círculos / serra, com o tronco junto | 1,8 / 1,2 s | sim |
+| `WorkPull` | puxa uma corda, uma mão de cada vez | 1,6 s | sim |
+
+Fora `PickUp`, os pés ficam parados e o quadril não desce. Com uma arma (ou escudo) numa mão, o gesto vai para a mão livre, espelhado
+se for a esquerda; com arma de duas mãos, arco ou as duas mãos ocupadas, só a cabeça e o tronco se mexem. A ferramenta, a corda e a
+bancada são do jogo. Para um gesto novo, veja `gestureKit` em `src/animations/gestures.js`.
 
 `three` (`>=0.170.0 <0.188.0`; testado na r170 e na r187) `guigo-voxel-engine` e `guigo-voxel-rig` são **peerDependencies**: o projeto que usa instala os três, e assim existe uma só cópia de cada.
 
@@ -196,7 +217,8 @@ unregisterClips('meu-jogo/aceno');                     // remove a fábrica (per
 listClipFactories();                                   // [{ name, priority, conditional }], da menor para a maior prioridade
 ```
 
-- **Prioridade**: as fábricas do pacote são `base` (0: Idle, Walk, Run, Attack), `actions` (10: Jump, Roll, Hit, Death, Interact, Sit)
+- **Prioridade**: as fábricas do pacote são `base` (0: Idle, Walk, Run, Attack), `actions` (10: Jump, Roll, Hit, Death, PickUp, Sit), `gestures` e
+  `work` (10: os gestos em pé e o trabalho, abaixo)
   e `weapons` (100: poses de arma). Quando duas fábricas devolvem o mesmo clipe, vence a de maior prioridade; em **empate** vence a
   última registrada e o pacote avisa no console (dê prioridades diferentes). `registerClips(fabrica)` sem opções continua valendo.
 - **Contexto** (`ClipContext`, tipos em `tipos/animations/base.d.ts`): `root` (grupo do personagem), `m` (medidas em voxels),

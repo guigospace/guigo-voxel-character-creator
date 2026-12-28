@@ -20,7 +20,7 @@ const args = lerArgs();
 const M = await carregar({ personagem: 'testes/com_acoes.mjs' });
 const { P, THREE } = M;
 const base = JSON.parse(fs.readFileSync(path.join(RAIZ, 'testes/colisao_base.json'), 'utf8'));
-const NOVOS = args.clipe ? String(args.clipe).split(',') : ['Jump', 'Roll', 'Hit', 'Death', 'Interact', 'Sit'];
+const NOVOS = args.clipe ? String(args.clipe).split(',') : ['Jump', 'Roll', 'Hit', 'Death', 'PickUp', 'Sit'];
 const tol = Number(args.tolerancia ?? 0.1);
 
 // pior caso aceito de cada par na base: só os clipes de base (as ações também estão na referência, e contá-las aqui

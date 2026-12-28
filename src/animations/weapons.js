@@ -7,7 +7,7 @@
 //
 //  - sword1H: corte diagonal de uma mão           - spear: estocada com avanço
 //  - sword2H / axe2H: golpe de duas mãos com impacto (antecipação, golpe, contato em clip.userData.impact, segue,
-//    pausa, recuperação; o fio vai à frente) e Jump/Roll/Hit/Death/Interact/Sit com as duas mãos na arma
+//    pausa, recuperação; o fio vai à frente) e Jump/Roll/Hit/Death/PickUp/Sit com as duas mãos na arma
 //  - dagger: estocada rápida (dupla)              - bow: puxar e soltar a flecha (Aim: puxar e segurar)
 //  - crossbow: mirar, disparar com coice (Aim: mirar e segurar)
 //  - staff: magia (erguer e apontar a gema)       - wand: floreio e apontar
@@ -125,7 +125,7 @@ function flipEdge(a, k) {
   if (a.short) out.short = { ...a.short, edge: a.short.edge && a.short.edge.map((v) => -v) };
   return out;
 }
-// Jump, Roll, Hit, Death, Interact e Sit com as duas mãos na arma: o braço direito fica na guarda (no sistema do tronco,
+// Jump, Roll, Hit, Death, PickUp e Sit com as duas mãos na arma: o braço direito fica na guarda (no sistema do tronco,
 // então a arma acompanha o corpo) e a esquerda na pegada. Sentado: a arma de pé ao lado direito, apoiada, até `until`.
 const ACTIONS_2H = {
   Roll: { ground: true }, Death: { ground: true },   // a arma desce até o chão: o quadril sobe o que faltar
@@ -713,7 +713,7 @@ registerClips((ctx) => {
   }
 
   // ---------- ações com as duas mãos na arma (espada e machado de duas mãos) ----------
-  // Jump, Roll, Hit, Death, Interact e Sit da fábrica de ações, refeitos com o braço direito na pose de POSES[id].actions
+  // Jump, Roll, Hit, Death, PickUp e Sit da fábrica de ações, refeitos com o braço direito na pose de POSES[id].actions
   // (padrão: a guarda, que acompanha o tronco) e a mão esquerda na pegada secundária a cada chave. Nos clipes com
   // `ground`, se a arma descer abaixo do chão (mais de meio voxel), o quadril sobe o que falta.
   const weaponMesh = hasWeapon.D && root.getObjectByName('ArmaD').children.find((o) => o.isMesh);

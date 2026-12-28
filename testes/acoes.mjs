@@ -1,4 +1,4 @@
-// acoes.mjs — confere as animações de ação (Jump, Roll, Hit, Death, Interact, Sit) de src/animations/actions.js.
+// acoes.mjs — confere as animações de ação (Jump, Roll, Hit, Death, PickUp, Sit) de src/animations/actions.js.
 //
 //   node testes/acoes.mjs [--raca humano,elfo] [--altura baixa,media,alta] [--clipe Jump,Sit] [--verboso]
 //
@@ -7,7 +7,7 @@
 //  - o ponto mais baixo do corpo (todas as malhas, com capa, asas e rabo) nunca fica abaixo do chão
 //    (y < -1 voxel falha);
 //  - Death e Sit terminam com o corpo apoiado no chão (ponto mais baixo entre -0,5 e +1 voxel);
-//  - Jump, Roll, Hit e Interact terminam de pé (ponto mais baixo no chão e Quadril na altura do repouso).
+//  - Jump, Roll, Hit e PickUp terminam de pé (ponto mais baixo no chão e Quadril na altura do repouso).
 // Saias (uma peça em sino no Quadril, src/skirt.js; as pernas são limitadas ao que cabe nela): para as 5 saias ×
 // humano, anão, fada e orc × 3 alturas, em todos os clipes (os de base e os de ação), a 60 quadros/s:
 //  - perna × saia: a perna não sai da saia entre a barra e a cintura (createSkirtMeter; tolerância de 1/4 de voxel,
@@ -22,7 +22,7 @@ import { lowestPoint, hasNaN, createSkirtMeter } from '../src/validation.js';
 import { lerArgs, carregar, RAIZ, formatarTempo, ant, novo } from './comum.mjs';
 
 const VOXEL = 0.025, FPS = 60;
-export const NOVOS = ['Jump', 'Roll', 'Hit', 'Death', 'Interact', 'Sit'];
+export const NOVOS = ['Jump', 'Roll', 'Hit', 'Death', 'PickUp', 'Sit'];
 const FINAL_NO_CHAO = ['Death', 'Sit'];
 
 const args = lerArgs();
