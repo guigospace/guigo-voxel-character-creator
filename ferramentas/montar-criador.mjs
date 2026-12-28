@@ -6,7 +6,7 @@ const RIG = 'node_modules/guigo-voxel-rig/src/';
 const libs = [
   MOTOR + 'colors.js', MOTOR + 'voxel.js', MOTOR + 'cache.js',
   // o rig (guigo-voxel-rig): base das animações, arquétipos, encaixes, armas, cache e troca de peças
-  RIG + 'common.js', RIG + 'animations.js', RIG + 'weaponMesh.js', RIG + 'archetypes.js', RIG + 'sockets.js', RIG + 'weapons.js', RIG + 'cache.js', RIG + 'swap.js',
+  RIG + 'common.js', RIG + 'lazyClips.js', RIG + 'animations.js', RIG + 'weaponMesh.js', RIG + 'archetypes.js', RIG + 'sockets.js', RIG + 'weapons.js', RIG + 'cache.js', RIG + 'swap.js',
   // ordem importa: options.js usa WEAPON_DEFAULTS (weapons/registry.js) ao ser avaliado
   'src/common.js', 'src/animations/base.js', 'src/weapons/archetypes.js', 'src/weapons/registry.js',
   // parts/builtin.js registra as peças do pacote ao ser avaliado: precisa de face, head e clothing antes

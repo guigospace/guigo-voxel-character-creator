@@ -16,6 +16,16 @@ export function unregisterClips(name: string): boolean;
  * @returns {ClipFactoryInfo[]}
  */
 export function listClipFactories(): ClipFactoryInfo[];
+/** Muda a cada registerClips / unregisterClips (entra na chave dos clipes no cache). */
+export function clipsVersion(): number;
+/**
+ * Chave de conteúdo dos clipes que NÃO medem o contorno do corpo, para `lazyClip(() => clip(…), () => bodyClipKey(ctx))`:
+ * corpos com as mesmas medidas, ossos, asas, saia e armas dividem o clipe, seja qual for o cabelo ou a roupa. Um clipe
+ * que lê mais que isto do personagem não pode usá-la (ou acrescenta o que lê: `bodyClipKey(ctx) + …`).
+ * @param {ClipContext} ctx
+ * @returns {string}
+ */
+export function bodyClipKey(ctx: ClipContext): string;
 /**
  * Cria todos os clipes registrados para um personagem.
  * @param {THREE.Object3D} root grupo do personagem (para saber quais ossos existem)
@@ -92,7 +102,10 @@ export type ClipKey = import("guigo-voxel-rig").ClipKey;
  * (`clip.userData.loop === false`: o jogo deve usar `LoopOnce` + `clampWhenFinished`).
  */
 export type ClipBuilder = import("guigo-voxel-rig").ClipBuilder;
-export type ClipFactory = (ctx: ClipContext) => Record<string, THREE.AnimationClip>;
+/**
+ * Fábrica de clipes. Devolva uma função no lugar do clipe (`Nome: () => clip(…)`) para ele só ser criado no primeiro uso.
+ */
+export type ClipFactory = (ctx: ClipContext) => Record<string, THREE.AnimationClip | import("guigo-voxel-rig").LazyClip>;
 export type ClipFactoryOptions = {
     /**
      * Nome da fábrica (identifica-a em `unregisterClips`/`listClipFactories`; registrar o mesmo nome de novo a substitui). Padrão: `factory-N`.

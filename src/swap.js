@@ -54,7 +54,7 @@
 
 import * as THREE from 'three';
 import { socketNodes } from 'guigo-voxel-rig/sockets';
-import { swapClipActions, insertChild, withRestPose, rebuildClips, checkGroupFields, changedClipNames } from 'guigo-voxel-rig/swap';
+import { swapClipActions, insertChild, withRestPose, rebuildClips, checkGroupFields, clipChanges } from 'guigo-voxel-rig/swap';
 import { S } from './common.js';
 import { normalize } from './options.js';
 import { context, torsoMeshes, capePart, legPart, armPart, hairMesh, faceMesh, wingParts, tailPart, skirtPart } from './parts.js';
@@ -193,9 +193,11 @@ export { swapClipActions } from 'guigo-voxel-rig/swap';
  * @property {string[]} meshes caminhos (a partir do grupo raiz) das malhas cuja geometria mudou, e dos ossos que
  *   entraram (+Capa) ou saíram (-Capa)
  * @property {boolean} clipsChanged algum clipe mudou (ou entrou, ou saiu): troque as ações (ou passe { mixer })
- * @property {string[]} changedClips nomes dos clipes que mudaram, entraram ou saíram
+ * @property {string[]} changedClips nomes dos clipes que mudaram, entraram ou saíram (um clipe que não chegou a ser usado
+ *   antes da troca conta como mudado). Calculado ao ser lido, junto com clipsChanged: cria os novos dos que já existiam
  * @property {Record<string, THREE.AnimationClip>} clips os clipes atuais (= character.clips)
- * @property {Record<string, THREE.AnimationClip>} previousClips os clipes de antes da troca
+ * @property {Record<string, THREE.AnimationClip>} previousClips os clipes de antes da troca (só os que já tinham sido
+ *   usados; os outros passam a undefined)
  * @property {Map<THREE.AnimationAction, THREE.AnimationAction | null> | null} actions com { mixer }: ação velha → nova
  * @property {number} ms tempo da troca (milissegundos)
  */
@@ -228,7 +230,7 @@ export function updateCharacterConfig(st, values, options = {}) {
   const plan = partsToRebuild(prev, next);
   if (options.all) SWAP_PARTS.forEach((p) => plan.parts.add(p));
   const previousClips = st.clips;
-  const result = { fields: plan.fields, parts: [], meshes: [], clipsChanged: false, changedClips: [], clips: previousClips, previousClips, actions: null, ms: 0 };
+  const result = { fields: plan.fields, parts: [], meshes: [], clipsChanged: false, changedClips: /** @type {string[]} */ ([]), clips: previousClips, previousClips, actions: null, ms: 0 };
   Object.assign(prev, next);   // character.config é o mesmo objeto, atualizado
   for (const k of Object.keys(prev)) if (!(k in next)) delete prev[k];
   const cfg = prev;
@@ -370,11 +372,9 @@ export function updateCharacterConfig(st, values, options = {}) {
   // ---- clipes ----
   if (shapeChanged || skirtChanged || measuresChanged || plan.weaponShapes || plan.clips) {
     st.rebuildClips({ skirtChanged });
-    const now = st.clips;
-    result.changedClips.push(...changedClipNames(previousClips, now));
-    result.clipsChanged = result.changedClips.length > 0;
-    result.clips = now;
-    if (options.mixer && result.clipsChanged) result.actions = swapClipActions(options.mixer, previousClips, now, root);
+    result.clips = st.clips;
+    clipChanges(result);   // clipsChanged e changedClips: calculados só se lidos
+    if (options.mixer) result.actions = swapClipActions(options.mixer, previousClips, st.clips, root);
   }
   root.updateMatrixWorld(true);
   result.ms = performance.now() - t0;

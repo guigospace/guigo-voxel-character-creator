@@ -71,7 +71,8 @@ export type PartSwapResult = {
      */
     clipsChanged: boolean;
     /**
-     * nomes dos clipes que mudaram, entraram ou saíram
+     * nomes dos clipes que mudaram, entraram ou saíram (um clipe que não chegou a ser usado
+     * antes da troca conta como mudado). Calculado ao ser lido, junto com clipsChanged: cria os novos dos que já existiam
      */
     changedClips: string[];
     /**
@@ -79,7 +80,8 @@ export type PartSwapResult = {
      */
     clips: Record<string, THREE.AnimationClip>;
     /**
-     * os clipes de antes da troca
+     * os clipes de antes da troca (só os que já tinham sido
+     * usados; os outros passam a undefined)
      */
     previousClips: Record<string, THREE.AnimationClip>;
     /**

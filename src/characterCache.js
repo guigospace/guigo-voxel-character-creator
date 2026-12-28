@@ -30,6 +30,7 @@ import { contentHasher, voxelKeys, clipSetKey } from 'guigo-voxel-rig/cache';
 import { DIRECT_GEOMETRIES } from './parts.js';
 import { BUST_DEPTH } from './bust.js';
 import { weaponsInHands } from './weapons/registry.js';
+import { clipsVersion } from './animations/base.js';
 
 export { characterCache, sharedCharacterCache, animationClipKey, voxelKey, positionKey, CLIP_CONFIG_FIELDS } from 'guigo-voxel-rig/cache';
 
@@ -137,6 +138,7 @@ export function clipKey(root, m, cfg) {
   return clipSetKey(root, m, cfg, { before: hashHands, after: hashSkirt, userData: ['hand'] });
 }
 function hashHands(h, root, cfg) {
+  h.int(clipsVersion());   // registerClips depois de um conjunto pronto: outro conjunto
   const hands = weaponsInHands(cfg, []);
   for (const L of ['D', 'E']) h.str(hands[L] ? hands[L].def.id + '/' + hands[L].archetype.id : '-');
 }

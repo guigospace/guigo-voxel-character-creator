@@ -1,7 +1,8 @@
 /**
  * @typedef {object} Character
  * @property {THREE.Group} group raiz do personagem (adicione à cena)
- * @property {Record<string, THREE.AnimationClip>} clips Idle, Walk, Run, Attack (e os registrados por outros módulos)
+ * @property {Record<string, THREE.AnimationClip>} clips Idle, Walk, Run, Attack (e os registrados por outros módulos).
+ *   Cada um é criado ao ser lido pela primeira vez; `Object.keys` e `in` não criam nada
  * @property {object} config configuração normalizada usada (setPart / updateConfig a atualizam)
  * @property {object} measurements medidas do corpo em voxels
  * @property {number} heightMeters altura total aproximada
@@ -19,10 +20,13 @@
  * @property {import('./characterCache.js').CharacterCache | null} cache cache usado (null = sem cache)
  * @property {readonly import('guigo-voxel-rig').SocketDefinition[]} sockets encaixes nomeados do esqueleto ('maoD', 'maoE',
  *   'costas', 'cintura'): use com `mountWeapons(character.group, character.sockets, { costas: { id } })` do rig
- * @property {(clip: THREE.AnimationClip) => THREE.AnimationClip} addClip
- *   acrescenta (ou substitui, pelo nome) um clipe em `clips`. Sobrevive a `equipWeapons` e a `setPart`, que refazem os
+ * @property {import('guigo-voxel-rig').AddClip} addClip
+ *   acrescenta (ou substitui, pelo nome) um clipe em `clips`: `addClip(clipe)`, ou `addClip(nome, (personagem) => clipe)`
+ *   para um clipe derivado dos do pacote: a função roda no primeiro uso e de novo a cada troca de arma ou de corpo. Sobrevive a `equipWeapons` e a `setPart`, que refazem os
  *   clipes do pacote. Marque `clip.userData.loop = false` nos clipes que tocam uma vez só. Com saia, um clipe cujas
  *   pernas passam do que cabe nela é copiado com as pernas limitadas (limitLegs): use o clipe devolvido.
+ * @property {(names?: string[]) => void} prepareClips cria já os clipes citados (padrão: todos). Sem isso, cada clipe é
+ *   criado no primeiro acesso a `clips[nome]`; use no carregamento para os que não podem atrasar um quadro
  * @property {(name: string) => boolean} removeClip remove o clipe de `clips` (mesmo um do pacote); devolve se existia
  * @property {(name: string) => boolean} hasClip diz se há um clipe com esse nome em `clips`
  */
@@ -48,7 +52,8 @@ export type Character = {
      */
     group: THREE.Group;
     /**
-     * Idle, Walk, Run, Attack (e os registrados por outros módulos)
+     * Idle, Walk, Run, Attack (e os registrados por outros módulos).
+     * Cada um é criado ao ser lido pela primeira vez; `Object.keys` e `in` não criam nada
      */
     clips: Record<string, THREE.AnimationClip>;
     /**
@@ -100,11 +105,17 @@ export type Character = {
      */
     sockets: readonly import("guigo-voxel-rig").SocketDefinition[];
     /**
-     *   acrescenta (ou substitui, pelo nome) um clipe em `clips`. Sobrevive a `equipWeapons` e a `setPart`, que refazem os
+     *   acrescenta (ou substitui, pelo nome) um clipe em `clips`: `addClip(clipe)`, ou `addClip(nome, (personagem) => clipe)`
+     *   para um clipe derivado dos do pacote: a função roda no primeiro uso e de novo a cada troca de arma ou de corpo. Sobrevive a `equipWeapons` e a `setPart`, que refazem os
      *   clipes do pacote. Marque `clip.userData.loop = false` nos clipes que tocam uma vez só. Com saia, um clipe cujas
      *   pernas passam do que cabe nela é copiado com as pernas limitadas (limitLegs): use o clipe devolvido.
      */
-    addClip: (clip: THREE.AnimationClip) => THREE.AnimationClip;
+    addClip: import("guigo-voxel-rig").AddClip;
+    /**
+     * cria já os clipes citados (padrão: todos). Sem isso, cada clipe é
+     * criado no primeiro acesso a `clips[nome]`; use no carregamento para os que não podem atrasar um quadro
+     */
+    prepareClips: (names?: string[]) => void;
     /**
      * remove o clipe de `clips` (mesmo um do pacote); devolve se existia
      */

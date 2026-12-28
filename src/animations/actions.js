@@ -117,12 +117,12 @@ function createMeter(root, m, baseY) {
   return { resolve };
 }
 
-/** @type {WeakMap<object, Record<string, THREE.AnimationClip>>} */
+/** @type {WeakMap<object, Record<string, () => THREE.AnimationClip>>} */
 const madeFor = new WeakMap();
 /**
  * Fábrica das animações de ação (Jump, Roll, Hit, Death, Interact, Sit). Exportada para as armas de duas mãos
  * (animations/weapons.js), que refazem esses clipes com as duas mãos na arma. O resultado fica guardado por contexto
- * (createClips passa o mesmo ctx a todas as fábricas), então a medição do chão roda uma vez só.
+ * (createClips passa o mesmo ctx a todas as fábricas). Cada clipe é uma função que o cria (uma vez só) ao ser chamada.
  * @type {import('./base.js').ClipFactory}
  */
 export const actionClips = (ctx) => {
@@ -130,7 +130,8 @@ export const actionClips = (ctx) => {
   return madeFor.get(ctx);
 };
 function buildActionClips({ root, m, baseY, clip, wings, tail, isFairy }) {
-  const meter = createMeter(root, m, baseY);
+  let made = null;
+  const meter = { resolve: (...a) => (made ??= createMeter(root, m, baseY)).resolve(...a) };
   const fore = (a = 8) => ({ AntebracoD: [-a, 0, 0], AntebracoE: [-a, 0, 0] });
   // chave: pose (graus por osso), opções do Quadril: alto (m acima do chão), zMode, dz (m), t (s)
   // `rot` gira o Quadril [x, y, z]. As partes soltas (asas, rabo) recebem o movimento padrão.
@@ -269,7 +270,7 @@ function buildActionClips({ root, m, baseY, clip, wings, tail, isFairy }) {
       BracoD: [-156, 0, -22], BracoE: [-24, 0, 20], AntebracoD: [-14, 0, 0], AntebracoE: [-12, 0, 0], ...still }, { rot: [90, 0, 0], zMode: 'center', cape: 0 }),
   ];
 
-  const mk = (name, dur, keys, dt) => clip(name, dur, build(keys, dt), false);
+  const mk = (name, dur, keys, dt) => { let c; return () => (c ??= clip(name, dur, build(keys, dt), false)); };   // criado no primeiro uso
   return {
     Jump: mk('Jump', DUR_JUMP, jump),
     Roll: mk('Roll', DUR_ROLL, roll, 0.008),

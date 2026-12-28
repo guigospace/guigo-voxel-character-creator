@@ -1,3 +1,4 @@
+export function heldArms(ctx: any): any;
 export { POSES as WEAPON_POSES };
 declare namespace POSES {
     namespace sword1H {

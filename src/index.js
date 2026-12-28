@@ -18,7 +18,7 @@
 /** @typedef {import('guigo-voxel-rig').SocketPose} SocketPose */
 export { OPTIONS, PALETTES, OUTFITS, outfit, DEFAULT_CONFIG, RACES, CHARACTERS, normalize, randomConfig } from './options.js';
 export { createCharacter } from './character.js';
-export { registerClips, unregisterClips, listClipFactories, createClips } from './animations/base.js';
+export { registerClips, unregisterClips, listClipFactories, createClips, bodyClipKey } from './animations/base.js';
 export { validateAnimation } from './validation.js';
 export { limitLegs, legLimits, limitLegQuaternion, legAngles, skirtInfo, SKIRT_SETTINGS, SKIRT_BONES } from './skirt.js';
 export { createSkirtMeter } from './validation.js';
@@ -40,6 +40,9 @@ export {
 /** @typedef {import('./parts/registry.js').BodyDrawContext} BodyDrawContext */
 export { characterCache, sharedCharacterCache, cachedGeometries, headContentKey, voxelKey, positionKey, animationClipKey, clipKey, CLIP_CONFIG_FIELDS } from './characterCache.js';
 export { createCharacterLOD } from './lod.js';
+export { createClipPreloader } from './clipPreloader.js';
+/** @typedef {import('./clipPreloader.js').ClipPreloader} ClipPreloader */
+export { lazyClip } from 'guigo-voxel-rig/lazyClips';
 export { PART_GROUPS, SWAP_PARTS, partsToRebuild, swapClipActions } from './swap.js';
 /** @typedef {import('./swap.js').PartSwapResult} PartSwapResult */
 /** @typedef {import('./swap.js').PartSwapOptions} PartSwapOptions */
