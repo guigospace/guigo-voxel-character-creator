@@ -1,11 +1,11 @@
 // detalhe.mjs — colisão das peças em níveis de detalhe (src/parts/detail.js): em todos os clipes, nenhum par de partes
 // pode ficar mais perto do que na versão básica da mesma roupa e cabelo (mais a tolerância), se estiver a menos de
 // 1 voxel. Mede também a capa contra a cabeça (cabelo comprido), que as regras gerais não medem.
-//   node testes/detalhe.mjs [--clipe Walk,Run] [--extra 9,11] [--tolerancia 0.5] [--verboso]
+//   node testes/detalhe.mjs [--clipe Walk,Run] [--extra 9,11] [--tolerancia 0.5] [--verboso] [--processos 8]
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
-import os from 'node:os';
 import * as P from '../src/index.js';
+import { processosPadrao } from './paralelo.mjs';
 import { measureClips, registerPair } from '../src/validation.js';
 
 const VOXEL = 0.025, FPS = 20, REACH = 2 * VOXEL;   // só interessam distâncias perto de 1 voxel
@@ -48,7 +48,7 @@ if (!isMainThread) {
   if (arg('extra')) { const so = arg('extra').split(','); casos.splice(0, casos.length, ...casos.filter((c) => c.grupo.startsWith('extra ') && so.includes(c.grupo.split(' ')[1]))); }
   const LOTE = 7, lotesDe = (l) => Array.from({ length: Math.ceil(l.length / LOTE) }, (_, i) => l.slice(i * LOTE, i * LOTE + LOTE));
   const fila = casos.flatMap((c, i) => lotesDe(c.so || clipes).map((k) => ({ c, i, k }))).reverse();
-  const n = Math.max(1, Math.min(8, os.availableParallelism() >> 1));
+  const n = processosPadrao(arg('processos'));
   await Promise.all(Array.from({ length: n }, () => new Promise((ok, erro) => {
     const w = new Worker(fileURLToPath(import.meta.url)); let atual;
     const prox = () => { atual = fila.pop(); if (!atual) { w.terminate(); ok(); return; } w.postMessage({ i: atual.i, cfg: atual.c.cfg, clipes: atual.k }); };

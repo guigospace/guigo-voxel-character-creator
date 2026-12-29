@@ -3,7 +3,7 @@
 //
 //   node testes/colisao.mjs [--informativo] [--limite <voxels>] [--json <arquivo>] [--base <arquivo>]
 //        [--raca humano,elfo|todas] [--altura baixa|media|alta --largura estreita|media|larga] [--config arq.json]
-//        [--clipe Walk,Run] [--lib <pasta>]
+//        [--clipe Walk,Run] [--lib <pasta>] [--processos 8]
 //
 // Extensível (para armas, escudos etc.):
 //   import { registrarGrupo, registrarPar } from './colisao.mjs';
@@ -16,11 +16,11 @@
 // --alcance (padrão 0,4 m) são registradas como o próprio alcance.
 
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { lerArgs, carregar, formatarTempo, RAIZ, ant, novo } from './comum.mjs';
+import { processosPadrao } from './paralelo.mjs';
 import { GROUPS, PAIRS, registerGroup, registerPair, measureClips } from '../src/validation.js';
 
 const VOXEL = 0.025;
@@ -41,7 +41,7 @@ export function medirPersonagem(p, THREE, { clipes, alcance = 0.4 } = {}) {
 // Mede cada personagem num processo próprio (worker_threads): mesmo resultado, várias vezes mais rápido.
 async function medirTodos(lista, comum) {
   const fila = [...lista.entries()], out = [];
-  const n = Math.min(fila.length, Math.max(1, Math.min(8, os.availableParallelism() >> 1)));
+  const n = Math.min(fila.length, processosPadrao(comum.args.processos));
   await Promise.all(Array.from({ length: n }, () => new Promise((ok, erro) => {
     const w = new Worker(fileURLToPath(import.meta.url), { workerData: { medirColisao: comum } });
     let atual = -1;

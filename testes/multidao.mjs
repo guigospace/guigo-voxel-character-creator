@@ -1,23 +1,28 @@
 // multidao.mjs — testes do desempenho para muitos NPCs (cache por parte, LOD, clipes compartilhados). Node, sem WebGL.
 //
-//   node testes/multidao.mjs        (npm run testar:multidao)
+//   node testes/multidao.mjs [--processos 8]        (npm run testar:multidao)
+//
+// Em trabalhadores (paralelo.mjs): o cache de geometrias inteiro num só; os clipes divididos pelo NOME do clipe (cada
+// trabalhador monta a multidão toda, então um clipe dividido errado entre dois personagens aparece); o LOD por personagem.
 //
 // Confere: com cache, a geometria de cada personagem é idêntica à sem cache (bit a bit); partes iguais usam a
 // mesma BufferGeometry; dispose() libera certo (nada descartado enquanto outro personagem usa); setExpression e
 // a vida no rosto não descartam a geometria compartilhada; os clipes compartilhados são iguais aos individuais;
 // os níveis de LOD não ficam vazios para nenhuma raça/altura/largura e acompanham os ossos.
 
+import { isMainThread } from 'node:worker_threads';
 import * as THREE from 'three';
 import { createCharacter, crowd, randomNpc, NPC_RACES, NPC_ROLES, OPTIONS, DEFAULT_CONFIG, RACES, FIREARM_IDS } from '../src/index.js';
 import { createClips } from '../src/animations/base.js';
 import { characterCache } from '../src/characterCache.js';
 import { cellInHead } from '../src/face.js';
 import { createCharacterLOD, reduceHair } from '../src/lod.js';
+import { lerArgs } from './comum.mjs';
+import { atender, dividir, processosPadrao } from './paralelo.mjs';
 
-const falhas = [];
-const falha = (m) => { if (falhas.length < 40) falhas.push(m); };
+let falhas = [];   // as da tarefa em curso
+const falha = (m) => falhas.push(m);
 const ok = (cond, m) => { if (!cond) falha(m); };
-const t0 = performance.now();
 const avisar = console.warn;   // os avisos de mão trocada das armas da amostra são esperados
 console.warn = (...a) => { if (!String(a[0]).startsWith('[armas]')) avisar(...a); };
 
@@ -45,7 +50,7 @@ const amostra = [
 // ---------------------------------------------------------------------------------------
 // 1. cache de geometrias por parte
 // ---------------------------------------------------------------------------------------
-{
+function testarGeometrias() {
   const cache = characterCache();
   const comCache = amostra.map((c) => createCharacter(c, { cache }));
   let comparadas = 0;
@@ -95,40 +100,42 @@ const amostra = [
   const P = createCharacter(cfg), dp = vigiar(malhas(P).map((m) => m.geometry));
   P.dispose();
   ok(dp.v === new Set(malhas(P).map((m) => m.geometry)).size, 'dispose sem cache não descartou as geometrias');
-  console.log(`  cache: ${comparadas} geometrias idênticas às sem cache; ${s.misses} criadas para ${s.references} malhas (${s.hits} reaproveitadas)`);
+  return { texto: `  cache: ${comparadas} geometrias idênticas às sem cache; ${s.misses} criadas para ${s.references} malhas (${s.hits} reaproveitadas)` };
 }
 
 // ---------------------------------------------------------------------------------------
 // 2. clipes compartilhados = individuais
 // ---------------------------------------------------------------------------------------
-{
+/** Os clipes de nome nº k, k + K, k + 2K… de todos os personagens. */
+function testarClipes(k, K) {
   const cache = characterCache();
   const L = amostra.map((c) => createCharacter(c, { cache }));
   // repetidos (mesmo corpo) usam o mesmo conjunto
   const R = amostra.slice(0, 20).map((c) => createCharacter(c, { cache }));
+  const meus = new Set([...new Set(L.flatMap((p) => Object.keys(p.clips)))].filter((_, i) => i % K === k));
   let comparados = 0;
   L.forEach((p, i) => {
     const ind = createClips(createCharacter(amostra[i]).group, p.measurements, p.config);
     ok(Object.keys(ind).join() === Object.keys(p.clips).join(), `#${i}: nomes dos clipes diferem`);
-    for (const n of Object.keys(ind)) {
+    for (const n of Object.keys(ind)) if (meus.has(n)) {
       comparados++;
       if (!p.clips[n] || assinaturaClipe(p.clips[n]) !== assinaturaClipe(ind[n])) falha(`#${i}: clipe ${n} compartilhado difere do individual`);
     }
   });
-  R.forEach((p, i) => { for (const n of Object.keys(p.clips)) ok(p.clips[n] === L[i].clips[n], `repetido #${i}: ${n} não é o mesmo objeto`); });
+  R.forEach((p, i) => { for (const n of Object.keys(p.clips)) if (meus.has(n)) ok(p.clips[n] === L[i].clips[n], `repetido #${i}: ${n} não é o mesmo objeto`); });
   ok(L[0].clips !== R[0].clips, 'o registro de clipes deve ser uma cópia por personagem');
   const s = cache.stats().clips;
   ok(s.hits === R.length, `conjuntos repetidos não acertaram o cache (${s.hits})`);
-  ok(s.unique < s.created, 'nenhum clipe idêntico foi compartilhado');
   // com arma: equipar depois continua funcionando (clipes próprios)
-  console.log(`  clipes: ${comparados} compartilhados iguais aos individuais; ${s.created} criados → ${s.unique} distintos`);
   for (const p of [...L, ...R]) p.dispose();
+  return { comparados, created: s.created, unique: s.unique };
 }
 
 // ---------------------------------------------------------------------------------------
 // 3. LOD
 // ---------------------------------------------------------------------------------------
-{
+/** Os personagens nº k, k + K, k + 2K…; `geral`: também o que não é por personagem. */
+function testarLOD(k, K, geral) {
   const cache = characterCache();
   const casos = [];
   for (const raca of NPC_RACES) for (const [h] of OPTIONS.heights) for (const [w] of OPTIONS.widths)
@@ -137,7 +144,7 @@ const amostra = [
   for (const [i, w] of armas.entries()) casos.push({ id: `arma ${w}`, cfg: { ...randomNpc('dwarf', i), rightWeapon: w } });
   const v = new THREE.Vector3(), r = new THREE.Vector3();
   let niveis = 0;
-  for (const { id, cfg } of casos) {
+  for (const { id, cfg } of casos.filter((_, i) => i % K === k)) {
     const p = createCharacterLOD(cfg, { cache, distances: [12, 35], fade: 0 });
     const { lod } = p;
     ok(lod.count === 3, `${id}: ${lod.count} níveis`);
@@ -181,7 +188,7 @@ const amostra = [
     p.dispose();
   }
   // o rosto fica em todos os níveis: a expressão, a vida no rosto e a troca de peças valem de longe
-  {
+  if (geral) {
     const p = createCharacterLOD({ ...DEFAULT_CONFIG, hair: 'long' }, { cache, level: 2 }), rosto = p.group.getObjectByName('Rosto');
     const antes = rosto.geometry; p.setExpression('angry');
     ok(rosto.visible && rosto.geometry !== antes, 'rosto de longe: a expressão não mudou no nível 2');
@@ -193,7 +200,7 @@ const amostra = [
     p.dispose();
   }
   // o cabelo reduzido não cobre o rosto além do que já cobria, nem entra na cabeça
-  for (const [cabelo] of OPTIONS.hair) for (const f of [2, 4]) {
+  if (geral) for (const [cabelo] of OPTIONS.hair) for (const f of [2, 4]) {
     const fontes = new Map(), p = createCharacter({ ...DEFAULT_CONFIG, hair: cabelo }, { sources: fontes });
     const malha = p.group.getObjectByName('Cabeca').children.find((o) => o.isMesh && o.name !== 'Rosto');
     if (malha) {
@@ -208,17 +215,32 @@ const amostra = [
     p.dispose();
   }
   // esconder além de uma distância e níveis personalizados
+  if (geral) {
   const q = createCharacterLOD(DEFAULT_CONFIG, { distances: [20], factors: [3], hideBeyond: 60, cache: false, fade: 0 });
   const cam = new THREE.Vector3();
   ok(q.lod.count === 2 && q.lod.update(cam.set(0, 0, 25)) === 1 && q.lod.update(cam.set(0, 0, 70)) === -1, 'níveis personalizados / hideBeyond');
   let visiveis = 0; q.group.traverse((o) => { if (o.isMesh && o.visible) visiveis++; });
   ok(visiveis === 0, 'hideBeyond deixou malhas visíveis');
   q.dispose();
+  }
   const s = cache.stats().geometries;
   ok(s.entries === 0 && s.references === 0, `LOD: cache não esvaziou (${JSON.stringify(s)})`);
-  console.log(`  LOD: ${casos.length} personagens, ${niveis} níveis reduzidos conferidos`);
+  return { personagens: casos.length, niveis };
 }
 
-const dt = ((performance.now() - t0) / 1000).toFixed(1);
-if (falhas.length) { console.error(`FALHOU (${falhas.length}${falhas.length >= 40 ? '+' : ''}):\n  ` + falhas.join('\n  ')); process.exit(1); }
-console.log(`multidao: ok (${dt}s)`);
+const TESTES = { geometrias: testarGeometrias, clipes: testarClipes, lod: testarLOD };
+if (!isMainThread) atender(({ teste, args }) => { falhas = []; const r = TESTES[teste](...args); return { teste, falhas, ...r }; });
+else {
+  const args = lerArgs(), t0 = performance.now(), K = processosPadrao(args.processos), partes = Array.from({ length: K }, (_, k) => k);
+  const res = await dividir(import.meta.url, [{ teste: 'geometrias', args: [] }, ...partes.map((k) => ({ teste: 'clipes', args: [k, K] })),
+    { teste: 'lod', args: [0, K, true] }, ...partes.slice(1).map((k) => ({ teste: 'lod', args: [k, K, false] }))], { processos: K });
+  const todas = res.flatMap((r) => r.falhas), de = (t) => res.filter((r) => r.teste === t), soma = (t, c) => de(t).reduce((n, r) => n + r[c], 0);
+  const criados = soma('clipes', 'created'), distintos = soma('clipes', 'unique');
+  if (!(distintos < criados)) todas.push('nenhum clipe idêntico foi compartilhado');
+  console.log(de('geometrias')[0].texto);
+  console.log(`  clipes: ${soma('clipes', 'comparados')} compartilhados iguais aos individuais; ${criados} criados → ${distintos} distintos`);
+  console.log(`  LOD: ${de('lod')[0].personagens} personagens, ${soma('lod', 'niveis')} níveis reduzidos conferidos`);
+  const dt = ((performance.now() - t0) / 1000).toFixed(1);
+  if (todas.length) { console.error(`FALHOU (${todas.length}):\n  ` + todas.slice(0, 40).join('\n  ')); process.exit(1); }
+  console.log(`multidao: ok (${dt}s, ${K} processos)`);
+}

@@ -7,16 +7,21 @@
 // AnimationMixer continua (mesmas ações para clipes iguais; troca mantendo o tempo); addClip sobrevive.
 // Mede o tempo de cada troca contra recriar o personagem, por grupo.
 //
-//   node testes/troca.mjs            (--rapido: amostra menor; --verboso: lista as diferenças)
+//   node testes/troca.mjs            (--rapido: amostra menor; --verboso: lista as diferenças; --processos 8)
+//
+// As trocas são divididas entre trabalhadores (paralelo.mjs). Todos montam a mesma lista de casos; nas partes com cache,
+// cada um tem o seu cache e os seus vizinhos, que têm de seguir intactos, e o cache tem de esvaziar no fim. Os tempos são
+// medidos com os outros trabalhadores rodando: compare troca com recriar, não com outra máquina (--processos 1 mede sozinho).
+import { isMainThread } from 'node:worker_threads';
 import * as THREE from 'three';
 import * as P from '../src/index.js';
 import { resumoObjeto, resumoClipe, lerArgs } from './comum.mjs';
 import { voxelKey, headContentKey } from '../src/characterCache.js';
+import { atender, dividir, processosPadrao } from './paralelo.mjs';
 
 const args = lerArgs();
-const falhas = [];
+let falhas = [];   // as da tarefa em curso
 const ok = (c, m) => { if (!c) falhas.push(m); return c; };
-const t0 = performance.now();
 console.warn = () => {};   // avisos de normalize (arma que não cabe na mão…) não interessam aqui
 
 // ---------------------------------------------------------------------------------------
@@ -116,13 +121,15 @@ function chavesDasPartes(cfg) {
   k.tail = ch([P.tailPart(ctx)]);
   return k;
 }
-const descobertas = {};   // grupo → partes que mudaram de fato em alguma troca da amostra
-{
+/** As configurações nº k, k + K, k + 2K… Devolve grupo → partes que mudaram de fato em alguma troca. */
+function testarTabela(k, K) {
+  const descobertas = {};
   const doadores = args.rapido ? 2 : 4;
   const todosCampos = GRUPOS.filter((g) => g !== 'weapons').flatMap((g) => P.PART_GROUPS[g].map((f) => [g, f]));
   const cacheChaves = new Map();
   const chaves = (c) => { const j = JSON.stringify(c); if (!cacheChaves.has(j)) cacheChaves.set(j, chavesDasPartes(c)); return cacheChaves.get(j); };
   configs.forEach((a, i) => {
+    if (i % K !== k) return;
     const ka = chaves(a);
     for (const [g, f] of todosCampos) for (let d = 0; d < doadores; d++) {
       const b = configs[(i * 11 + d * 7 + f.length) % configs.length];
@@ -135,12 +142,12 @@ const descobertas = {};   // grupo → partes que mudaram de fato em alguma troc
       }
     }
   });
+  return { descobertas };
 }
 
 // ---------------------------------------------------------------------------------------
 // 1. sem cache: setPart(a → b) = createCharacter(b), geometria que sai é liberada, nada vaza
 // ---------------------------------------------------------------------------------------
-const tempos = {};   // grupo → { troca: [], recriar: [], clipes: n, total: n }
 let comparados = 0;
 function compara(rotulo, p, b) {
   const x = assinatura(p), y = assinatura(b);
@@ -148,7 +155,11 @@ function compara(rotulo, p, b) {
   comparados++;
   return ok(!d.length, `${rotulo}: ${d.slice(0, 6).join(', ')}${d.length > 6 ? '…' : ''}`);
 }
-for (const [k, { a, g, v, rotulo }] of casos.entries()) {
+/** Os casos nº k, k + K, k + 2K… Devolve grupo → { troca: [], recriar: [], clipes: n, total: n, partes }. */
+function testarSemCache(parte, K) {
+ const tempos = {};
+ for (const [k, { a, g, v, rotulo }] of casos.entries()) {
+  if (k % K !== parte) continue;
   const p = P.createCharacter(a);
   const antes = geometrias(p.group);
   const ta = performance.now();
@@ -167,10 +178,12 @@ for (const [k, { a, g, v, rotulo }] of casos.entries()) {
   for (const pt of r.parts) tm.partes.set(pt, (tm.partes.get(pt) || 0) + 1);
   p.dispose(); b.dispose();
   for (const geo of depois) ok(descartadas.has(geo), `${rot}: dispose() não liberou uma geometria`);
+ }
+ return { tempos };
 }
 
-// trocas em sequência no mesmo personagem (a → b → c → a) e a volta ao começo
-{
+/** Trocas em sequência no mesmo personagem (a → b → c → a) e a volta ao começo. */
+function testarSequencia() {
   const p = P.createCharacter(configs[0]);
   let cfg = configs[0];
   for (let i = 1; i < 25; i++) {
@@ -187,12 +200,13 @@ for (const [k, { a, g, v, rotulo }] of casos.entries()) {
 // ---------------------------------------------------------------------------------------
 // 2. com cache: igual a createCharacter(b, { cache }); o cache não perde geometria de outro personagem
 // ---------------------------------------------------------------------------------------
-{
+function testarComCache(parte, K) {
   const cache = P.characterCache();
   const vizinhos = configs.slice(0, 8).map((c) => P.createCharacter(c, { cache }));
   const assinaturasVizinhos = vizinhos.map((p) => assinatura(p));
   const amostra = casos.filter((_, i) => i % 3 === 0);
   for (const [k, { a, g, v }] of amostra.entries()) {
+    if (k % K !== parte) continue;
     const p = P.createCharacter(a, { cache });
     p.setPart(g, v);
     const b = P.createCharacter({ ...a, ...v }, { cache });
@@ -201,7 +215,7 @@ for (const [k, { a, g, v, rotulo }] of casos.entries()) {
     p.dispose(); b.dispose();
   }
   vizinhos.forEach((p, i) => {
-    compara(`[cache] vizinho ${i} intacto`, p, { ...p, group: p.group });
+    if (!parte) compara(`[cache] vizinho ${i} intacto`, p, { ...p, group: p.group });
     ok(!diferencas(assinatura(p), assinaturasVizinhos[i]).length, `[cache] vizinho ${i} mudou`);
     ok([...geometrias(p.group)].every((geo) => !descartadas.has(geo)), `[cache] vizinho ${i} perdeu uma geometria compartilhada`);
   });
@@ -214,7 +228,8 @@ for (const [k, { a, g, v, rotulo }] of casos.entries()) {
 // ---------------------------------------------------------------------------------------
 // 2b. giro: trocar de arma ou de roupa não mexe em rotation.y (nem na ordem) de quem olha além de 90°
 // ---------------------------------------------------------------------------------------
-for (const ordem of ['XYZ', 'YXZ']) for (const lod of [false, true]) {
+function testarGiro() {
+ for (const ordem of ['XYZ', 'YXZ']) for (const lod of [false, true]) {
   const p = (lod ? P.createCharacterLOD : P.createCharacter)({ ...P.DEFAULT_CONFIG }), m = new THREE.AnimationMixer(p.group), g = p.group.rotation;
   m.clipAction(p.clips.Idle).play(); m.update(0.1); g.order = ordem; g.y = 2.5;
   for (const v of [{ rightWeapon: 'sword1H' }, { bottom: 'longSkirt' }, { height: 'tall' }]) p.updateConfig(v, { mixer: m });
@@ -222,14 +237,16 @@ for (const ordem of ['XYZ', 'YXZ']) for (const lod of [false, true]) {
   g.y = 2; const f = new THREE.Vector3(0, 0, 1).applyQuaternion(p.group.quaternion);
   ok(Math.abs(Math.atan2(f.x, f.z) - 2) < 1e-9, `[giro] ${ordem}: olha para o lado errado`);
   p.dispose();
+ }
 }
 
 // ---------------------------------------------------------------------------------------
 // 3. LOD: os níveis acompanham (igual a createCharacterLOD(b)), no nível em que estavam
 // ---------------------------------------------------------------------------------------
-{
+function testarLOD(parte, K) {
   const cache = P.characterCache();
   for (const [k, { a, g, v }] of casos.filter((_, i) => i % 9 === 0).entries()) {
+    if (k % K !== parte) continue;
     const p = P.createCharacterLOD(a, { cache, level: 1 });
     p.setPart(g, v);
     const b = P.createCharacterLOD({ ...a, ...v }, { cache, level: 1 });
@@ -247,7 +264,8 @@ for (const ordem of ['XYZ', 'YXZ']) for (const lod of [false, true]) {
 // ---------------------------------------------------------------------------------------
 // 4. vida no rosto, personagem na cena e no meio de uma animação, mixer contínuo, addClip
 // ---------------------------------------------------------------------------------------
-{
+function testarCena() {
+ {
   // vida no rosto: as 12 geometrias são refeitas para o rosto novo
   const p = P.createCharacter(base), vp = p.createFaceLife({ seed: 3 });
   p.setPart('face', { eyes: 'cross', eyeColor: 'C0392B', mouth: 'fangs' });
@@ -258,8 +276,8 @@ for (const ordem of ['XYZ', 'YXZ']) for (const lod of [false, true]) {
   vp.say('olá'); vb.say('olá'); vp.update(0.2); vb.update(0.2);
   compara('[vida no rosto] falando', p, b);
   p.dispose(); b.dispose();
-}
-{
+ }
+ {
   // na cena, deslocado e girado, no meio de Walk, com um objeto do jogo preso à mão: a troca vê o personagem em repouso
   const cena = new THREE.Scene(), suporte = new THREE.Group(); suporte.position.set(5, 1, -3); suporte.rotation.y = 1.2; cena.add(suporte);
   const p = P.createCharacter(base);
@@ -311,9 +329,9 @@ for (const ordem of ['XYZ', 'YXZ']) for (const lod of [false, true]) {
   const pw = P.equipWeapons(P.createCharacter(base), { rightWeapon: 'spear', leftWeapon: '' }), bw = P.createCharacter({ ...base, rightWeapon: 'spear', leftWeapon: '' });
   compara('[equipWeapons] igual a createCharacter com a arma', pw, bw); pw.dispose(); bw.dispose();
   p.dispose(); b.dispose();
-}
-// validação de setPart
-{
+ }
+ // validação de setPart
+ {
   const p = P.createCharacter(base);
   let msg = '';
   try { p.setPart('head', { top: 'robe' }); } catch (e) { msg = e.message; }
@@ -323,11 +341,28 @@ for (const ordem of ['XYZ', 'YXZ']) for (const lod of [false, true]) {
   const r = p.setPart('top', { top: p.config.top });
   ok(!r.parts.length && !r.clipsChanged, 'setPart sem mudança não deveria refazer nada');
   p.dispose();
+ }
 }
 
 // ---------------------------------------------------------------------------------------
 // relatório
 // ---------------------------------------------------------------------------------------
+const TESTES = { tabela: testarTabela, semCache: testarSemCache, sequencia: testarSequencia, comCache: testarComCache, giro: testarGiro, lod: testarLOD, cena: testarCena };
+if (!isMainThread) atender(({ teste, args }) => { falhas = []; comparados = 0; const r = TESTES[teste](...args); return { teste, falhas, comparados, ...r }; });
+else {
+const t0 = performance.now(), K = processosPadrao(args.processos), dividido = (teste, n) => Array.from({ length: n }, (_, k) => ({ teste, args: [k, n] }));
+const res = await dividir(import.meta.url, [...dividido('semCache', K * 3), { teste: 'sequencia', args: [] }, ...dividido('comCache', K), ...dividido('lod', K), ...dividido('tabela', K),
+  { teste: 'cena', args: [] }, { teste: 'giro', args: [] }], { processos: K });
+falhas = res.flatMap((r) => r.falhas); comparados = res.reduce((n, r) => n + r.comparados, 0);
+const descobertas = {}, tempos = {};
+for (const r of res) {
+  for (const [g, partes] of Object.entries(r.descobertas || {})) descobertas[g] = new Set([...(descobertas[g] || []), ...partes]);
+  for (const [g, t] of Object.entries(r.tempos || {})) {
+    const s = (tempos[g] ??= { troca: [], recriar: [], clipes: 0, total: 0, partes: new Map() });
+    s.troca.push(...t.troca); s.recriar.push(...t.recriar); s.clipes += t.clipes; s.total += t.total;
+    for (const [pt, n] of t.partes) s.partes.set(pt, (s.partes.get(pt) || 0) + n);
+  }
+}
 console.log('tabela de dependências descoberta na amostra (partes cujos voxels mudaram ao trocar um campo do grupo):');
 for (const g of GRUPOS) if (descobertas[g]) console.log(`  ${g.padEnd(12)} ${P.SWAP_PARTS.filter((p) => descobertas[g].has(p)).join(', ')}`);
 const med = (l) => { const s = [...l].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 0; };
@@ -343,4 +378,5 @@ if (falhas.length) {
   for (const f of falhas.slice(0, args.verboso ? Infinity : 40)) console.error(' -', f);
   process.exit(1);
 }
-console.log(`OK: troca de peças — ${comparados} comparações com createCharacter (sem cache, cache, LOD, vida no rosto, cena/mixer) (${tt})`);
+console.log(`OK: troca de peças — ${comparados} comparações com createCharacter (sem cache, cache, LOD, vida no rosto, cena/mixer) (${tt}, ${K} processos)`);
+}

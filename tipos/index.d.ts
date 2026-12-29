@@ -1,6 +1,7 @@
 export { createCharacter } from "./character.js";
 export { loadClipsFromGLB } from "./clipsGLB.js";
 export * from "./weapons/index.js";
+export * from "./mounts/index.js";
 export { EXTRA_PARTS } from "./parts/extraHead.js";
 export { ANIMAL_TAILS } from "./parts/tails.js";
 export { createCharacterLOD } from "./lod.js";
@@ -29,6 +30,9 @@ export type BodyDrawContext = import("./parts/registry.js").BodyDrawContext;
 export type ClipPreloader = import("./clipPreloader.js").ClipPreloader;
 export type PartSwapResult = import("./swap.js").PartSwapResult;
 export type PartSwapOptions = import("./swap.js").PartSwapOptions;
+export type MountDefinition = import("./mounts/index.js").MountDefinition;
+export type Ride = import("./mounts/index.js").Ride;
+export type RideOptions = import("./mounts/index.js").RideOptions;
 export { OPTIONS, PALETTES, OUTFITS, outfit, outfitAtTier, DEFAULT_CONFIG, RACES, CHARACTERS, normalize, randomConfig } from "./options.js";
 export { registerClips, unregisterClips, listClipFactories, createClips, bodyClipKey } from "./animations/base.js";
 export { validateAnimation, createSkirtMeter } from "./validation.js";

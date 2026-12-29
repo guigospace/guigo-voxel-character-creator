@@ -27,6 +27,8 @@ const { values: arg } = parseArgs({
   options: {
     modelo: { type: 'string' }, saida: { type: 'string' },
     lib: { type: 'string', multiple: true }, conferir: { type: 'boolean', default: false },
+    isolado: { type: 'string', multiple: true },       // módulos embrulhados num escopo próprio (nomes de topo podem repetir)
+    ocultar: { type: 'string', multiple: true },       // modulo.js#nome: um isolado não publica esse nome (outro pacote já o usa no topo)
     colado: { type: 'string', multiple: true },   // pacotes cujos módulos também foram colados (seus imports somem)
   },
 });
@@ -41,18 +43,26 @@ const modelo = ler(arg.modelo);
 const eol = modelo.includes('\r\n') ? '\r\n' : '\n';   // a saída segue o fim de linha do modelo
 const importsMantidos = new Set();
 const colados = new Set(arg.colado || []);
+const isolados = new Set((arg.isolado || []).map((c) => resolve(c)));
 const declaracoes = new Map();                          // nome de topo -> origem
 
 const RE_DECL = /^(?:async\s+function\*?|function\*?|class|const|let|var)\s+([A-Za-z_$][\w$]*)/;
 
-function limpar(texto, origem) {
+function limpar(texto, origem, isolado = false) {
   let t = lf(texto);
+  const exportados = [];
+  if (isolado) {   // nomes exportados: viram o retorno do escopo
+    for (const m of t.matchAll(/^export\s+(?:async\s+function\*?|function\*?|class|const|let|var)\s+([A-Za-z_$][\w$]*)/gm)) exportados.push(m[1]);
+    for (const m of t.matchAll(/^export\s*\{([^}]*)\}/gm)) for (const n of m[1].split(',')) { const [a, b] = n.trim().split(/\s+as\s+/); if (a) exportados.push(b || a); }
+  }
+  const hoisted = [];
   // import ... from '...';  (pode ocupar várias linhas)  e  import '...';
   t = t.replace(/^import\s+(?:[^'"`;]*?\sfrom\s*)?(['"])([^'"\n]+)\1[ \t]*;?[^\n]*\n?/gm, (linha, _q, spec) => {
     if (/^\.{1,2}\//.test(spec) || colados.has(spec) || [...colados].some((p) => spec.startsWith(p + '/'))) return '';   // já colado
     const chave = linha.trim();
     if (importsMantidos.has(chave)) return '';
     importsMantidos.add(chave);
+    if (isolado) { hoisted.push(linha.replace(/\n$/, '')); return ''; }   // import só vale no topo
     return linha;
   });
   t = t.replace(/^export\s+\*\s+from\s[^\n]*\n?/gm, '');
@@ -60,6 +70,11 @@ function limpar(texto, origem) {
   if (/^export\s+default\b/m.test(t)) falhar(`${origem}: 'export default' não é suportado`);
   t = t.replace(/^export\s+(?=(?:async\s+function|function|class|const|let|var)\b)/gm, '');
   if (/^export\b/m.test(t)) falhar(`${origem}: linha 'export' não reconhecida`);
+  if (isolado) {
+    const ocultos = (arg.ocultar || []).filter((o) => resolve(o.split('#')[0]) === resolve(origem)).map((o) => o.split('#')[1]);
+    const nomes = [...new Set(exportados)].filter((n) => !ocultos.includes(n));
+    t = hoisted.join('\n') + (hoisted.length ? '\n' : '') + `const { ${nomes.join(', ')} } = (() => {   // ${origem}: escopo próprio\n` + t.replace(/\n+$/, '\n') + `return { ${nomes.join(', ')} };\n})();\n`;
+  }
   return t;
 }
 
@@ -77,8 +92,9 @@ function registrar(texto, origem) {
 let colisoes = 0;
 
 const blocos = arg.lib.map((c) => {
-  const t = limpar(ler(c), c);
-  registrar(t, c);
+  const iso = isolados.has(resolve(c));
+  const t = limpar(ler(c), c, iso);
+  if (!iso) registrar(t, c);
   return t.replace(/\n+$/, '\n');                       // termina com uma única quebra
 });
 const codigo = blocos.join('\n').replace(/\n$/, '');    // um módulo é separado do outro por uma linha em branco

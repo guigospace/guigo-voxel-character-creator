@@ -49,3 +49,7 @@ export { lazyClip } from 'guigo-voxel-rig/lazyClips';
 export { PART_GROUPS, SWAP_PARTS, partsToRebuild, swapClipActions } from './swap.js';
 /** @typedef {import('./swap.js').PartSwapResult} PartSwapResult */
 /** @typedef {import('./swap.js').PartSwapOptions} PartSwapOptions */
+export * from './mounts/index.js';
+/** @typedef {import('./mounts/index.js').MountDefinition} MountDefinition */
+/** @typedef {import('./mounts/index.js').Ride} Ride */
+/** @typedef {import('./mounts/index.js').RideOptions} RideOptions */

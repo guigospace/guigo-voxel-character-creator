@@ -1,6 +1,6 @@
 // acoes.mjs — confere as animações de ação (Jump, Roll, DodgeLeft, DodgeRight, Hit, Death, PickUp, Sit, SitChair, Prone) de src/animations/actions.js.
 //
-//   node testes/acoes.mjs [--raca humano,elfo] [--altura baixa,media,alta] [--clipe Jump,Sit] [--verboso]
+//   node testes/acoes.mjs [--raca humano,elfo] [--altura baixa,media,alta] [--clipe Jump,Sit] [--verboso] [--processos 8]
 //
 // Para as 7 raças × 3 alturas, toca cada clipe a 60 quadros/s e verifica:
 //  - o clipe existe, não tem loop (só o ProneWalk tem) e não tem NaN;
@@ -16,10 +16,12 @@
 //   node testes/acoes.mjs [--saia shortSkirt,longSkirt] [--sem-saias]
 // O módulo é carregado por este teste; quem integra o liga em src/index.js.
 
+import { isMainThread } from 'node:worker_threads';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { lowestPoint, hasNaN, createSkirtMeter } from '../src/validation.js';
 import { lerArgs, carregar, RAIZ, formatarTempo, ant, novo } from './comum.mjs';
+import { atender, dividir } from './paralelo.mjs';
 
 const VOXEL = 0.025, FPS = 60;
 export const NOVOS = ['Jump', 'Roll', 'DodgeLeft', 'DodgeRight', 'Hit', 'Death', 'PickUp', 'Sit', 'SitChair', 'Prone', 'ProneWalk'];
@@ -34,11 +36,9 @@ const racas = !args.raca || args.raca === 'todas' ? Object.keys(P.RACES) : Strin
 const alturas = args.altura ? String(args.altura).split(',').map((a) => novo('height', a)) : ['short', 'medium', 'tall'];
 const clipes = args.clipe ? String(args.clipe).split(',') : NOVOS;
 
-const t0 = performance.now();
-const falhas = [];
-const linhas = [];
-
-for (const raca of racas) for (const altura of alturas) {
+/** Um corpo em todas as ações: { falhas, linha }. */
+function medirAcoes({ raca, altura }) {
+  const falhas = [];
   const id = `${ant('race', raca)}/${ant('height', altura)}`;
   const p = P.createCharacter({ ...P.DEFAULT_CONFIG, ...P.RACES[raca].config, height: altura });
   const baseY = p.measurements.leg * VOXEL;
@@ -78,20 +78,17 @@ for (const raca of racas) for (const altura of alturas) {
     p.group.traverse((o) => { if (o.name && o.name !== p.group.name) o.quaternion.identity(); });
     quadril.position.set(0, baseY, 0);
   }
-  linhas.push(linha.join('  '));
+  return { falhas, linha: linha.join('  ') };
 }
 // ---------------- saias: perna × saia e chão dos painéis ----------------
 export const SAIAS = ['shortSkirt', 'loincloth', 'armor', 'ruffledSkirt', 'longSkirt', 'pleatedSkirt', 'layeredSkirt', 'panelSkirt', 'openRobeSkirt'];
-const linhasSaia = [];
-if (!args['sem-saias']) {
-  const saias = args.saia ? String(args.saia).split(',') : SAIAS;
-  const racasSaia = args.raca ? racas : ['human', 'dwarf', 'fairy', 'orc'];
-  const v = new THREE.Vector3();
-  for (const saia of saias) for (const raca of racasSaia) for (const altura of alturas) {
+/** Uma saia num corpo, em todos os clipes: { falhas, linha }. */
+function medirSaia({ saia, raca, altura }) {
+    const falhas = [], v = new THREE.Vector3();
     const id = `${saia} ${ant('race', raca)}/${ant('height', altura)}`;
     const p = P.createCharacter({ ...P.DEFAULT_CONFIG, ...P.RACES[raca].config, height: altura, bottom: saia });
     const medidor = createSkirtMeter(p);
-    if (!medidor) { falhas.push(`${id}: sem saia`); continue; }
+    if (!medidor) { falhas.push(`${id}: sem saia`); return { falhas }; }
     const paineis = [];
     p.group.traverse((o) => { if (o.isMesh && o.parent?.name === 'Saia') paineis.push(o); });
     if (paineis.length !== 1) falhas.push(`${id}: ${paineis.length} malhas na saia (esperado 1)`);
@@ -119,12 +116,20 @@ if (!args['sem-saias']) {
       if (chao < -VOXEL) falhas.push(`${id} ${nome}: a saia atravessa o chão ${(chao / VOXEL).toFixed(2)} voxel (quadro ${fChao})`);
       pior.saia = Math.max(pior.saia, saiaMax); pior.chao = Math.min(pior.chao, chao);
     }
-    linhasSaia.push(`${id.padEnd(28)} perna×saia ${(pior.saia / VOXEL).toFixed(2)}  chão ${(pior.chao / VOXEL).toFixed(2)}`);
-  }
+    return { falhas, linha: `${id.padEnd(28)} perna×saia ${(pior.saia / VOXEL).toFixed(2)}  chão ${(pior.chao / VOXEL).toFixed(2)}` };
 }
 
+if (!isMainThread) atender((t) => (t.saia ? medirSaia(t) : medirAcoes(t)));
+else {
+const t0 = performance.now();
+const corpos = racas.flatMap((raca) => alturas.map((altura) => ({ raca, altura })));
+const vestidos = args['sem-saias'] ? [] : (args.saia ? String(args.saia).split(',') : SAIAS).flatMap((saia) =>
+  (args.raca ? racas : ['human', 'dwarf', 'fairy', 'orc']).flatMap((raca) => alturas.map((altura) => ({ saia, raca, altura }))));
+const res = await dividir(import.meta.url, [...corpos, ...vestidos], { processos: args.processos });
+const falhas = res.flatMap((r) => r.falhas), linhas = res.slice(0, corpos.length).map((r) => r.linha), linhasSaia = res.slice(corpos.length).map((r) => r.linha).filter(Boolean);
 console.log('Ponto mais baixo (voxels) durante / no último quadro, por clipe:');
 if (args.verboso || falhas.length) console.log(linhas.join('\n'));
 if (linhasSaia.length) console.log('\nSaias — maior saída da perna (voxels, > 0 = fora) e painel mais baixo (voxels), em todos os clipes:\n' + linhasSaia.join('\n'));
 console.log(`\n${racas.length * alturas.length} personagens × ${clipes.length} clipes; ${falhas.length} falha(s); ${formatarTempo(performance.now() - t0)}`);
 if (falhas.length) { falhas.slice(0, 40).forEach((f) => console.error(' -', f)); process.exit(1); }
+}

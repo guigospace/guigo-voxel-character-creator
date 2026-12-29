@@ -17,6 +17,8 @@
   ],
   "scripts": {
     "testar": "node testes/instantaneo.mjs --conferir && node testes/gerar_todos.mjs",
+    "testar:rapido": "node testes/rapido.mjs",
+    "testar:tudo": "node testes/bateria.mjs",
     "gravar": "node testes/instantaneo.mjs --gravar",
     "colisao": "node testes/colisao.mjs --base testes/colisao_base.json",
     "tipos": "tsc -p tsconfig.json",
@@ -38,8 +40,10 @@
     "testar:acoes": "node testes/acoes.mjs && node testes/colisao_acoes.mjs",
     "testar:gestos": "node testes/gestos.mjs",
     "testar:luta": "node testes/luta.mjs",
+    "testar:montarias": "node testes/montarias.mjs",
     "montar:armas": "node ferramentas/montar-armas-de-fogo.mjs",
     "montar:niveis": "node ferramentas/montar-niveis.mjs",
+    "montar:montarias": "node ferramentas/montar-montarias.mjs",
     "montar": "node ferramentas/montar-criador.mjs"
   },
   "peerDependencies": {
@@ -49,6 +53,7 @@
   },
   "devDependencies": {
     "@types/three": "^0.187.0",
+    "guigo-voxel-creature-creator": "github:guigospace/guigo-voxel-creature-creator#v0.2.0",
     "guigo-voxel-engine": "github:guigospace/guigo-voxel-engine#v0.4.0",
     "guigo-voxel-rig": "github:guigospace/guigo-voxel-rig#v0.4.0",
     "three": "0.187.0",

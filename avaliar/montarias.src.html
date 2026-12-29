@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Montarias</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root{--bg:#17130f;--painel:#221c16;--borda:#3a2f24;--txt:#efe6d8;--sub:#b3a48e;--ouro:#e0b54a}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:14px/1.35 system-ui,Segoe UI,sans-serif}
+  body{display:flex;flex-direction:column;overflow:hidden}
+  header{background:var(--painel);border-bottom:1px solid var(--borda);padding:10px 14px;display:flex;flex-direction:column;gap:7px;max-height:48vh;overflow:auto}
+  h1{font-size:17px;margin:0;color:var(--ouro)}
+  .g{display:flex;flex-wrap:wrap;gap:5px;align-items:center}.g>span{color:var(--sub);font-size:12px;min-width:66px}
+  button{background:#2a221b;border:1px solid var(--borda);color:var(--txt);border-radius:6px;padding:4px 9px;cursor:pointer;font:inherit;font-size:13px}
+  button:hover{border-color:#6a5640} button[aria-pressed=true]{background:#e0b54a22;border-color:var(--ouro)}
+  button:focus-visible{outline:2px solid var(--ouro);outline-offset:1px}
+  #vista{flex:1;position:relative;min-height:0} canvas{display:block}
+  #info{position:absolute;left:12px;bottom:10px;color:var(--txt);font-size:13px;text-shadow:0 1px 3px #000;pointer-events:none}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+</head><body>
+<header><h1>Montarias</h1>
+  <div class="g" id="montaria"><span>Montaria</span></div><div class="g" id="estado"><span>Movimento</span></div><div class="g" id="arma"><span>Arma</span></div>
+  <div class="g" id="mira"><span>Mira</span></div><div class="g" id="acao"><span>Ação</span></div><div class="g" id="corpo"><span>Corpo</span></div><div class="g" id="roupa"><span>Roupa</span></div>
+  <div class="g" id="vel"><span>Velocidade</span></div><div class="g" id="view"><span>Câmera</span></div>
+</header>
+<div id="vista"><div id="info"></div></div>
+<script type="module">
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+__LIB__
+
+// ===================== página =====================
+const q = new URLSearchParams(location.search);
+const state = { montaria: 'cavalo', estado: 'idle', arma: '', mira: '', acao: '', corpo: 'medium/medium', roupa: 'pants', vel: '1', view: 'tres', ...Object.fromEntries(q) };
+const MOUNTS_SHOWN = {
+  cavalo: ['Cavalo', 'quadruped', QUADRUPED_PRESETS.horse], lobo: ['Lobo', 'quadruped', { ...QUADRUPED_PRESETS.wolf, body: 32, legs: 18 }], cervo: ['Cervo', 'quadruped', { ...QUADRUPED_PRESETS.deer, build: 'heavy', body: 30, legs: 22 }],
+  dragao: ['Dragão', 'dragon', DRAGON_PRESETS.fire], dragaoGrande: ['Dragão grande', 'dragon', DRAGON_PRESETS.shadow], serpe: ['Serpe', 'dragon', DRAGON_PRESETS.wyvern],
+  ave: ['Ave', 'bird', BIRD_PRESETS.mount], aguia: ['Águia gigante', 'bird', { ...BIRD_PRESETS.eagle, size: 'giant', legs: 16 }],
+  serpente: ['Serpente marinha', 'serpent', { ...SERPENT_PRESETS.seaSerpent, girth: 12 }], polvo: ['Monstro marinho', 'octopus', OCTOPUS_PRESETS.kraken], tartaruga: ['Tartaruga (exemplo feito pelo jogo)', 'turtle', {}],
+};
+const STATE_NAMES = { idle: 'Parada', walk: 'Andar', run: 'Correr', fly: 'Voar', glide: 'Planar', swim: 'Nadar', dash: 'Nadar rápido' };
+const BLADES = { sword1H: 'Espada', 'sword1H+shield': 'Espada e escudo', dagger: 'Adaga', spear: 'Lança', sword2H: 'Espada 2 mãos', axe2H: 'Machado 2 mãos', bow: 'Arco', crossbow: 'Besta', staff: 'Cajado', wand: 'Varinha' };
+const AIMS = { frente: [0, 2], esquerda: [70, 2], direita: [-70, 2], tras: [140, 0], cima: [20, 35], baixo: [35, -30] };
+const CHOICES = {
+  montaria: () => Object.entries(MOUNTS_SHOWN).map(([k, v]) => [k, v[0]]),
+  estado: () => ride.states.map((s) => [s, STATE_NAMES[s] || s]),
+  arma: () => [['', 'Sem arma'], ...Object.entries(BLADES), ...FIREARMS.map((d) => [d.id, d.name])],
+  mira: () => [['', 'Sem mirar'], ['frente', 'Frente'], ['esquerda', 'Esquerda'], ['direita', 'Direita'], ['tras', 'Para trás'], ['cima', 'Cima'], ['baixo', 'Baixo'], ['alvo', 'Seguir o alvo']],
+  acao: () => [['', 'Nenhuma'], ['attack', 'Atacar ou atirar'], ['fire', 'Rajada'], ['Attack2', 'Atacar 2'], ['Attack3', 'Atacar 3'], ['Guard', 'Guarda'], ['Block', 'Defender'], ['Wave', 'Acenar'], ['Salute', 'Continência (animação própria)'], ['mount:Attack', 'Ataque da montaria']],
+  corpo: () => [['medium/medium', 'Médio'], ['short/wide', 'Baixo e largo'], ['tall/narrow', 'Alto e magro'], ['tall/wide', 'Alto e largo']],
+  roupa: () => [['pants', 'Calça'], ['cape', 'Calça e capa'], ['shortSkirt', 'Saia curta'], ['longSkirt', 'Saia longa']],
+  vel: () => [['1', 'Normal'], ['0.4', 'Lenta'], ['0.12', 'Bem lenta']],
+  view: () => [['tres', 'Três quartos'], ['frente', 'Frente'], ['direita', 'Lado direito'], ['esquerda', 'Lado esquerdo'], ['costas', 'Costas'], ['alto', 'De cima']],
+};
+const VIEWS = { tres: [0.75, 0.3], frente: [0, 0.12], direita: [-Math.PI / 2, 0.12], esquerda: [Math.PI / 2, 0.12], costas: [Math.PI, 0.25], alto: [0.6, 1.1] };
+const vista = document.getElementById('vista'), info = document.getElementById('info');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; vista.prepend(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x8fb4cc);
+const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 120);
+const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xfff4e6, 0x5a5448, 1.7));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(3, 7, 4); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 0.5, far: 20 }); scene.add(sun);
+// chão ou água que corre por baixo da montaria (num jogo, é a montaria que anda)
+const tile = (c1, c2) => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); for (let i = 0; i < 64; i++) { g.fillStyle = (i * 7 + (i >> 3) * 5) % 11 < 4 ? c2 : c1; g.fillRect((i % 8) * 8, (i >> 3) * 8, 8, 8); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(60, 60); t.magFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace; return t; };
+const land = tile('#6f7f55', '#66764e'), sea = tile('#2f7f9e', '#3a8dab');
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshStandardMaterial({ map: land, roughness: 1 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const deep = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshBasicMaterial({ color: 0x1f5a72 })); deep.rotation.x = -Math.PI / 2; deep.position.y = -2.5; scene.add(deep);
+const target = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), new THREE.MeshStandardMaterial({ color: 0xc0392b })); scene.add(target);
+
+let ride = null, bullets = [], again = 0, height = 0;
+const bulletGeo = new THREE.BoxGeometry(0.03, 0.03, 0.35), bulletMat = new THREE.MeshBasicMaterial({ color: 0xffe08a }), Z = new THREE.Vector3(0, 0, 1);
+function build() {
+  if (ride) { const { character, mount } = ride; ride.dismount(); character.dispose(); mount.dispose(); }
+  const [, type, cfg] = MOUNTS_SHOWN[state.montaria], [h, width] = state.corpo.split('/'), [right, left = ''] = state.arma.split('+');
+  const hero = createCharacter({ ...DEFAULT_CONFIG, breasts: false, hair: 'short', topColor1: '7A3B2E', height: h, width, bottom: state.roupa === 'cape' ? 'pants' : state.roupa, accessories: state.roupa === 'cape' ? ['cape'] : [], rightWeapon: right, leftWeapon: left });
+  hero.addClip(saluteClip(hero));
+  const creature = createCreature(type, cfg); scene.add(creature.group);
+  ride = createRide(hero, creature);
+  if (!ride.states.includes(state.estado)) state.estado = ride.states[0];
+  ride.setState(state.estado, { fade: 0 });
+  ride.on('shot', ({ origin, direction }) => { const m = new THREE.Mesh(bulletGeo, bulletMat); m.position.copy(origin); m.quaternion.setFromUnitVectors(Z, direction); scene.add(m); bullets.push({ m, v: direction.clone().multiplyScalar(20), life: 0.6 }); });
+  floor.material.map = ride.definition.medium === 'water' ? sea : land; Object.assign(floor.material, { transparent: ride.definition.medium === 'water', opacity: ride.definition.medium === 'water' ? 0.6 : 1 }); aim(); buttons();
+}
+function aim() { if (!state.mira) ride.stopAim(); else if (state.mira !== 'alvo') { const [yaw, pitch] = AIMS[state.mira]; ride.aim({ yaw, pitch }); } }
+function act() {
+  const a = state.acao; again = 0; if (!a) { ride.stop(); return; }
+  if (a.startsWith('mount:')) ride.mountAction(a.slice(6)); else if (a === 'attack') ride.attack(); else if (a === 'fire') ride.fire() || ride.attack(); else ride.play(a) || ride.play('Guard');
+}
+function look() {
+  const [a, b] = VIEWS[state.view], big = ['dragaoGrande', 'polvo', 'serpente'].includes(state.montaria) ? 1.35 : 1, d = (Number(q.get("d")) || 4.6) * big * Math.max(1, 1.15 / camera.aspect);
+  controls.target.set(0, 1 * big + height, 0); camera.position.set(Math.sin(a) * Math.cos(b) * d, controls.target.y + Math.sin(b) * d, Math.cos(a) * Math.cos(b) * d); controls.update();
+}
+function buttons() {
+  for (const [k, list] of Object.entries(CHOICES)) {
+    const box = document.getElementById(k); box.querySelectorAll('button').forEach((b) => b.remove());
+    for (const [v, name] of list()) {
+      const b = document.createElement('button'); b.textContent = name; b.setAttribute('aria-pressed', state[k] === v);
+      b.onclick = () => {
+        state[k] = v; buttons();
+        if (k === 'estado') ride.setState(v); else if (k === 'mira') aim(); else if (k === 'acao') act(); else if (k === 'view') look();
+        else if (k === 'arma') { const [r, l = ''] = v.split('+'); ride.character.setPart('weapons', { rightWeapon: r, leftWeapon: l }); act(); } else if (k !== 'vel') { build(); act(); look(); }
+      };
+      box.append(b);
+    }
+  }
+}
+function resize() { const w = vista.clientWidth, h = vista.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); look(); }
+addEventListener('resize', resize);
+let time = 0;
+function tick(dt) {
+  time += dt;
+  const s = ride.definition.states[ride.state], air = ride.state === 'fly' || ride.state === 'glide', water = ride.definition.medium === 'water';
+  const goal = air ? 1.6 : water ? -(ride.definition.waterline || 0) * 0.025 + 0.02 * Math.sin(time * 1.7) : 0;
+  height += ((air ? goal : 0) - height) * Math.min(1, dt * 2.5); ride.mount.group.position.y = air ? height : water ? goal : height;
+  floor.material.map.offset.y -= (s.speed || 0) * dt / 2;
+  target.position.set(Math.sin(time * 0.6) * 4, 1.2 + height + 0.6 * Math.sin(time * 0.9), 3.5 + 1.5 * Math.cos(time * 0.6)); target.visible = state.mira === 'alvo';
+  if (state.mira === 'alvo') ride.aimAt(target.position);
+  ride.update(dt);
+  if (state.acao && !ride.action && (again += dt) > (state.acao.startsWith('mount:') ? 2 : 0.6)) act();
+  bullets = bullets.filter((b) => { b.m.position.addScaledVector(b.v, dt); b.life -= dt; if (b.life <= 0) scene.remove(b.m); return b.life > 0; });
+  const a = ride.aiming; info.textContent = `${ride.definition.name} · postura: ${{ astride: 'montado', sidesaddle: 'de lado', perched: 'sentado em cima', surfing: 'em pé (própria)' }[ride.style] || ride.style}${a.active ? ` · mira ${Math.round(a.yaw)}° / ${Math.round(a.pitch)}°${a.onTarget ? '' : ' (fora do alcance do giro)'}` : ''}`;
+}
+build(); act(); resize();
+if (q.has('t')) { for (let t = 0; t < Number(q.get('t')); t += 1 / 60) tick(1 / 60); look(); controls.update(); renderer.render(scene, camera); document.title = 'pronto'; if (q.has('limpo')) { document.querySelector('header').style.display = 'none'; resize(); renderer.render(scene, camera); } }
+else { let last = performance.now(); renderer.setAnimationLoop(() => { const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000) * Number(state.vel); last = now; const y = height; tick(dt); controls.target.y += height - y; camera.position.y += height - y; controls.update(); renderer.render(scene, camera); }); }
+</script></body></html>

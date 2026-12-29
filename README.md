@@ -359,6 +359,37 @@ Nesses clipes a saia acompanha as coxas (o osso `Saia` gira e se encurta até o 
 Prévias em `previas/saias/` (`node ferramentas/previa_saias.mjs`).
 Um GLB usa a posição do Quadril em metros absolutos: faça-o para um corpo da mesma altura.
 
+## Montarias
+
+Qualquer criatura do [guigo-voxel-creature-creator](https://github.com/guigospace/guigo-voxel-creature-creator) vira montaria (ou qualquer objeto
+com `group` e `clips`: este pacote não depende daquele). São três meios: `ground` (terra), `air` (voador) e `water` (água).
+
+```js
+import { createRide } from 'guigo-voxel-character-creator';
+import { createCreature, QUADRUPED_PRESETS } from 'guigo-voxel-creature-creator';
+
+const cavalo = createCreature('quadruped', QUADRUPED_PRESETS.horse);
+scene.add(cavalo.group);
+const ride = createRide(heroi, cavalo);      // senta o personagem, com sela e rédeas
+ride.setState('run');                        // terra: idle, walk, run · voador: + fly, glide · água: idle, swim, dash
+ride.attack();                               // o golpe ou o tiro da arma que ele tiver; ride.fire() = rajada
+ride.aimAt(alvo.position);                   // mira num ponto do mundo (chame a cada quadro se ele anda); ride.aim({ yaw, pitch }) em graus
+ride.on('shot', ({ origin, direction }) => atirar(origin, direction));
+ride.update(dt);                             // a cada quadro, no lugar dos mixers; o jogo move cavalo.group
+ride.dismount();                             // desce ao lado e devolve o personagem como era
+```
+
+- **Armas**: todas funcionam, as medievais, as de fogo e as registradas pelo jogo. Trocar de arma ou de roupa montado (`setPart`) refaz a pose.
+- **Animações**: `ride.play('Wave')` converte qualquer clipe feito a pé, inclusive os de `addClip`: pernas e quadril ficam na sela, o resto segue o clipe.
+  Não valem os de corpo inteiro (rolar, pular, rastejar, sentar…). Para uma versão só sua, registre `Ride<Nome>` com `addClip`.
+- **Eventos**: `shot`, `impact` (golpe), `mountImpact` (`ride.mountAction('Attack')`) e `end`.
+- **Mira**: até 140° para os lados, 60° para cima e 40° para baixo. `ride.aiming.onTarget` diz se o alvo está ao alcance. Para a frente, ele se ergue nos estribos e a montaria baixa o pescoço.
+- **Postura**: `astride`, `sidesaddle` (saias) ou `perched` (dorso largo), escolhida pelo corpo e pela roupa, ou fixa com `{ style }`.
+
+**Montaria própria**: `registerMount('turtle', { name: 'Tartaruga', medium: 'water', seat: { bone: 'Corpo' }, waterline: 8, states: { swim: { speed: 2 } } })`, com o que
+faltar vindo do meio; `registerRidingStyle` cria posturas. O exemplo completo (criatura, montaria, postura e animação próprias) é
+`exemplos/montaria-propria.js`. `avaliar/montarias.html` (`npm run montar:montarias`) mostra tudo.
+
 ## Peças personalizadas
 
 Cabelos, acessórios de cabeça (orelhas, chifres, barba), chapéus, olhos, sobrancelhas, bocas, expressões, roupas, asas, rabos,
