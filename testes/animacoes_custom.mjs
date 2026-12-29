@@ -199,7 +199,8 @@ ok('fábricas do pacote têm nome e prioridade (base e movement 0; ações, gest
       }
       return max;
     };
-    assert.ok(balanco(saia.clips.Walk) <= 1 + 1e-3 && balanco(saia.clips.Sit) <= 1 + 1e-3);
+    assert.ok(balanco(saia.clips.Walk) <= 1 + 1e-3 && balanco(saia.clips.PickUp) <= 1 + 1e-3);
+    assert.ok(balanco(saia.clips.Sit) > 2 && saia.clips.Sit.tracks.some((t) => t.name === 'Saia.scale'));   // sentada, a saia é que acompanha as coxas
     const largo = new THREE.AnimationClip('Passo', 1, [new THREE.QuaternionKeyframeTrack('PernaD.quaternion', [0, 1],
       [...new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.8, 0, 0)).toArray(), 0, 0, 0, 1])]);
     const semSaia = P.createCharacter(P.DEFAULT_CONFIG);

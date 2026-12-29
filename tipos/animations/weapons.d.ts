@@ -643,6 +643,15 @@ declare namespace POSES {
             }
             export { shortBody_2 as shortBody };
         }
+        export namespace prone {
+            let hand_20: number[];
+            export { hand_20 as hand };
+            let tip_20: number[];
+            export { tip_20 as tip };
+            let edge_10: number[];
+            export { edge_10 as edge };
+            export let chest: number;
+        }
         let swing_7: number;
         export { swing_7 as swing };
         export namespace attack_5 {
@@ -687,30 +696,30 @@ declare namespace POSES {
     namespace shield {
         export namespace hold_8 {
             namespace E {
-                let hand_20: number[];
-                export { hand_20 as hand };
-                let tip_20: number[];
-                export { tip_20 as tip };
-                let edge_10: number[];
-                export { edge_10 as edge };
-            }
-        }
-        export { hold_8 as hold };
-        export namespace run_8 {
-            export namespace E_1 {
                 let hand_21: number[];
                 export { hand_21 as hand };
                 let tip_21: number[];
                 export { tip_21 as tip };
                 let edge_11: number[];
                 export { edge_11 as edge };
+            }
+        }
+        export { hold_8 as hold };
+        export namespace run_8 {
+            export namespace E_1 {
+                let hand_22: number[];
+                export { hand_22 as hand };
+                let tip_22: number[];
+                export { tip_22 as tip };
+                let edge_12: number[];
+                export { edge_12 as edge };
                 export namespace short_7 {
-                    let hand_22: number[];
-                    export { hand_22 as hand };
-                    let tip_22: number[];
-                    export { tip_22 as tip };
-                    let edge_12: number[];
-                    export { edge_12 as edge };
+                    let hand_23: number[];
+                    export { hand_23 as hand };
+                    let tip_23: number[];
+                    export { tip_23 as tip };
+                    let edge_13: number[];
+                    export { edge_13 as edge };
                 }
                 export { short_7 as short };
             }
@@ -719,19 +728,19 @@ declare namespace POSES {
         export { run_8 as run };
         export namespace block {
             export namespace E_2 {
-                let hand_23: number[];
-                export { hand_23 as hand };
-                let tip_23: number[];
-                export { tip_23 as tip };
-                let edge_13: number[];
-                export { edge_13 as edge };
+                let hand_24: number[];
+                export { hand_24 as hand };
+                let tip_24: number[];
+                export { tip_24 as tip };
+                let edge_14: number[];
+                export { edge_14 as edge };
                 export namespace short_8 {
-                    let hand_24: number[];
-                    export { hand_24 as hand };
-                    let tip_24: number[];
-                    export { tip_24 as tip };
-                    let edge_14: number[];
-                    export { edge_14 as edge };
+                    let hand_25: number[];
+                    export { hand_25 as hand };
+                    let tip_25: number[];
+                    export { tip_25 as tip };
+                    let edge_15: number[];
+                    export { edge_15 as edge };
                 }
                 export { short_8 as short };
             }
@@ -813,18 +822,6 @@ declare namespace POSES {
     namespace bow {
         export namespace hold_9 {
             export namespace E_3 {
-                let hand_25: number[];
-                export { hand_25 as hand };
-                let tip_25: number[];
-                export { tip_25 as tip };
-                let edge_15: number[];
-                export { edge_15 as edge };
-            }
-            export { E_3 as E };
-        }
-        export { hold_9 as hold };
-        export namespace run_9 {
-            export namespace E_4 {
                 let hand_26: number[];
                 export { hand_26 as hand };
                 let tip_26: number[];
@@ -832,22 +829,34 @@ declare namespace POSES {
                 let edge_16: number[];
                 export { edge_16 as edge };
             }
-            export { E_4 as E };
+            export { E_3 as E };
         }
-        export { run_9 as run };
-        export namespace aim_1 {
-            export namespace E_5 {
+        export { hold_9 as hold };
+        export namespace run_9 {
+            export namespace E_4 {
                 let hand_27: number[];
                 export { hand_27 as hand };
                 let tip_27: number[];
                 export { tip_27 as tip };
                 let edge_17: number[];
                 export { edge_17 as edge };
+            }
+            export { E_4 as E };
+        }
+        export { run_9 as run };
+        export namespace aim_1 {
+            export namespace E_5 {
+                let hand_28: number[];
+                export { hand_28 as hand };
+                let tip_28: number[];
+                export { tip_28 as tip };
+                let edge_18: number[];
+                export { edge_18 as edge };
                 export namespace short_9 {
-                    let hand_28: number[];
-                    export { hand_28 as hand };
-                    let tip_28: number[];
-                    export { tip_28 as tip };
+                    let hand_29: number[];
+                    export { hand_29 as hand };
+                    let tip_29: number[];
+                    export { tip_29 as tip };
                 }
                 export { short_9 as short };
             }
@@ -862,14 +871,6 @@ declare namespace POSES {
         }
         export { aim_1 as aim };
         export namespace lift {
-            let hand_29: number[];
-            export { hand_29 as hand };
-            let tip_29: number[];
-            export { tip_29 as tip };
-            let edge_18: number[];
-            export { edge_18 as edge };
-        }
-        export namespace pass {
             let hand_30: number[];
             export { hand_30 as hand };
             let tip_30: number[];
@@ -877,32 +878,51 @@ declare namespace POSES {
             let edge_19: number[];
             export { edge_19 as edge };
         }
+        export namespace pass {
+            let hand_31: number[];
+            export { hand_31 as hand };
+            let tip_31: number[];
+            export { tip_31 as tip };
+            let edge_20: number[];
+            export { edge_20 as edge };
+        }
         export let draw: number;
         export let shortDraw: number;
+        export namespace prone_1 {
+            let hand_32: number[];
+            export { hand_32 as hand };
+            let tip_32: number[];
+            export { tip_32 as tip };
+            let edge_21: number[];
+            export { edge_21 as edge };
+            let chest_1: number;
+            export { chest_1 as chest };
+        }
+        export { prone_1 as prone };
         let swing_9: number;
         export { swing_9 as swing };
     }
 }
 declare namespace GUARD_2H {
-    let hand_31: number[];
-    export { hand_31 as hand };
+    let hand_33: number[];
+    export { hand_33 as hand };
     let mid_5: boolean;
     export { mid_5 as mid };
     let chin_4: number;
     export { chin_4 as chin };
-    let tip_31: number[];
-    export { tip_31 as tip };
-    let edge_20: number[];
-    export { edge_20 as edge };
+    let tip_33: number[];
+    export { tip_33 as tip };
+    let edge_22: number[];
+    export { edge_22 as edge };
     export namespace short_10 {
-        let hand_32: number[];
-        export { hand_32 as hand };
+        let hand_34: number[];
+        export { hand_34 as hand };
         let chin_5: number;
         export { chin_5 as chin };
-        let tip_32: number[];
-        export { tip_32 as tip };
-        let edge_21: number[];
-        export { edge_21 as edge };
+        let tip_34: number[];
+        export { tip_34 as tip };
+        let edge_23: number[];
+        export { edge_23 as edge };
     }
     export { short_10 as short };
 }
@@ -911,25 +931,25 @@ declare namespace HEAD_UP {
     export { Cabeca_8 as Cabeca };
 }
 declare namespace GUARD_2H_RUN {
-    let hand_33: number[];
-    export { hand_33 as hand };
+    let hand_35: number[];
+    export { hand_35 as hand };
     let mid_6: boolean;
     export { mid_6 as mid };
     let chin_6: number;
     export { chin_6 as chin };
-    let tip_33: number[];
-    export { tip_33 as tip };
-    let edge_22: number[];
-    export { edge_22 as edge };
+    let tip_35: number[];
+    export { tip_35 as tip };
+    let edge_24: number[];
+    export { edge_24 as edge };
     export namespace short_11 {
-        let hand_34: number[];
-        export { hand_34 as hand };
+        let hand_36: number[];
+        export { hand_36 as hand };
         let chin_7: number;
         export { chin_7 as chin };
-        let tip_34: number[];
-        export { tip_34 as tip };
-        let edge_23: number[];
-        export { edge_23 as edge };
+        let tip_36: number[];
+        export { tip_36 as tip };
+        let edge_25: number[];
+        export { edge_25 as edge };
     }
     export { short_11 as short };
 }
@@ -959,30 +979,70 @@ declare namespace ACTIONS_2H {
     namespace Roll {
         let ground: boolean;
     }
-    namespace Death {
+    namespace DodgeLeft {
         let ground_1: boolean;
         export { ground_1 as ground };
     }
-    namespace Sit {
+    namespace DodgeRight {
+        let ground_2: boolean;
+        export { ground_2 as ground };
+    }
+    namespace Death {
+        let ground_3: boolean;
+        export { ground_3 as ground };
+    }
+    namespace Prone {
+        let ground_4: boolean;
+        export { ground_4 as ground };
+        export let until: number;
+        export let release: boolean;
         export namespace D_17 {
-            let hand_35: number[];
-            export { hand_35 as hand };
+            let hand_37: number[];
+            export { hand_37 as hand };
+            let tip_37: number[];
+            export { tip_37 as tip };
+            let edge_26: number[];
+            export { edge_26 as edge };
+        }
+        export { D_17 as D };
+    }
+    namespace ProneWalk {
+        let ground_5: boolean;
+        export { ground_5 as ground };
+        export let always: boolean;
+        let release_1: boolean;
+        export { release_1 as release };
+        export namespace D_18 {
+            let hand_38: number[];
+            export { hand_38 as hand };
+            let tip_38: number[];
+            export { tip_38 as tip };
+            let edge_27: number[];
+            export { edge_27 as edge };
+        }
+        export { D_18 as D };
+    }
+    namespace Sit {
+        export namespace D_19 {
+            let hand_39: number[];
+            export { hand_39 as hand };
             let mid_7: boolean;
             export { mid_7 as mid };
-            let tip_35: number[];
-            export { tip_35 as tip };
-            let edge_24: number[];
-            export { edge_24 as edge };
+            let tip_39: number[];
+            export { tip_39 as tip };
+            let edge_28: number[];
+            export { edge_28 as edge };
             export namespace short_13 {
-                let hand_36: number[];
-                export { hand_36 as hand };
-                let tip_36: number[];
-                export { tip_36 as tip };
+                let hand_40: number[];
+                export { hand_40 as hand };
+                let tip_40: number[];
+                export { tip_40 as tip };
             }
             export { short_13 as short };
         }
-        export { D_17 as D };
-        export let until: number;
+        export { D_19 as D };
+        let until_1: number;
+        export { until_1 as until };
     }
 }
 declare namespace STRIKE_AXE {

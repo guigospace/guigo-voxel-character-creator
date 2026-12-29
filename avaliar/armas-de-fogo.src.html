@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Armas: mirar, defender e atirar em movimento</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root{--bg:#17130f;--painel:#221c16;--borda:#3a2f24;--txt:#efe6d8;--sub:#b3a48e;--ouro:#e0b54a}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:14px/1.35 system-ui,Segoe UI,sans-serif}
+  body{display:flex;flex-direction:column;overflow:hidden}
+  header{background:var(--painel);border-bottom:1px solid var(--borda);padding:10px 14px;display:flex;flex-direction:column;gap:7px}
+  h1{font-size:17px;margin:0;color:var(--ouro)}
+  .g{display:flex;flex-wrap:wrap;gap:5px;align-items:center}.g>span{color:var(--sub);font-size:12px;min-width:66px}
+  button{background:#2a221b;border:1px solid var(--borda);color:var(--txt);border-radius:6px;padding:4px 9px;cursor:pointer;font:inherit;font-size:13px}
+  button:hover{border-color:#6a5640} button[aria-pressed=true]{background:#e0b54a22;border-color:var(--ouro)}
+  button:focus-visible{outline:2px solid var(--ouro);outline-offset:1px}
+  #vista{flex:1;position:relative;min-height:0} canvas{display:block}
+  .nome{position:absolute;transform:translate(-50%,0);color:var(--txt);font-size:13px;pointer-events:none;text-shadow:0 1px 3px #000;white-space:nowrap}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+</head><body>
+<header><h1>Armas: mirar, defender e atirar em movimento</h1>
+  <div class="g" id="arma"><span>Arma</span></div><div class="g" id="postura"><span>Postura</span></div><div class="g" id="anim"><span>Animação</span></div>
+  <div class="g" id="corpo"><span>Corpo</span></div><div class="g" id="roupa"><span>Roupa</span></div><div class="g" id="cabeca"><span>Cabeça</span></div><div class="g" id="vel"><span>Velocidade</span></div><div class="g" id="view"><span>Câmera</span></div>
+</header>
+<div id="vista"></div>
+<script type="module">
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+__LIB__
+
+// ===================== página =====================
+const q = new URLSearchParams(location.search);
+const state = { arma: q.get('arma') || 'todas', anim: q.get('anim') || 'Attack', corpo: q.get('corpo') || 'medium/medium', roupa: q.get('roupa') || 'pants', cabeca: q.get('cabeca') || '', vel: q.get('vel') || '1', view: q.get('view') || 'tres' };
+// as outras armas; o escudo vai na mão esquerda
+const OTHERS = { sword1H: 'Espada', 'sword1H+shield': 'Espada e escudo', dagger: 'Adaga', wand: 'Varinha', staff: 'Cajado', spear: 'Lança', sword2H: 'Espada 2 mãos', axe2H: 'Machado 2 mãos', bow: 'Arco', crossbow: 'Besta' };
+const NAMES = { ...Object.fromEntries(FIREARMS.map((d) => [d.id, d.name])), ...OTHERS };
+const GROUPS = { todas: FIREARM_IDS, outras: Object.keys(OTHERS) };
+const CHOICES = {
+  arma: [['todas', 'Todas de fogo'], ...FIREARM_IDS.map((id) => [id, NAMES[id]]), ['outras', 'Todas as outras'], ...GROUPS.outras.map((id) => [id, NAMES[id]]), ['', 'Sem arma']],
+  postura: [['Aim', 'Mirar ou defender'], ['AimWalk', 'Mirar andando'], ['CrouchAim', 'Mirar agachado'], ['CrouchAimWalk', 'Mirar agachado andando'], ['ProneAim', 'Mirar deitado'], ['ProneAimWalk', 'Mirar deitado andando'], ['Guard', 'Guarda'], ['GuardWalk', 'Guarda andando'], ['CrouchGuard', 'Guarda agachado'], ['CrouchGuardWalk', 'Guarda agachado andando']],
+  anim: [['Attack', 'Atirar'], ['AttackWalk', 'Atirar andando'], ['Fire', 'Rajada contínua'], ['FireWalk', 'Rajada andando'], ['CrouchAttack', 'Atirar agachado'], ['CrouchAttackWalk', 'Atirar agachado andando'], ['CrouchFire', 'Rajada agachado'], ['CrouchFireWalk', 'Rajada agachado andando'], ['Prone', 'Deitar'], ['ProneWalk', 'Andar deitado'], ['ProneAttack', 'Atirar deitado'], ['ProneFire', 'Rajada deitado'], ['DodgeLeft', 'Esquivar ←'], ['DodgeRight', 'Esquivar →'], ['Roll', 'Rolar'], ['Idle', 'Parado'], ['Walk', 'Andar'], ['Run', 'Correr'],
+    ['Attack2', 'Atacar 2'], ['Attack3', 'Atacar 3'], ['Crouch', 'Agachar'], ['CrouchWalk', 'Andar agachado'], ['Jump', 'Pular'], ['Hit', 'Dano'], ['Death', 'Morrer'], ['Sit', 'Sentar no chão'], ['SitChair', 'Sentar na cadeira'], ['PickUp', 'Pegar do chão'], ['Climb', 'Escalar'], ['Swim', 'Nadar']],
+  corpo: [['medium/medium', 'Médio'], ['short/wide', 'Baixo e largo'], ['tall/narrow', 'Alto e magro'], ['tall/wide', 'Alto e largo']],
+  roupa: [['pants', 'Calça'], ['shortSkirt', 'Saia curta'], ['longSkirt', 'Saia longa']],
+  cabeca: [['', 'Normal'], ['highPonytail+beret', 'Rabo alto e boina'], ['highPonytail+beanie', 'Rabo alto e gorro'], ['sidePonytail+wizardHat', 'Rabo de lado e chapéu de mago'], ['pigtails+baseballCap', 'Marias-chiquinhas e boné']],
+  vel: [['1', 'Normal'], ['0.4', 'Lenta'], ['0.12', 'Bem lenta']],
+  view: [['tres', 'Três quartos'], ['frente', 'Frente'], ['direita', 'Lado direito'], ['esquerda', 'Lado esquerdo'], ['costas', 'Costas']],
+};
+const VIEW_TURN = { tres: -0.6, frente: 0, direita: Math.PI / 2, esquerda: -Math.PI / 2, costas: Math.PI };
+const vista = document.getElementById('vista');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; vista.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x39424a);
+const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 80);
+const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xfff4e6, 0x4a4438, 1.7));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(2, 5, 4); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 5, bottom: -5, near: 0.5, far: 18 }); scene.add(sun);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.MeshStandardMaterial({ color: 0x68735a, roughness: 1 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+
+const DODGE_TRAVEL = 1.3;   // metros que a página desloca o personagem na esquiva (num jogo, quem move é o jogo)
+let chars = [], shotsFlying = [], single = false;
+// projéteis de demonstração: num jogo eles são do jogo, que lê clip.userData.shots e o ponto `fire` da arma
+const bulletGeo = new THREE.BoxGeometry(0.03, 0.03, 0.35), smokeGeo = new THREE.BoxGeometry(0.07, 0.07, 0.07);
+const bulletMat = new THREE.MeshBasicMaterial({ color: 0xffe08a }), smokeMats = [0xd9d4cc, 0xb3aea6, 0x8d8a86].map((color) => new THREE.MeshStandardMaterial({ color, roughness: 1 }));
+function shoot(c) {
+  const gunMesh = c.p.group.getObjectByName('ArmaD')?.children.find((o) => o.isMesh); if (!gunMesh) return;
+  c.p.group.updateMatrixWorld(true);
+  const rocket = c.id === 'rocketLauncher', from = gunMesh.localToWorld(gunMesh.userData.points.fire.clone()), dir = new THREE.Vector3(0, 0, 1).applyQuaternion(c.p.group.quaternion);
+  for (let i = 0; i < (c.id === 'shotgun' ? 6 : 1); i++) {
+    const m = rocket ? createMissile() : new THREE.Mesh(bulletGeo, bulletMat), d = dir.clone();
+    if (c.id === 'shotgun') d.add(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.16)).normalize();
+    m.position.copy(from); m.quaternion.setFromUnitVectors(rocket ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1), d); scene.add(m);
+    shotsFlying.push({ m, v: d.multiplyScalar(rocket ? 5 : 22), life: rocket ? 1.6 : 0.5, flame: rocket && m.getObjectByName('Chama'), puff: 0 });
+  }
+}
+/** Chama que tremula e rastro de fumaça do míssil. */
+function trail(s, dt) {
+  s.flame.scale.set(1, 0.75 + Math.random() * 0.6, 1);
+  for (s.puff += dt; s.puff > 0.035; s.puff -= 0.035) {
+    const m = new THREE.Mesh(smokeGeo, smokeMats[Math.floor(Math.random() * 3)]), r = () => (Math.random() - 0.5) * 0.08;
+    m.position.copy(s.flame.getWorldPosition(new THREE.Vector3())).add(new THREE.Vector3(r(), r(), r())); scene.add(m);
+    shotsFlying.push({ m, v: new THREE.Vector3(r(), 0.12, r()), life: 0.7, smoke: true });
+  }
+}
+/** Cadeira simples para o clipe SitChair, no lugar e na altura de clip.userData.seat. */
+function makeChair({ height, edge }) {
+  const g = new THREE.Group(), mat = new THREE.MeshStandardMaterial({ color: 0x8a5a34, roughness: 1 }), w = 0.5, d = 0.42, t = 0.05;
+  const box = (x, y, z, sx, sy, sz) => { const o = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; g.add(o); };
+  box(0, height - t / 2 - 0.004, 0, w, t, d);
+  for (const x of [-1, 1]) for (const z of [-1, 1]) box(x * (w - t) / 2, (height - t) / 2, z * (d - t) / 2, t, height - t, t);
+  g.position.z = -edge - d / 2; return g;
+}
+function build() {
+  for (const c of chars) { scene.remove(c.p.group); c.label.remove(); c.p.dispose(); }
+  const [height, width] = state.corpo.split('/'), ids = GROUPS[state.arma] || [state.arma];
+  const looks = [{ hair: 'short', topColor1: '7A3B2E' }, { hair: 'ponytail', topColor1: '2F4F8F', breasts: true }, { hair: 'short', topColor1: '4F5A38', hairColor: '3B2A1E' }, { hair: 'long', topColor1: '7A1A1F', breasts: true }, { hair: 'ponytail', topColor1: '3F5A4A', hairColor: 'D8C9A0', breasts: true }, { hair: 'short', topColor1: '5A4A6A', hairColor: 'C9A15A' }, { hair: 'bald', topColor1: '3E4A52' }];
+  single = ids.length === 1;
+  chars = ids.map((id, i) => {
+    const p = createCharacter({ ...DEFAULT_CONFIG, breasts: false, ...looks[(single ? Math.max(0, FIREARM_IDS.indexOf(id)) : i) % looks.length], height, width, bottom: state.roupa, ...(state.cabeca ? { hair: state.cabeca.split('+')[0], headwear: state.cabeca.split('+')[1] } : {}), rightWeapon: id.split('+')[0], leftWeapon: id.split('+')[1] || '' });
+    const base = single ? 0 : (i - (ids.length - 1) / 2) * 1.9;
+    p.group.position.x = base; scene.add(p.group);
+    const label = document.createElement('div'); label.className = 'nome'; label.textContent = id ? NAMES[id] : 'Sem arma'; vista.append(label);
+    return { id, p, base, label, mixer: new THREE.AnimationMixer(p.group) };
+  });
+  play(); turnAll();
+}
+/** O clipe pedido ou o parecido que a arma tem: sem mira, defende com o escudo ou fica em guarda; sem rajada, dá um tiro só. */
+function nameFor(clips) {
+  const a = state.anim;
+  return [a, a.replace('Fire', 'Attack'), ...(a.startsWith('ProneAim') ? [a.replace('ProneAim', 'Prone')] : [a.replace('Aim', 'Block'), a.replace('Aim', 'Guard')])].find((n) => clips[n]) || 'Idle';
+}
+function play() {
+  for (const c of chars) {
+    c.mixer.stopAllAction(); const name = nameFor(c.p.clips), clip = c.p.clips[name];
+    c.clip = clip; c.time = 0; c.action = c.mixer.clipAction(clip); c.action.setLoop(THREE.LoopRepeat); c.action.reset().play(); c.action.paused = false;
+    c.once = clip.userData?.loop === false; c.wait = 0; place(c);
+    if (c.chair) c.p.group.remove(c.chair); c.chair = clip.userData?.seat ? makeChair(clip.userData.seat) : null; if (c.chair) c.p.group.add(c.chair);
+  }
+}
+function place(c) {
+  c.p.group.position.x = c.base; c.p.group.position.z = 0;
+  const u = c.clip.userData; if (!u?.airborne) return;
+  const [a, b] = u.airborne, k = Math.min(1, Math.max(0, (c.time - a * 0.6) / (b - a * 0.6))), d = u.side * DODGE_TRAVEL * k * (2 - k) - u.side * DODGE_TRAVEL / 2;
+  c.p.group.translateX(d);
+}
+/** Avança um personagem; os clipes de uma vez só esperam um pouco no fim e recomeçam. */
+function step(c, dt) {
+  const before = c.time; c.time += dt;
+  if (c.once && c.time > c.clip.duration) { c.wait += dt; c.time = c.clip.duration; if (c.wait > 0.7) { c.wait = 0; c.time = 0; } }
+  else if (!c.once) c.time %= c.clip.duration;
+  c.action.time = Math.min(c.time, c.clip.duration - 1e-5); c.mixer.update(0); place(c);
+  for (const s of c.clip.userData.shots || []) if (c.time >= before ? s >= before && s < c.time : s >= before || s < c.time) shoot(c);
+}
+function turnAll() { for (const c of chars) c.p.group.rotation.y = VIEW_TURN[state.view]; }
+function look() {
+  const wide = single ? 1.5 : chars.length * 1.03, half = Math.tan(camera.fov * Math.PI / 360), dist = Math.max((single ? 1.25 : 1.3) / half, wide / (half * camera.aspect));
+  camera.position.set(0, 0.8 + dist * 0.17, dist); controls.target.set(0, 0.8, 0); controls.update(); turnAll();
+}
+function buttons() {
+  for (const [k, list] of Object.entries(CHOICES)) {
+    const box = document.getElementById(k); box.querySelectorAll('button').forEach((b) => b.remove());
+    for (const [v, name] of list) {
+      const b = document.createElement('button'); b.textContent = name; b.setAttribute('aria-pressed', state[k === 'postura' ? 'anim' : k] === v);
+      if (k === 'anim' && v.includes('Fire')) b.title = 'Só submetralhadora, fuzil e minigun; as outras repetem o tiro normal';
+      b.onclick = () => { const s = k === 'postura' ? 'anim' : k; state[s] = v; buttons(); if (s === 'anim') play(); else if (k === 'view') look(); else if (k !== 'vel') { build(); look(); } };
+      box.append(b);
+    }
+  }
+}
+function resize() { const w = vista.clientWidth, h = vista.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); look(); }
+addEventListener('resize', resize);
+buttons(); build(); resize();
+const v3 = new THREE.Vector3();
+let last = performance.now();
+renderer.setAnimationLoop(() => {
+  const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000) * Number(state.vel); last = now;
+  for (const c of chars) step(c, dt);
+  const flying = shotsFlying; shotsFlying = [];   // a fumaça nova entra em shotsFlying durante a volta
+  const alive = flying.filter((s) => { s.m.position.addScaledVector(s.v, dt); s.life -= dt; if (s.flame) trail(s, dt); if (s.smoke) s.m.scale.setScalar(0.4 + 2 * Math.min(0.7 - s.life, s.life)); if (s.life <= 0) scene.remove(s.m); return s.life > 0; }); shotsFlying.push(...alive);
+  controls.update(); renderer.render(scene, camera);
+  for (const c of chars) { v3.set(c.base, -0.12, 0.3).project(camera); c.label.style.left = (v3.x + 1) / 2 * vista.clientWidth + 'px'; c.label.style.top = (1 - v3.y) / 2 * vista.clientHeight + 'px'; }
+});
+</script></body></html>

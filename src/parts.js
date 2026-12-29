@@ -170,7 +170,7 @@ export function capePart(ctx) {
   return { name: 'Capa', pos: [0, tL - 1, tz0], meshes: [meshOf(V)] };
 }
 
-// ---------------- perna (s = -1 direita, +1 esquerda), com sapato ----------------
+// ---------------- perna (s = -1 direita, +1 esquerda): coxa (PernaD/E) e canela com o sapato (CanelaD/E) ----------------
 export function legPart(ctx, s) {
   const { cfg, m, R, skin, rr, meshOf } = ctx;
   const name = s < 0 ? 'PernaD' : 'PernaE';
@@ -205,7 +205,11 @@ export function legPart(ctx, s) {
   if (R.heels) { const xc = Math.floor((lx0 + lx1) / 2); V.box(xc, -H, lz0 - 1, xc + 1, -H + 2, lz0, darken(cb, 0.7)); }
   // (a saia não fica nas pernas: é uma peça só presa ao Quadril, veja skirtPart / skirt.js)
   clothingDraws(ctx, V, 'leg', s);
-  return { name, pos: [px, 0, 0], meshes: [meshOf(V)] };
+  // joelho: a canela é um osso filho da coxa, com a dobradiça na frente (dobrada para trás, o joelho fecha sem vão)
+  // (no meio da perna, ou logo acima do cano da bota)
+  const knee = Math.max(Math.ceil(H / 2), Math.min(hb + 1, Math.floor(H * 0.6))) - H, C = new Voxels();
+  for (const [k, e] of [...V.cells]) if (e.y < knee) { V.cells.delete(k); C.set(e.x, e.y - knee, e.z - lz1, e.color, e.glow); }
+  return { name, pos: [px, 0, 0], meshes: [meshOf(V)], children: [{ name: s < 0 ? 'CanelaD' : 'CanelaE', pos: [0, knee, lz1], meshes: [meshOf(C)] }] };
 }
 
 // ---------------- saia: uma peça em sino, osso Saia preso ao Quadril (skirt.js) ----------------
@@ -316,6 +320,59 @@ function seatOnHead(H, before) {
     if (n < 5 && cellInHead(e.x, e.y - 1 - n, e.z)) for (let i = 1; i <= n; i++) H.set(e.x, e.y - i, e.z, e.color);
   }
 }
+// Grade em volta da cabeça para settleLoose (voxels): x -24..23, y -44..43, z -28..19
+const LG = { x: 24, y: 44, z: 28, nx: 48, ny: 88, nz: 48 };
+const looseIndex = (x, y, z) => (x < 1 - LG.x || x > 22 || y < 1 - LG.y || y > 42 || z < 1 - LG.z || z > 18 ? -1 : ((x + LG.x) * LG.ny + y + LG.y) * LG.nz + z + LG.z);
+const NEAR26 = []; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) if (a || b || c) NEAR26.push((a * LG.ny + b) * LG.nz + c);
+/** @type {Uint8Array | null} */ let headGrid = null;
+/**
+ * Encosta na cabeça o que ficou solto no ar: o chapéu corta o cabelo, e a mecha que se prendia no alto (rabo de cavalo,
+ * tranças) perde o apoio. Cada pedaço solto anda, inteiro, o mínimo até tocar o cabelo, a cabeça ou o chapéu junto dela;
+ * lasca que sobra do corte some. A aba larga não segura cabelo. Acessórios soltos de propósito (auréola) não entram.
+ * @param {Voxels} H
+ * @param {Set<any>} hair células do cabelo
+ * @param {Set<any>} hat células do chapéu
+ */
+function settleLoose(H, hair, hat) {
+  if (!headGrid) { headGrid = new Uint8Array(LG.nx * LG.ny * LG.nz); for (let x = -9; x < 9; x++) for (let y = -1; y < 18; y++) for (let z = -9; z < 9; z++) if (cellInHead(x, y, z)) headGrid[looseIndex(x, y, z)] = 9; }
+  const grid = headGrid.slice();   // 1 célula, 2 aba do chapéu, 3 presa à cabeça, 9 a cabeça
+  const at = new Map();
+  for (const [k, e] of H.cells) {
+    const i = looseIndex(e.x, e.y, e.z); if (i < 0) continue;
+    grid[i] = hat.has(e) && Math.max(Math.abs(e.x + 0.5) - 8, Math.abs(e.z + 0.5) - HZ) > 4 ? 2 : 1; at.set(i, [k, e]);
+  }
+  const flood = (start, from, to) => {
+    const stack = [], out = [];
+    for (const i of start) if (from(i)) { grid[i] = to; stack.push(i); }
+    while (stack.length) { const i = stack.pop(); out.push(i); for (const d of NEAR26) if (from(i + d)) { grid[i + d] = to; stack.push(i + d); } }
+    return out;
+  };
+  const rooted = [];
+  for (const i of at.keys()) if (NEAR26.some((d) => headGrid[i + d] === 9)) rooted.push(i);
+  flood(rooted, (i) => grid[i] === 1, 3);
+  let loose = false;
+  for (const i of at.keys()) if (grid[i] === 1 || grid[i] === 2) { loose = true; break; }
+  if (!loose) return;
+  flood([...at.keys()].filter((i) => grid[i] === 2 && NEAR26.some((d) => grid[i + d] === 3)), (i) => grid[i] === 2, 4);   // a aba presa não é solta
+  for (const kind of [hair, hat]) for (const [i0, [, e0]] of at) {
+    if (!(grid[i0] === 1 || (kind === hat && grid[i0] === 2)) || !kind.has(e0)) continue;
+    const mine = (i) => (grid[i] === 1 || (kind === hat && grid[i] === 2)) && at.has(i) && kind.has(at.get(i)[1]);
+    const piece = flood([i0], mine, 5).map((i) => at.get(i));
+    // direção: a que encosta em menos passos, para a frente (o que está atrás) ou para dentro (o que está de lado)
+    const side = piece.reduce((n, [, e]) => n + e.x + 0.5, 0) > 0 ? -1 : 1;
+    let best = null;
+    for (const [dx, dz] of [[0, 1], [side, 0]]) for (let n = 1; n < (best ? best.n : 13); n++) {
+      const cells = piece.map(([, e]) => [e.x + dx * n, e.y, e.z + dz * n]);
+      if (cells.some(([x, y, z]) => cellInHead(x, y, z) || (y < 0 && z > -HZ && Math.abs(x + 0.5) < 8))) break;   // nem na cabeça nem no pescoço
+      if (cells.some(([x, y, z]) => { const i = looseIndex(x, y, z); return i >= 0 && NEAR26.some((d) => grid[i + d] === 3); })) { best = { n, dx, dz }; break; }
+    }
+    if (kind === hair && hat.size && piece.length < 12) { for (const [k] of piece) H.cells.delete(k); continue; }
+    if (!best) continue;
+    for (let i = 0; i < (hat.size ? 2 : 0) && !piece.some(([, e]) => cellInHead(e.x + best.dx * (best.n + 1), e.y, e.z + best.dz * (best.n + 1))); i++) best.n++;   // com chapéu, entra um pouco no cabelo: sem fresta
+    for (const [k] of piece) H.cells.delete(k);
+    for (const [, e] of piece) { const x = e.x + best.dx * best.n, z = e.z + best.dz * best.n; if (!H.has(x, e.y, z)) { H.set(x, e.y, z, e.color); const i = looseIndex(x, e.y, z); if (i >= 0) grid[i] = 3; } }
+  }
+}
 export function hairMesh(ctx) {
   const { cfg } = ctx;
   const H = new Voxels();
@@ -326,6 +383,7 @@ export function hairMesh(ctx) {
   // cabelo → mecha → acessórios de cabeça (por layer) → voxels da boca (presas) → chapéu (corta o cabelo)
   partOrFallback('hair', cfg.hair).draw(headDrawContext(ctx, H, { colorKeys: ['hairColor', 'hairColor2'] }));
   hairStreak(H, cfg);
+  const strands = new Set(H.cells.values());
   if (animal && animal.draw) animal.draw(/** @type {any} */ ({ ...headDrawContext(ctx, H), animal: A }));
   // `muzzle`: relevo do focinho, para as peças que se moldam a ele (as outras são levadas para a frente dele)
   const depth = animal && animalDepth(animal);
@@ -343,7 +401,9 @@ export function hairMesh(ctx) {
   const glasses = partOrFallback('glasses', cfg.glasses), earrings = partOrFallback('earrings', cfg.earrings);
   const wear = (glasses && glasses.id !== 'none') || (earrings && earrings.id !== 'none');
   const beforeHat = wear ? new Map(H.cells) : null;
+  const uncovered = new Set(H.cells.values());
   over(() => partOrFallback('headwear', cfg.headwear).draw(headDrawContext(ctx, H, { colorKeys: ['headwearColor1', 'headwearColor2'] })));
+  settleLoose(H, strands, new Set([...H.cells.values()].filter((e) => !uncovered.has(e))));
   if (wear) {
     // óculos e brincos (depois do chapéu): os voxels do chapéu têm prioridade e voltam ao lugar no fim
     const hat = [...H.cells].filter(([k, e]) => beforeHat.get(k) !== e);

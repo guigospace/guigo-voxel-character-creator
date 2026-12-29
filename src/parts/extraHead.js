@@ -230,9 +230,9 @@ xkAdd('topHat', 'Cartola', 'detailed', (H, c1, c2) => {
 });
 xkAdd('beret', 'Boina', 'detailed', (H, c1, c2) => {
   trim(H, 14, inBangs);
-  for (let x = -9; x < 9; x++) for (let z = -8; z < 9; z++) H.set(x, 14, z, c2);
+  xkBand(H, 14, 16, c2);   // a fita segue o contorno arredondado da cabeça
   H.ellipsoid(2, 17, -1, 12.5, 3.2, 11, (x, y) => (y < 15 ? null : y >= 19 ? dtLight(c1, 0.12) : c1));
-  H.box(1, 20, -1, 3, 22, 1, c2);
+  H.box(2, 20, -1, 3, 22, 0, darken(c1, 0.7));   // cabinho
 });
 xkAdd('flowerCrown', 'Coroa de flores', 'player', (H, c1, c2) => {
   const leaf = color('4F8A45');

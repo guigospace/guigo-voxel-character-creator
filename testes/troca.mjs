@@ -52,7 +52,7 @@ const configs = [
   ...Array.from({ length: N }, (_, i) => (i % 2 ? P.randomConfig(1000 + i) : P.randomNpc(undefined, 77 + i))),
 ].map((c) => P.normalize(c));
 // armas: metade da amostra com armas (o doador muda as armas)
-const ARMAS = [['sword1H', ''], ['', 'shield'], ['sword1H', 'shield'], ['bow', ''], ['sword2H', ''], ['spear', 'dagger'], ['staff', 'wand'], ['', '']];
+const ARMAS = [['sword1H', ''], ['', 'shield'], ['sword1H', 'shield'], ['bow', ''], ['sword2H', ''], ['spear', 'dagger'], ['staff', 'wand'], ['rifle', ''], ['rocketLauncher', ''], ['', '']];
 configs.forEach((c, i) => { if (i % 2 === 0) { const [d, e] = ARMAS[i % ARMAS.length]; Object.assign(c, P.normalize({ ...c, rightWeapon: P.weaponDefinition(d) ? d : '', leftWeapon: P.weaponDefinition(e) ? e : '' })); } });
 const GRUPOS = Object.keys(P.PART_GROUPS);
 const campos = (cfg, g) => Object.fromEntries(P.PART_GROUPS[g].filter((k) => k in cfg).map((k) => [k, cfg[k]]));

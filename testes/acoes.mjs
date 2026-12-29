@@ -1,13 +1,13 @@
-// acoes.mjs — confere as animações de ação (Jump, Roll, Hit, Death, PickUp, Sit) de src/animations/actions.js.
+// acoes.mjs — confere as animações de ação (Jump, Roll, DodgeLeft, DodgeRight, Hit, Death, PickUp, Sit, SitChair, Prone) de src/animations/actions.js.
 //
 //   node testes/acoes.mjs [--raca humano,elfo] [--altura baixa,media,alta] [--clipe Jump,Sit] [--verboso]
 //
 // Para as 7 raças × 3 alturas, toca cada clipe a 60 quadros/s e verifica:
-//  - o clipe existe, não tem loop e não tem NaN;
+//  - o clipe existe, não tem loop (só o ProneWalk tem) e não tem NaN;
 //  - o ponto mais baixo do corpo (todas as malhas, com capa, asas e rabo) nunca fica abaixo do chão
 //    (y < -1 voxel falha);
-//  - Death e Sit terminam com o corpo apoiado no chão (ponto mais baixo entre -0,5 e +1 voxel);
-//  - Jump, Roll, Hit e PickUp terminam de pé (ponto mais baixo no chão e Quadril na altura do repouso).
+//  - Death, Sit e Prone terminam com o corpo apoiado no chão (ponto mais baixo entre -0,5 e +1 voxel);
+//  - Jump, Roll, Dodge*, Hit e PickUp terminam de pé, e SitChair com o Quadril no assento (ponto mais baixo no chão e Quadril na altura do repouso).
 // Saias (uma peça em sino no Quadril, src/skirt.js; as pernas são limitadas ao que cabe nela): para as 9 saias ×
 // humano, anão, fada e orc × 3 alturas, em todos os clipes (os de base e os de ação), a 60 quadros/s:
 //  - perna × saia: a perna não sai da saia entre a barra e a cintura (createSkirtMeter; tolerância de 1/4 de voxel,
@@ -22,8 +22,8 @@ import { lowestPoint, hasNaN, createSkirtMeter } from '../src/validation.js';
 import { lerArgs, carregar, RAIZ, formatarTempo, ant, novo } from './comum.mjs';
 
 const VOXEL = 0.025, FPS = 60;
-export const NOVOS = ['Jump', 'Roll', 'Hit', 'Death', 'PickUp', 'Sit'];
-const FINAL_NO_CHAO = ['Death', 'Sit'];
+export const NOVOS = ['Jump', 'Roll', 'DodgeLeft', 'DodgeRight', 'Hit', 'Death', 'PickUp', 'Sit', 'SitChair', 'Prone', 'ProneWalk'];
+const FINAL_NO_CHAO = ['Death', 'Sit', 'Prone', 'ProneWalk'];
 
 const args = lerArgs();
 const M = await carregar(args);
@@ -48,7 +48,7 @@ for (const raca of racas) for (const altura of alturas) {
   for (const nome of clipes) {
     const c = p.clips[nome];
     if (!c) { falhas.push(`${id} ${nome}: clipe ausente`); continue; }
-    if (c.userData?.loop !== false) falhas.push(`${id} ${nome}: loop deve ser false`);
+    if ((c.userData?.loop !== false) !== (nome === 'ProneWalk')) falhas.push(`${id} ${nome}: loop deve ser ${nome === 'ProneWalk'}`);
     if (!(c.duration > 0)) falhas.push(`${id} ${nome}: duração inválida`);
     const acao = mixer.clipAction(c); acao.setLoop(THREE.LoopOnce, 1); acao.clampWhenFinished = true; acao.play();
     const n = Math.round(c.duration * FPS);
@@ -68,7 +68,8 @@ for (const raca of racas) for (const altura of alturas) {
       if (ultimo < -0.5 * VOXEL || ultimo > VOXEL) falhas.push(`${id} ${nome}: pose final fora do chão (${(ultimo / VOXEL).toFixed(2)} voxel)`);
     } else {
       if (Math.abs(ultimo) > 0.5 * VOXEL) falhas.push(`${id} ${nome}: não termina no chão (${(ultimo / VOXEL).toFixed(2)} voxel)`);
-      if (Math.abs(yQuadril - baseY) > 0.5 * VOXEL) falhas.push(`${id} ${nome}: Quadril termina em y=${yQuadril.toFixed(3)} (repouso ${baseY.toFixed(3)})`);
+      if (nome === 'SitChair') { const s = c.userData.seat, alto = yQuadril - s?.height; if (!(alto > 0.5 * VOXEL && alto < 5 * VOXEL && Math.abs(quadril.position.z + s.back) < 1e-3 && s.back > s.edge)) falhas.push(`${id} ${nome}: assento ${JSON.stringify(s)} longe do Quadril`); }
+      else if (Math.abs(yQuadril - baseY) > 0.5 * VOXEL) falhas.push(`${id} ${nome}: Quadril termina em y=${yQuadril.toFixed(3)} (repouso ${baseY.toFixed(3)})`);
       if (Math.abs(Math.abs(qq.w) - 1) > 1e-3) falhas.push(`${id} ${nome}: Quadril termina girado`);
     }
     linha.push(`${nome} ${(pior / VOXEL).toFixed(1)}/${(ultimo / VOXEL).toFixed(1)}`);

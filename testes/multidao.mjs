@@ -8,7 +8,7 @@
 // os níveis de LOD não ficam vazios para nenhuma raça/altura/largura e acompanham os ossos.
 
 import * as THREE from 'three';
-import { createCharacter, crowd, randomNpc, NPC_RACES, NPC_ROLES, OPTIONS, DEFAULT_CONFIG, RACES } from '../src/index.js';
+import { createCharacter, crowd, randomNpc, NPC_RACES, NPC_ROLES, OPTIONS, DEFAULT_CONFIG, RACES, FIREARM_IDS } from '../src/index.js';
 import { createClips } from '../src/animations/base.js';
 import { characterCache } from '../src/characterCache.js';
 import { cellInHead } from '../src/face.js';
@@ -34,7 +34,7 @@ function vigiar(geos) {
 }
 
 // amostra: multidão + raças prontas + todas as alturas/larguras + armas de todos os arquétipos
-const armas = ['sword1H', 'sword2H', 'shield', 'spear', 'axe2H', 'bow', 'crossbow', 'staff', 'dagger', 'wand'];
+const armas = ['sword1H', 'sword2H', 'shield', 'spear', 'axe2H', 'bow', 'crossbow', 'staff', 'dagger', 'wand', ...FIREARM_IDS];
 const amostra = [
   ...crowd(120, 3),
   ...Object.values(RACES).map((r) => ({ ...DEFAULT_CONFIG, ...r.config })),
@@ -142,8 +142,8 @@ const amostra = [
     const { lod } = p;
     ok(lod.count === 3, `${id}: ${lod.count} níveis`);
     ok(lod.triangles.every((t) => t > 0), `${id}: nível vazio ${lod.triangles}`);
-    // o rosto inteiro (~200 triângulos) está em todos os níveis: num corpo liso (orc careca) o ½ pode passar um pouco do completo; o ganho ali é de chamadas de desenho
-    ok(lod.triangles[1] < lod.triangles[0] * 1.15 && lod.triangles[2] < lod.triangles[0] && lod.triangles[2] < lod.triangles[1] && lod.drawCalls[1] < lod.drawCalls[0] / 2, `${id}: níveis não reduzem ${lod.triangles}`);
+    // o rosto inteiro (~200 triângulos) está em todos os níveis: num corpo liso (orc careca) o ½ pode passar um pouco do completo (mais ainda com as canelas à parte); o ganho ali é de chamadas de desenho
+    ok(lod.triangles[1] < lod.triangles[0] * 1.2 && lod.triangles[2] < lod.triangles[0] && lod.triangles[2] < lod.triangles[1] && lod.drawCalls[1] < lod.drawCalls[0] / 2, `${id}: níveis não reduzem ${lod.triangles}`);
     for (const nome of ['LOD1', 'LOD2']) {
       const sm = p.group.getObjectByName(nome);
       if (!sm) { falha(`${id}: sem ${nome}`); continue; }

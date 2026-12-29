@@ -47,8 +47,8 @@ registerGroup('cabeca', boneGroup('Cabeca'));                      // rosto + ca
 registerGroup('tronco', (m, c, s) => isTorso(s));                  // inclui busto e ombros
 registerGroup('bracoD', boneGroup('BracoD', 'AntebracoD'));
 registerGroup('bracoE', boneGroup('BracoE', 'AntebracoE'));
-registerGroup('pernaD', boneGroup('PernaD'));
-registerGroup('pernaE', boneGroup('PernaE'));
+registerGroup('pernaD', boneGroup('PernaD', 'CanelaD'));
+registerGroup('pernaE', boneGroup('PernaE', 'CanelaE'));
 registerGroup('capa', boneGroup('Capa'));
 registerGroup('arma', boneGroup('ArmaD', 'ArmaE'));                // armas nas mãos (vazio sem armas)
 for (const l of ['D', 'E']) {
@@ -75,24 +75,24 @@ export function createMeasurer(character, rules = HUMANOID_RULES) { return rigCr
  * Medidor de quanto a perna sai da saia acima da barra (perna × saia). Devolve null se o personagem não tem saia.
  * `pose()` mede a pose atual: a maior distância (m) de um ponto da superfície das pernas para fora da face de fora
  * do sino, contando só os pontos entre a barra e a cintura (a perna aparecendo por baixo da barra não conta).
- * Negativo = a perna fica toda por dentro.
+ * Negativo = a perna fica toda por dentro. Com a saia no colo (skirtLap: agachado ou sentado) só a coxa conta: a canela dobra por fora, debaixo dela.
  * @param {{ group: THREE.Object3D }} character
  */
 export function createSkirtMeter(character) {
   const root = character.group, info = root.userData && root.userData.skirt;
   if (!info) return null;
   root.updateMatrixWorld(true);
-  const legs = [];
+  const legs = [], thighs = [];
   for (const m of meshesOf(root)) {
     const segs = pathOf(m, root).split('/');
-    if (has(segs, 'PernaD', 'PernaE')) { surfaceSamples(m); legs.push(m); }
+    if (has(segs, 'PernaD', 'PernaE', 'CanelaD', 'CanelaE')) { surfaceSamples(m); legs.push(m); if (!has(segs, 'CanelaD', 'CanelaE')) thighs.push(m); }
   }
   const frame = root.getObjectByName('Saia') || root.getObjectByName('Quadril');
   const inv = new THREE.Matrix4();
   return {
     pose() {
       root.updateMatrixWorld(true);
-      const P = worldPoints(legs);
+      const P = worldPoints(Math.abs(frame.quaternion.x) > 1e-4 ? thighs : legs);
       const e = inv.copy(frame.matrixWorld).invert().elements;
       let best = -Infinity, at = null;
       for (let i = 0; i < P.length; i += 3) {

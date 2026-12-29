@@ -11,6 +11,8 @@
 //  - dagger: estocada rápida (dupla)              - bow: puxar e soltar a flecha (Aim: puxar e segurar)
 //  - crossbow: mirar, disparar com coice (Aim: mirar e segurar)
 //  - staff: magia (erguer e apontar a gema)       - wand: floreio e apontar
+//  - armas de fogo (pistol, smg, rifle, shotgun, rocketLauncher, minigun): mirar e atirar com coice, clarão e peças que
+//    se mexem (Aim: mirar e segurar; Fire: rajada contínua das automáticas); poses e tempos em firearms.js
 //  - shield: Block (erguer, sem loop: a defesa fica no fim) e, sozinho, um empurrão no Attack
 //
 // As poses do braço armado são escritas como ALVOS no sistema do tronco: onde fica a mão (em frações
@@ -25,13 +27,16 @@
 // para a frente com X positivo; braço direito para fora = Z negativo; Y positivo no tronco gira a frente
 // para a esquerda do personagem.
 
+import { limitLegs } from '../skirt.js';
 import * as THREE from 'three';
 import { S, D2R } from '../common.js';
 import { lazyClip } from 'guigo-voxel-rig/lazyClips';
 import { positionKey } from 'guigo-voxel-rig/cache';
-import { registerClips, bodyClipKey, withImpact, legGround } from './base.js';
-import { actionClips } from './actions.js';
+import { registerClips, bodyClipKey, withImpact, legGround, crouchLegs, crouchStep, CROUCH, LOW_STANCE, stanceClips, steadyStep, carryStep, poseOf, mixPose } from './base.js';
+import { actionClips, proneClip } from './actions.js';
 import { HELD } from './held.js';
+import { HW, HC, CH, HZ } from '../face.js';
+import { FIREARM_POSES } from './firearms.js';
 import { weaponsInHands, fistCenter, mountQuaternion } from '../weapons/registry.js';
 
 const SAMPLES_PER_SECOND = 30;
@@ -40,6 +45,10 @@ const SAMPLES_PER_SECOND = 30;
 // esquerdo curto não alcança o meio do peito).
 const SHORT_ARM = 12;
 const BOW_RELEASE = 0.815;   // a flecha sai da corda (s)
+const FLASH_TIME = 0.04;     // clarão de um tiro (s)
+const BOLT_TRAVEL = 3;       // curso do ferrolho da sniper (voxels)
+const PUMP_TRAVEL = 3;       // curso da telha da escopeta (voxels)
+const GUN_STANCE = { PernaE: [-12, 0, 3], PernaD: [12, 0, -3] };   // base do tiro: o pé esquerdo à frente
 
 // ---------------------------------------------------------------------------------------
 // poses de cada arquétipo (no lado padrão do arquétipo; a adaga na esquerda usa o espelho)
@@ -176,7 +185,10 @@ function flipEdge(a, k) {
 // Jump, Roll, Hit, Death, PickUp e Sit com as duas mãos na arma: o braço direito fica na guarda (no sistema do tronco,
 // então a arma acompanha o corpo) e a esquerda na pegada. Sentado: a arma de pé ao lado direito, apoiada, até `until`.
 const ACTIONS_2H = {
-  Roll: { ground: true }, Death: { ground: true },   // a arma desce até o chão: o quadril sobe o que faltar
+  Roll: { ground: true }, DodgeLeft: { ground: true }, DodgeRight: { ground: true }, Death: { ground: true },   // a arma desce até o chão: o quadril sobe o que faltar
+  // deitado: solta a mão esquerda e deixa a arma no chão, à direita, apontada para a frente
+  Prone: { ground: true, until: 0.7, release: true, D: { hand: [-0.62, 0.45, 0.2], tip: [-0.1, 1, 0.05], edge: [-1, -0.1, 0] } },
+  ProneWalk: { ground: true, always: true, release: true, D: { hand: [-0.62, 0.45, 0.2], tip: [-0.1, 1, 0.05], edge: [-1, -0.1, 0] } },
   Sit: { D: { hand: [-0.22, -0.5, 0.58], mid: true, tip: [-0.6, 0.78, 0.15], edge: [0.05, -0.15, 1], short: { hand: [-0.05, -0.3, 0.78], tip: [-0.75, 0.6, 0.25] } }, until: 0.75 },
 };
 const EDGE_AXE = { hold: 1 };   // lado do fio do machado na guarda: para a frente, como a espada
@@ -291,6 +303,8 @@ const POSES = {
     hold: { D: { hand: [0.08, -0.42, 0.6], mid: true, tip: [0.62, -0.42, 0.62], edge: [0.3, 0.9, 0.3], short: { hand: [-0.05, -0.3, 0.76], tip: [0.8, -0.4, 0.45], edge: [0.35, 0.9, 0.2] } }, body: { Tronco: [0, -38, 0], Cabeca: [0, 32, 0] }, shortBody: { Tronco: [0, -68, 0], Cabeca: [-6, 60, 0] } },
     run: { D: { hand: [0.08, -0.42, 0.6], mid: true, tip: [0.55, -0.6, 0.55], edge: [0.4, 0.8, 0.4], short: { hand: [-0.05, -0.3, 0.76], tip: [0.75, -0.5, 0.42], edge: [0.45, 0.85, 0.2] } }, body: { Tronco: [0, -30, 0], Cabeca: [0, 26, 0] }, shortBody: { Tronco: [0, -63, 0], Cabeca: [-6, 56, 0] } },
     aim: { D: { hand: [0.08, -0.34, 0.62], mid: true, tip: [0.7, 0, 0.7], edge: [0, 1, 0], short: { hand: [-0.05, -0.2, 0.76], tip: [0.87, 0, 0.5], edge: [0, 1, 0] } }, body: { Tronco: [0, -45, 0], Cabeca: [-4, 28, 0] }, shortBody: { Tronco: [0, -68, 0], Cabeca: [-6, 63, 0] } },
+    // deitado, no sistema do chão, como a do arco
+    prone: { hand: [0.1, -0.45, 0.5], tip: [0, 0, 1], edge: [0, 1, 0], chest: 34 },
     swing: 0.05,
     attack: { dur: 1.0, impact: 0.52, keys: [
       { t: 0, hold: true },
@@ -328,6 +342,8 @@ const POSES = {
     // a meio caminho entre erguer e mirar, o arco passa bem para fora (a ponta de baixo longe da perna esquerda)
     pass: { hand: [0.85, -0.3, 0.5], tip: [-0.05, 0.85, 0.5], edge: [0.6, -0.4, 0.7] },
     draw: 2, shortDraw: 1,
+    // deitado: o arco na horizontal, à frente do queixo (hand, tip e edge no sistema do chão; `chest` = quanto o peito sobe)
+    prone: { hand: [0.12, -0.1, 0.85], tip: [-1, 0.12, 0], edge: [0, 0, 1], chest: 38 },
     swing: 0.3,
   },
 };
@@ -468,6 +484,8 @@ Object.assign(POSES.crossbow, {
   ] },
   guard: { D: { hand: [0.05, -0.36, 0.64], mid: true, tip: [0.7, 0.5, 0.5], edge: [-0.3, 0.85, -0.4], short: { hand: [-0.05, -0.26, 0.76], tip: [0.85, 0.35, 0.4], edge: [-0.3, 0.93, -0.2] } }, body: { Tronco: [4, -42, 0], Cabeca: [-4, 34, 0] }, shortBody: { Tronco: [0, -68, 0], Cabeca: [-6, 60, 0] } },
 });
+
+Object.assign(POSES, FIREARM_POSES);
 
 // ---------------------------------------------------------------------------------------
 // utilidades de pose
@@ -622,20 +640,21 @@ function createSolver(root, side, arch, chinY = Infinity) {
 
 /**
  * Mão secundária: põe o centro do punho do lado `free` num ponto da arma presa no lado `fixed`
- * (com o punho alinhado ao cabo, +Y da arma). Trabalha no sistema do tronco.
+ * (com o punho alinhado ao cabo, +Y da arma, ou ao eixo `secondary.axis` da pose do arquétipo). Trabalha no sistema do tronco.
  */
 function createSecondaryHand(root, fixed, free, arch) {
   const cf = armChain(root, fixed), cl = armChain(root, free);
   if (!cf || !cl) return null;
   const qMount = mountQuaternion(arch, fixed === 'D' ? 'right' : 'left');
   const sign = free === 'E' ? 1 : -1;
+  const through = (POSES[arch.id].secondary && POSES[arch.id].secondary.axis) || [0, 1, 0];   // eixo da arma que atravessa o punho
   const target = new THREE.Vector3(), axisY = new THREE.Vector3(), hand = new THREE.Vector3(), q = new THREE.Quaternion(), qW = new THREE.Quaternion(), e = new THREE.Vector3();
   return (pose, point, state) => {
     const b = pose.p['Braco' + fixed] || [0, 0, 0], a = pose.p['Antebraco' + fixed] || [0, 0, 0], w = pose.p['Arma' + fixed] || [0, 0, 0];
     cf.hand(b, a, target, q);
     q.multiply(quatFrom(w, qW)).multiply(qMount);
     target.add(e.set(...point).applyQuaternion(q));
-    axisY.set(0, 1, 0).applyQuaternion(q);
+    axisY.set(...through).applyQuaternion(q);
     const prev = pose.retry && state.x ? state.x.slice() : null;
     const cost = (x) => {
       cl.hand([x[0], x[1], x[2]], [x[3], x[4]], hand, q);
@@ -653,6 +672,8 @@ function createSecondaryHand(root, fixed, free, arch) {
       if (hand.distanceTo(target) > 0.5) for (const st of [16, 32, 64]) { const t2 = minimize(cost, state.x, st, 0.05); if (t2.cost < r.cost) r = t2; }
     }
     if (!r) for (const s of [[-60, 0, -sign * 20, -70, 0], [-30, 0, -sign * 30, -100, 0], [-100, 0, -sign * 10, -40, 0]]) { const t = minimize(cost, s, 32, 0.05); if (!r || t.cost < r.cost) r = t; }
+    // armas de fogo: a primeira solução vai até o fundo do vale; senão o cotovelo escorrega quadro a quadro e o laço não emenda
+    if (!state.x && POSES[arch.id].fire) for (let i = 0; i < 40; i++) { const t = minimize(cost, r.x, 8, 0.02), gain = r.cost - t.cost; if (gain > 0) r = t; if (gain < 1e-6) break; }
     state.x = r.x;
     cl.hand([r.x[0], r.x[1], r.x[2]], [r.x[3], r.x[4]], hand);
     state.error = Math.max(state.error || 0, hand.distanceTo(target));
@@ -712,12 +733,16 @@ registerClips((ctx) => {
   const bodyOf = (d) => (short && d.shortBody) || d.body || {};
   const secFor = (d, L) => { const al = d && d[L]; return al && (al.free || (short && al.short && al.short.free)) ? 0 : 1; };
 
+  // pegada secundária; pose.pump = quanto a telha da escopeta está para trás (voxels): a mão vai junto
+  const grip2 = (aD && short && POSES[aD.id].secondary && POSES[aD.id].secondary.shortPoint) || (aD && aD.secondaryGrip);
+  const gripAt = (pose) => (pose.pump ? [grip2[0], grip2[1] - pose.pump, grip2[2]] : grip2);
+
   // amostra uma função de pose em [0, dur], com a mão secundária posta a cada amostra
   // `settle` (só nos clipes adiados): num laço, a mão secundária já começa na solução em que termina; num golpe, ela volta à
   // solução do Idle (há mais de um jeito de o cotovelo dobrar até o mesmo ponto)
-  function sample(name, dur, fn, loop = true, rate = SAMPLES_PER_SECOND, times = null, settle = false) {
+  function sample(name, dur, fn, loop = true, rate = SAMPLES_PER_SECOND, times = null, settle = false, seed = null) {
     const n = times ? times.length - 1 : Math.max(2, Math.round(dur * rate));
-    const keys = [], state = {};
+    const keys = [], state = seed ? { x: seed.slice() } : {};   // seed: a dobra do braço esquerdo de que o clipe parte
     const back = settle && secondary && both ? settleHand(n, dur, fn, loop, state) : null;
     for (let i = 0; i <= n; i++) {
       const t = times ? times[i] : (i / n) * dur, pose = fn(t);
@@ -725,7 +750,7 @@ registerClips((ctx) => {
       if (secondary && both && (pose.sec ?? 1) > 0) {
         const k = pose.sec ?? 1, loose = { BracoE: pose.p.BracoE || [0, 0, 0], AntebracoE: pose.p.AntebracoE || [0, 0, 0] };
         const error = state.error;
-        secondary(pose, aD.secondaryGrip, state);
+        secondary(pose, gripAt(pose), state);
         if (back) back(i, pose);
         if (k < 0.999) state.error = error;   // o erro só conta com a mão inteira na arma
         if (k < 1) for (const nn of ['BracoE', 'AntebracoE']) pose.p[nn] = loose[nn].map((v, j) => v + (pose.p[nn][j] - v) * k);
@@ -737,7 +762,8 @@ registerClips((ctx) => {
         if (pose.w < 0.999) state.error = error;
         for (const nn of ['BracoD', 'AntebracoD']) pose.p[nn] = loose[nn].map((v, j) => v + (pose.p[nn][j] - v) * pose.w);
       }
-      if (pose.ground) pose.y += groundLift(pose);
+      if (gun && !pose.freeHead) clearHead(pose);
+      if (pose.ground) pose.y += groundLift(pose, weaponMeshes.length ? weaponMeshes : allMeshes);
       keys.push(pose);
     }
     const c = clip(name, dur, keys, loop);
@@ -747,9 +773,9 @@ registerClips((ctx) => {
   }
 
   function settleHand(n, dur, fn, loop, state) {
-    const names = ['BracoE', 'AntebracoE'], solve = (i, st) => { const pose = fn((i / n) * dur); if ((pose.sec ?? 1) <= 0) return null; secondary(pose, aD.secondaryGrip, st); return names.map((b) => pose.p[b]); };
+    const names = ['BracoE', 'AntebracoE'], solve = (i, st) => { const pose = fn((i / n) * dur); if ((pose.sec ?? 1) <= 0) return null; secondary(pose, gripAt(pose), st); return names.map((b) => pose.p[b]); };
     if (loop) {   // parte da dobra do Idle e dá três voltas antes, para assentar; o que sobrar na emenda some no último quarto
-      const st = {}; secondary({ p: { ...hold.D } }, aD.secondaryGrip, st);
+      const st = {}; secondary({ p: { ...hold.D } }, gun ? grip2 : aD.secondaryGrip, st);
       for (let r = 0; r < 3; r++) for (let i = 0; i <= n; i++) solve(i, st);
       state.x = st.x;
       if (!st.x) return null;
@@ -767,9 +793,10 @@ registerClips((ctx) => {
     sb.x = rest.flat().slice(0, 5);
     for (let i = n; i >= 0; i--) bw[i] = solve(i, sb);
     // troca de solução onde as duas mais se aproximam, em 1/10 do clipe
-    let at = n; for (let i = Math.round(n * 0.1); i <= n; i++) if (gap(fw[i], bw[i]) < gap(fw[at], bw[at])) at = i;
+    // (e cedo o bastante para a passagem acabar antes do fim)
+    const half = Math.max(2, n * 0.05), late = Math.floor(n - half);
+    let at = late; for (let i = Math.round(n * 0.1); i <= late; i++) if (gap(fw[i], bw[i]) < gap(fw[at], bw[at])) at = i;
     if (gap(fw[0], bw[0]) < 3) at = -n;
-    const half = Math.max(2, n * 0.05);
     return (i, pose) => {
       const u = smooth(Math.min(1, Math.max(0, (i - at + half) / (2 * half))));
       if (u > 0 && bw[i]) names.forEach((b, j) => { pose.p[b] = pose.p[b].map((v, k) => v + (bw[i][j][k] - v) * u); });
@@ -843,14 +870,15 @@ registerClips((ctx) => {
   }
   /** @type {Record<string, any>} */ const out = {
     held: {
-      hold, holdBody, both: !!both, bow: !!bow, short,
+      hold, holdBody, both: !!both, remade: !!actionDefs, bow: !!bow, short, gun: !!gun,
       sample: (name, dur, fn, loop) => sample(name, dur, fn, loop, SAMPLES_PER_SECOND, null, true),
       hands: { ...(aD ? { D: aD.id } : {}), ...(aE ? { E: aE.id } : {}) },
       solve: (side, target) => resolve(side, { [side]: target }, holdX[side]).p,
     },
-    Idle: () => sample('Idle', 2, idle),
-    Walk: () => sample('Walk', 1, step(1, 28, 17, 12, 0.02, 0, 14, hold, holdBody, secHold)),
-    Run: () => sample('Run', 0.66, step(0.66, 45, 40, 70, 0.035, 10, 34, run, runBody, secRun)),
+    // (armas de fogo: a mão esquerda assenta antes, para o laço emendar)
+    Idle: () => sample('Idle', 2, idle, true, SAMPLES_PER_SECOND, null, !!gun),
+    Walk: () => sample('Walk', 1, step(1, 28, 17, 12, 0.02, 0, 14, hold, holdBody, secHold), true, SAMPLES_PER_SECOND, null, !!gun),
+    Run: () => sample('Run', 0.66, step(0.66, 45, 40, 70, 0.035, 10, 34, run, runBody, secRun), true, SAMPLES_PER_SECOND, null, !!gun),
   };
 
   // ---------- chaves com alvos → chaves com ângulos ----------
@@ -864,7 +892,7 @@ registerClips((ctx) => {
       if (short && k0.shortP) Object.assign(pk, mirror ? mirrorPose(k0.shortP) : k0.shortP);
       const k = { ...k0, p: {} };
       let def = k0[defaultSideOf(a)] ? { [side]: mirror ? mirrorTarget(k0[defaultSideOf(a)]) : k0[defaultSideOf(a)] } : null;
-      for (const name of ['hold', 'aim', 'block', 'guard']) if (k0[name]) { def = poseDef(a, side, name); Object.assign(k.p, bodyOf(def)); }
+      for (const name of ['hold', 'aim', 'recoil', 'lowAim', 'lowRecoil', 'block', 'guard']) if (k0[name]) { def = poseDef(a, side, name); Object.assign(k.p, bodyOf(def)); }
       Object.assign(k.p, pk);
       // armas de duas mãos: uma chave 'hold' é exatamente a pose do Idle (o golpe parte dela e volta a ela)
       const same = both && k0.hold && side === 'D';
@@ -935,11 +963,70 @@ registerClips((ctx) => {
   // ---------- ações com as duas mãos na arma (espada e machado de duas mãos) ----------
   // Jump, Roll, Hit, Death, PickUp e Sit da fábrica de ações, refeitos com o braço direito na pose de POSES[id].actions
   // (padrão: a guarda, que acompanha o tronco) e a mão esquerda na pegada secundária a cada chave. Nos clipes com
-  // `ground`, se a arma descer abaixo do chão (mais de meio voxel), o quadril sobe o que falta.
+  // `ground`, se a arma descer abaixo do chão (mais de meio voxel; com arma de fogo, qualquer tanto), o quadril sobe o que falta.
   const weaponMesh = hasWeapon.D && root.getObjectByName('ArmaD').children.find((o) => o.isMesh);
+  // a arma e as peças que se mexem (menos o clarão, que só aparece no tiro)
+  const weaponMeshes = [];
+  const collect = (o) => { if (o.name === 'Clarao') return; if (o.isMesh) weaponMeshes.push(o); o.children.forEach(collect); };
+  if (weaponMesh) collect(weaponMesh);
+  // ---------- armas de fogo: a cabeça se curva só até onde a arma, na frente do peito, deixa ----------
+  // As ações e os gestos inclinam a cabeça (falar, trabalhar, rolar) com a arma na pose de segurar. Se o rosto fosse
+  // entrar na arma, a inclinação é reduzida até a da pose de segurar, que tem folga.
+  let gunPoints = null;
+  /** Pontos da superfície da arma, no sistema da arma (metros), a cada voxel. */
+  function gunSurface() {
+    const seen = new Set(), out = [], v = [0, 1, 2].map(() => new THREE.Vector3()), q = new THREE.Vector3();
+    for (const mesh of weaponMeshes) {
+      const pos = mesh.geometry.getAttribute('position'), idx = mesh.geometry.index;
+      const at = new THREE.Vector3();
+      for (let o = mesh; o !== weaponMesh; o = o.parent) at.add(o.position);
+      for (let t = 0, m = idx ? idx.count : pos.count; t < m; t += 3) {
+        v.forEach((o, k) => o.fromBufferAttribute(pos, idx ? idx.getX(t + k) : t + k).add(at));
+        const n = Math.max(1, Math.ceil(Math.max(v[0].distanceTo(v[1]), v[1].distanceTo(v[2]), v[2].distanceTo(v[0])) / S));
+        for (let i = 0; i <= n; i++) for (let j = 0; i + j <= n; j++) {
+          q.copy(v[0]).multiplyScalar(i / n).addScaledVector(v[1], j / n).addScaledVector(v[2], (n - i - j) / n);
+          const key = `${Math.round(q.x / S * 2)},${Math.round(q.y / S * 2)},${Math.round(q.z / S * 2)}`;
+          if (!seen.has(key)) { seen.add(key); out.push(q.clone()); }
+        }
+      }
+    }
+    return out;
+  }
+  function clearHead(pose) {
+    const rest = holdBody.Cabeca, now = pose.p.Cabeca || [0, 0, 0], arm = ['BracoD', 'AntebracoD', 'ArmaD'].map((n) => pose.p[n] || [0, 0, 0]);
+    // só com a arma na pose de segurar: nas outras (mirar, correr) a cabeça já tem a sua posição
+    if (!rest || !weaponMesh || arm.some((a, i) => { const h = hold.D[['BracoD', 'AntebracoD', 'ArmaD'][i]] || [0, 0, 0]; return a.some((v, k) => Math.abs(v - h[k]) > 15); })) return;
+    if (now.every((v, k) => Math.abs(v - rest[k]) < 0.01)) return;
+    const key = arm.join();
+    if (!gunPoints || gunPoints.key !== key) {
+      const m = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1);
+      ['BracoD', 'AntebracoD', 'ArmaD'].forEach((n, i) => { const b = boneOf[n] || (boneOf[n] = root.getObjectByName(n)); m.multiply(new THREE.Matrix4().compose(b.position, quatFrom(arm[i], new THREE.Quaternion()), one)); });
+      weaponMesh.updateMatrix(); m.multiply(weaponMesh.matrix);
+      const local = gunPoints ? gunPoints.local : gunSurface(), neck = root.getObjectByName('Cabeca').position;
+      // só os que a cabeça pode alcançar
+      gunPoints = { key, local, near: local.map((q) => q.clone().applyMatrix4(m).sub(neck).divideScalar(S)).filter((q) => q.length() < 2 * HW + CH) };
+    }
+    const q = new THREE.Quaternion(), v = new THREE.Vector3(), MARGIN = 0.15;
+    const at = (w) => rest.map((r, k) => r + (now[k] - r) * w);
+    const hits = (w) => {
+      quatFrom(at(w), q).invert();
+      return gunPoints.near.some((g) => {
+        v.copy(g).applyQuaternion(q);
+        const ax = Math.abs(v.x), ay = Math.abs(v.y - HC);
+        return Math.min(HW - ax, HW - ay, HZ - Math.abs(v.z), (2 * HW - CH - ax - ay) * Math.SQRT1_2) > -MARGIN;
+      });
+    };
+    if (!hits(1)) return;
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 6; i++) { const w = (lo + hi) / 2; if (hits(w)) hi = w; else lo = w; }
+    pose.p.Cabeca = at(lo);
+  }
   const boneOf = {};
-  function groundLift(pose) {
-    if (!weaponMesh) return 0;
+  // todas as armas nas mãos (o arco e o escudo ficam na esquerda)
+  const allMeshes = [];
+  for (const L of ['D', 'E']) if (hasWeapon[L]) root.getObjectByName('Arma' + L).children.forEach((o) => { if (o.name !== 'Clarao' && o.name !== 'Flecha') o.traverse((c) => { if (c.isMesh && c.name !== 'Clarao') allMeshes.push(c); }); });
+  function groundLift(pose, meshes = weaponMeshes) {
+    if (!meshes.length) return 0;
     const saved = [];
     for (const [n, r] of Object.entries(pose.p)) {
       const b = boneOf[n] || (boneOf[n] = root.getObjectByName(n));
@@ -949,9 +1036,9 @@ registerClips((ctx) => {
     const hip = root.getObjectByName('Quadril'), hp = hip.position.clone();
     hip.position.set(pose.x || 0, ctx.baseY + (pose.y || 0), pose.z || 0);
     root.updateMatrixWorld(true);
-    const pos = weaponMesh.geometry.getAttribute('position'), e = weaponMesh.matrixWorld.elements, inv = root.matrixWorld.clone().invert().elements;
+    const inv = root.matrixWorld.clone().invert().elements;
     let min = Infinity;
-    for (let i = 0; i < pos.count; i++) {
+    for (const mesh of meshes) for (let i = 0, pos = mesh.geometry.getAttribute('position'), e = mesh.matrixWorld.elements; i < pos.count; i++) {
       const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
       const wx = e[0] * x + e[4] * y + e[8] * z + e[12], wy = e[1] * x + e[5] * y + e[9] * z + e[13], wz = e[2] * x + e[6] * y + e[10] * z + e[14];
       const ly = inv[1] * wx + inv[5] * wy + inv[9] * wz + inv[13];
@@ -959,29 +1046,121 @@ registerClips((ctx) => {
     }
     for (const [b, q] of saved) b.quaternion.copy(q);
     hip.position.copy(hp); root.updateMatrixWorld(true);
-    return min < -0.5 * S ? -min - 0.5 * S : 0;
+    const slack = gun ? 0 : 0.5 * S;
+    return min < -slack ? -min - slack : 0;
   }
   if (actionDefs) {
     const made = actionClips(ctx);
     const e = new THREE.Euler(), q = new THREE.Quaternion();
-    for (const name of Object.keys(made)) out[name] = () => {
-      const c = made[name]();
+    const remake = (name, c, own = null) => {   // own: { D, body } da pose final, no lugar de actionDefs
       const posTrack = c.tracks.find((tr) => tr.name === 'Quadril.position');
       const times = Array.from(posTrack.times);
       const rot = c.tracks.filter((tr) => tr.name.endsWith('.quaternion')).map((tr) => [tr.name.split('.')[0], tr]);
       // braço direito: a guarda, ou indo da guarda até um alvo próprio (Sit) conforme `w(u)`, u = t / duração
-      const def = actionDefs[name] || {};
-      const goal = def.D ? resolve('D', { D: def.D }, holdX.D).p : null;
+      const def = own || actionDefs[name === 'SitChair' ? 'Sit' : name] || {};
+      const goal = own ? own.arm : def.D ? resolve('D', { D: def.D }, holdX.D).p : null;
       const index = new Map(times.map((tt, i) => [tt, i]));
-      return sample(name, c.duration, (t) => {
+      const loop = c.userData.loop !== false;
+      const remade = sample(name, c.duration, (t) => {
         const i = index.get(t), p = {};
         for (const [n, tr] of rot) { q.fromArray(tr.values, i * 4); e.setFromQuaternion(q); p[n] = [e.x / D2R, e.y / D2R, e.z / D2R]; }
-        const w = goal ? smooth(Math.min(1, t / c.duration / (def.until || 1))) : 0;
+        const w = def.always ? 1 : goal ? smooth(Math.min(1, t / c.duration / (def.until || 1))) : 0;
         for (const [n, r] of Object.entries(hold.D)) p[n] = goal ? r.map((v, k) => v + (goal[n][k] - v) * w) : r.slice();
+        if (def.sway) for (const [n, r] of Object.entries(def.sway)) p[n] = addVec(p[n], r, Math.sin(t / c.duration * Math.PI * 2));   // rastejando: a arma vai e volta
         for (const [n, r] of Object.entries(def.body || {})) p[n] = addVec(p[n], r, w);
-        return { t, x: posTrack.values[i * 3], y: posTrack.values[i * 3 + 1] - ctx.baseY, z: posTrack.values[i * 3 + 2], sec: 1, retry: true, ground: !!def.ground, p };
-      }, false, SAMPLES_PER_SECOND, times);
+        if (gun) for (const [n, r] of Object.entries(holdBody)) p[n] = addVec(p[n], r, own || def.release ? 1 - w : 1);   // o tronco segue de lado, como no Idle
+        return { t, x: posTrack.values[i * 3], y: posTrack.values[i * 3 + 1] - ctx.baseY, z: posTrack.values[i * 3 + 2], sec: def.release ? 1 - smooth(Math.min(1, w * 2)) : 1, retry: true, ground: !!def.ground || /^(Jump|Hit|PickUp|Sit)/.test(name), freeHead: !!(own || def.release), p };
+      }, loop, SAMPLES_PER_SECOND, times, loop, def.seed || null);
+      if (c.userData.seat) remade.userData.seat = c.userData.seat;
+      if (c.userData.airborne) Object.assign(remade.userData, { side: c.userData.side, airborne: c.userData.airborne });
+      return remade;
     };
+    for (const name of Object.keys(made)) out[name] = () => remake(name, made[name]());
+    if (gun) Object.assign(out, proneClips(remake));
+  }
+
+  // ---------- armas de fogo: deitar e atirar deitado ----------
+  function proneClips(remake) {
+    const spec = (short && gun.prone[1]) || gun.prone[0];
+    const euler = (q) => { const e = new THREE.Euler().setFromQuaternion(q); return [e.x / D2R, e.y / D2R, e.z / D2R]; };
+    // o corpo deitado: o quadril vira de bruços apontando `turn` graus para a direita, o peito sobe `chest` e a cabeça olha para a frente
+    const hip = [90, 0, spec.turn], chest = [-spec.chest, 0, 0];
+    const body = quatFrom(hip, new THREE.Quaternion()).multiply(quatFrom(chest, new THREE.Quaternion())), back = body.clone().invert();
+    const local = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(back);
+    // alvo da mão direita: do sistema do chão para o do tronco; up = cano para cima (graus)
+    const reach = ([x, y, z], up = 0) => {
+      const s = root.getObjectByName('BracoD').position.y / S, a = up * D2R, h = local(x, y, z).multiplyScalar(cD.len);
+      return { D: { abs: [h.x, h.y + s, h.z], tip: local(0, Math.sin(a), Math.cos(a)).toArray(), edge: local(0, Math.cos(a), -Math.sin(a)).toArray() } };
+    };
+    let made = null;
+    const lying = () => {
+      if (made) return made;
+      const right = resolve('D', reach(spec.hand), holdX.D), k = { p: { ...right.p }, retry: true }, st = {};
+      if (!spec.free) secondary(k, grip2, st);
+      const look = euler(back.clone().multiply(quatFrom([-6, 0, 0], new THREE.Quaternion())));
+      return (made = { x: right.x, arm: right.p, seed: st.x, error: st.error, final: { Quadril: hip, Tronco: chest, Cabeca: look, ...k.p, ArmaD: undefined } });
+    };
+    // a pose deitada como fica no fim do Prone: ponto de partida e de chegada dos tiros
+    let settled = null;
+    const down = () => {
+      const { arm, final } = lying(), { ArmaD, ...bones } = final;
+      return remake('Prone', proneClip(ctx, bones), { arm, ground: true, release: !!spec.free, until: 0.5 });
+    };
+    const rest = () => {
+      if (settled) return settled;
+      const c = down(), hipBone = c.tracks.find((t) => t.name === 'Quadril.position'), n = hipBone.times.length - 1, p = {}, q = new THREE.Quaternion();
+      for (const t of c.tracks) if (t.name.endsWith('.quaternion')) p[t.name.split('.')[0]] = euler(q.fromArray(t.values, t.values.length - 4));
+      const [x, y, z] = hipBone.values.slice(n * 3);
+      return (settled = { p, x, y: y - ctx.baseY, z });
+    };
+    // rastejar: o corpo reto na direção em que anda, a arma ao lado da
+    // cabeça apontada para a frente, indo e vindo com o braço direito; a mão esquerda solta a arma e puxa o corpo
+    const crawl = () => {
+      const way = (short && gun.crawl[1]) || gun.crawl[0], tilt = quatFrom([90 - way.chest, 0, 0], new THREE.Quaternion()).invert();
+      const at = (z, up) => {
+        const s = root.getObjectByName('BracoD').position.y / S, a = up * D2R, to = (...v) => new THREE.Vector3(...v).applyQuaternion(tilt);
+        const h = to(way.hand[0], way.hand[1], way.hand[2] + z).multiplyScalar(cD.len);
+        return { D: { abs: [h.x, h.y + s, h.z], tip: to(0, Math.sin(a), Math.cos(a)).toArray(), edge: to(0, Math.cos(a), -Math.sin(a)).toArray() } };
+      };
+      const { p: arm, x } = resolve('D', at(0, 0), holdX.D), { ArmaD, ...held } = arm;
+      const look = euler(tilt.clone().multiply(quatFrom([-6, 0, 0], new THREE.Quaternion())));
+      const bones = { Quadril: [90, 0, 0], Tronco: [-way.chest, 0, 0], Cabeca: look, ...held };
+      const ahead = resolve('D', at(0.14, 1), x).p, sway = Object.fromEntries(Object.keys(arm).map((n) => [n, ahead[n].map((v, i) => v - arm[n][i])]));
+      const far = Object.values(sway).some((r) => r.some((v) => Math.abs(v) > 40));   // outra solução do braço: fica parado
+      return remake('ProneWalk', proneClip(ctx, bones, true), { arm, sway: far ? null : sway, always: true, ground: true, release: true });
+    };
+    const shootLying = (name, f, loop) => () => {
+      const { arm, x, seed } = lying(), base = rest(), { back: b, up } = gun.kick;
+      const hit = resolve('D', reach([spec.hand[0], spec.hand[1], spec.hand[2] - b * 0.6], up * 0.6), x).p;
+      const kick = Object.fromEntries(Object.keys(hit).map((n) => [n, hit[n].map((v, i) => v - arm[n][i])]));
+      return gunClip(name, f, { loop, still: { ...base, kick, seed: spec.free ? null : seed, sec: spec.free ? 0 : 1 } });
+    };
+    // já mirando: sem o tempo de levantar e baixar a arma
+    const quick = quickFire();
+    return {
+      Prone: down,
+      ProneWalk: crawl,
+      ProneAttack: shootLying('ProneAttack', quick, false),
+      ...(gun.auto ? { ProneFire: shootLying('ProneFire', autoFire(), true) } : {}),
+    };
+  }
+
+  // ---------- deitado com arma de uma mão ou arco: a arma fica deitada, apontada para a frente ----------
+  if (!both && laid.length) {
+    const flat = new THREE.Matrix4(), chain = new THREE.Quaternion(), part = new THREE.Quaternion(), e = new THREE.Euler();
+    const mounts = laid.map(([L, a]) => [L, mountQuaternion(a, L === 'D' ? 'right' : 'left').clone().invert()]);
+    const wrist = (last) => (pose) => Object.fromEntries(mounts.map(([L, mount]) => {
+      const side = L === 'D' ? -1 : 1, tip = new THREE.Vector3(-0.18 * side, 0.03, 1).normalize(), out3 = new THREE.Vector3(side, 0, 0);
+      const cross = new THREE.Vector3().crossVectors(tip, out3).normalize(), edge = new THREE.Vector3().crossVectors(cross, tip);
+      chain.identity();
+      for (const n of ['Quadril', 'Tronco', 'Braco' + L, 'Antebraco' + L]) chain.multiply(quatFrom(pose[n] || [0, 0, 0], part));
+      const q = chain.invert().multiply(new THREE.Quaternion().setFromRotationMatrix(flat.makeBasis(cross, tip, edge))).multiply(mount);
+      e.setFromQuaternion(q);
+      const before = last[L] || [0, 0, 0], r = [e.x, e.y, e.z].map((v, i) => { const d = v / D2R; return d - 360 * Math.round((d - before[i]) / 360); });
+      return ['Arma' + L, (last[L] = r)];
+    }));
+    out.Prone = () => proneClip(ctx, {}, false, wrist({}));
+    out.ProneWalk = () => proneClip(ctx, {}, true, wrist({}));
   }
 
   // ---------- Attack ----------
@@ -999,15 +1178,28 @@ registerClips((ctx) => {
     return withImpact(sample('Attack', A.dur, (t) => sampleKeys(ch, t), false, both && attackArch.id !== 'crossbow' ? 2 * SAMPLES_PER_SECOND : SAMPLES_PER_SECOND), A.impact);
   };
   // ---------- Aim (besta) ----------
-  if (aD && aD.id === 'crossbow') out.Aim = () => {
-    const ch = keysFor(aD, 'D', [{ t: 0, hold: true }, { t: 0.45, aim: true }]);
-    return sample('Aim', 0.45, (t) => sampleKeys(ch, t), false);
-  };
+  if (gun) {
+    const aimClip = (name, low) => () => {
+      const ch = [low ? crouchStart() : keysFor(aD, 'D', [{ t: 0, hold: true }])[0], { ...keysFor(aD, 'D', [low ? { t: 0, lowAim: true, p: crouchStance(LOW_STANCE) } : { t: 0, aim: true, p: GUN_STANCE }])[0], t: 0.4 }];
+      return sample(name, 0.4, grounded((t) => sampleKeys(ch, t)), false);
+    };
+    out.Attack = () => gunClip('Attack', gun.fire);
+    out.Aim = aimClip('Aim', false);
+    out.CrouchAim = aimClip('CrouchAim', true);
+    out.CrouchAttack = () => gunClip('CrouchAttack', gun.fire, { low: true });
+    if (gun.auto) {
+      out.Fire = () => gunClip('Fire', autoFire(), { loop: true });
+      out.CrouchFire = () => gunClip('CrouchFire', autoFire(), { loop: true, low: true });
+    }
+  }
+  const crossbowAim = () => { const ch = keysFor(aD, 'D', [{ t: 0, hold: true }, { t: 0.45, aim: true }]); return (t) => sampleKeys(ch, t); };
+  if (aD && aD.id === 'crossbow') out.Aim = () => sample('Aim', 0.45, crossbowAim(), false);
   // ---------- Block (escudo) ----------
-  if (aE && aE.id === 'shield') out.Block = () => {
+  const blockPose = () => {
     const ch = keysFor(aE, 'E', [{ t: 0, hold: true, p: { AntebracoD: [-8, 0, 0] } }, { t: 0.3, y: -0.012, block: true, p: { PernaE: [-10, 0, 0], PernaD: [6, 0, 0], AntebracoD: [-20, 0, 0] } }]);
-    return sample('Block', 0.3, (t) => sampleKeys(ch, t), false);
+    return (t) => sampleKeys(ch, t);
   };
+  if (aE && aE.id === 'shield') out.Block = () => sample('Block', 0.3, blockPose(), false);
 
   // ---------- Attack2, Attack3 e Guard (adiados: só são criados quando usados) ----------
   // Attack2 e Attack3 saem de POSES[arquétipo].attack2 / attack3; o arco e a besta batem com a própria arma no Attack2 e giram e disparam
@@ -1024,7 +1216,7 @@ registerClips((ctx) => {
   };
   // pés no chão: o quadril fica na altura que as pernas da pose pedem
   let feet = null;
-  const grounded = (fn) => { feet ||= legGround(ctx); const z = [0, 0, 0]; return (t) => { const k = fn(t); k.y = feet(k.p.PernaD || z, k.p.PernaE || z); return k; }; };
+  const grounded = (fn) => { feet ||= legGround(ctx); const z = [0, 0, 0]; return (t) => { const k = fn(t); k.y = feet({ PernaD: z, PernaE: z, ...k.p }); return k; }; };
   // o golpe termina exatamente na pose de segurar (o solucionador pode achar outra dobra do braço para o mesmo alvo)
   const homeKey = (ch) => { const k = ch[ch.length - 1]; for (const r of Object.values(hold)) Object.assign(k.p, r); return ch; };
   const strikeClip = (name, A) => () => {
@@ -1040,15 +1232,163 @@ registerClips((ctx) => {
   const combo = POSES[attackArch.id];
   if (combo.attack2) out.Attack2 = strikeClip('Attack2', combo.attack2);
   if (combo.attack3) out.Attack3 = strikeClip('Attack3', combo.attack3);
+  if (gun) out.Attack3 = () => {   // a volta termina antes do primeiro tiro; o resto do Attack vem atrasado
+    const f = gun.fire, late = Math.max(0.05, 0.48 - f.shots[0]), by = (v) => v && v.map((t) => t + late), dur = f.dur * 1.12;
+    return gunClip('Attack3', { ...f, dur, raise: f.raise + late * 0.5, shots: by(f.shots), pump: by(f.pump), bolt: by(f.bolt), reload: by(f.reload), spin: by(f.spin), lower: Math.min(f.lower + late, dur - 0.22) }, { turn: { from: 0.04, to: f.shots[0] + late - 0.03, hop: 0.05 } });
+  };
   if (bow) out.Attack3 = () => withImpact(sample('Attack3', 1.3 * 1.12, spinning(bowAttack(false, 1.12), { from: 0.05, to: 0.6, hop: 0.05 }), false), BOW_RELEASE * 1.12);
-  out.Guard = () => {
+  const guardPose = () => {
     const [side, a, name] = aE && aE.id === 'shield' ? ['E', aE, 'block'] : [attackSide, attackArch, 'guard'];
     const free = side === 'D' ? 'E' : 'D', legs = { PernaE: [-14, 0, 2], PernaD: [12, 0, -2], Capa: [4, 0, 0] };
     const loose = hold[free] || both || bow ? {} : { ['Braco' + free]: [-38, 0, free === 'D' ? -6 : 6], ['Antebraco' + free]: [-78, 0, 0] };
     const pose = { y: -0.014, [name]: true, p: { ...legs, ...loose } };
     const ch = keysFor(a, side, [{ t: 0, hold: true, p: hold[free] || both ? {} : { ['Antebraco' + free]: [-8, 0, 0] } }, { t: 0.3, ...pose }, { t: 0.5, ...pose }]);
-    return sample('Guard', 0.5, grounded((t) => sampleKeys(ch, t)), false);
+    return grounded((t) => sampleKeys(ch, t));
   };
+  out.Guard = () => sample('Guard', 0.5, guardPose(), false);
+
+  // ---------- mirar, defender e preparar: andando, agachado e andando agachado ----------
+  const ends = {}, clipOf = (name) => (ends[name] ??= out[name]());   // clipes prontos, de onde sai a pose mantida
+  const stance = (name, dur, source, extra = {}) => {
+    let fn = null;
+    Object.assign(out, stanceClips(ctx, name, {
+      dur, clipOf, lift: (k) => groundLift(k, allMeshes), ...extra,
+      pose: (t) => (fn ??= source())(t),
+      emit: (n, d, f, loop, seed) => sample(n, d, f, loop, SAMPLES_PER_SECOND, null, false, seed),
+    }));
+  };
+  const drawn = () => ({ bowstring: (short && POSES.bow.shortDraw) || POSES.bow.draw, arrow: true });   // a corda puxada, com a flecha
+  if (bow) stance('Aim', 0.8, () => bowAttack(true), { steady: drawn() });
+  else if (aD && aD.id === 'crossbow') stance('Aim', 0.45, crossbowAim);
+  else if (gun) stance('Aim', 0.4, null, { own: true });
+  if (aE && aE.id === 'shield') stance('Block', 0.3, blockPose);
+  stance('Guard', 0.5, guardPose);
+  if (gun) {   // atirar sem parar de andar
+    out.AttackWalk = walkingShot('AttackWalk', false, false);
+    out.CrouchAttackWalk = walkingShot('CrouchAttackWalk', true, false);
+    if (gun.auto) { out.FireWalk = walkingShot('FireWalk', false, true); out.CrouchFireWalk = walkingShot('CrouchFireWalk', true, true); }
+  }
+  // já mirando: os tempos do tiro sem levantar nem baixar a arma
+  function quickFire() {
+    const f = gun.fire, cut = f.spin ? 0.05 : f.shots[0] - 0.08, by = (v) => v && v.map((t) => Math.max(0, t - cut));
+    return { ...f, dur: f.lower - cut + 0.15, shots: by(f.shots), pump: by(f.pump), bolt: by(f.bolt), reload: by(f.reload), spin: by(f.spin) };
+  }
+  // parte da pose de mira e termina nela, com um número inteiro de passos de 1 s: emenda no AimWalk (ou no CrouchAimWalk)
+  function walkingShot(name, low, loop) {
+    return () => {
+      const { p } = poseOf(ctx, clipOf(low ? 'CrouchAim' : 'Aim')), legs = low ? crouchStep(ctx) : steadyStep(ctx), seed = [...p.BracoE, ...p.AntebracoE.slice(0, 2)];
+      feet ||= legGround(ctx);
+      let spec = quickFire();
+      if (loop) { const a = autoFire(), n = Math.round(1 / a.dur); spec = { ...a, dur: a.dur * n, cycles: n, shots: Array.from({ length: n }, (_, i) => a.shots.map((s) => s + i * a.dur)).flat() }; } else spec.dur = Math.ceil(spec.dur - 0.05);
+      const steps = Math.max(1, Math.round(spec.dur));
+      return gunClip(name, spec, { loop, low, still: { p, x: 0, y: 0, z: 0, seed, sec: 1, move: (k, t) => Object.assign(k, carryStep(ctx, k.p, legs, feet, (t / spec.dur * steps) % 1, low ? 2 : 10)) } });
+    };
+  }
+
+  // ---------- arco e besta: mirar deitado, parado e rastejando ----------
+  // De bruços, o corpo reto para o alvo e o peito erguido; o arco vai deitado, à frente do queixo. O corpo vem do Prone e do
+  // ProneWalk (só as pernas empurram) e os braços ficam na arma.
+  if (POSES[attackArch.id].prone && !gun) {
+    const L = bow ? 'E' : 'D', def = (short && POSES[attackArch.id].prone.short) || POSES[attackArch.id].prone, D = bow ? drawn().bowstring : 0;
+    let flat = null;
+    const lying = () => {
+      if (flat) return flat;
+      const tilt = quatFrom([90 - def.chest, 0, 0], new THREE.Quaternion()).invert(), to = (v) => new THREE.Vector3(...v).applyQuaternion(tilt), s = root.getObjectByName('BracoD').position.y / S;
+      const h = to(def.hand).multiplyScalar(cD.len), arm = resolve(L, { [L]: { abs: [h.x, h.y + s, h.z], tip: to(def.tip).toArray(), edge: to(def.edge).toArray() } }, holdX[L]).p;
+      const k = { p: { ...arm }, retry: true }, e = new THREE.Euler().setFromQuaternion(tilt.clone().multiply(quatFrom([-6, 0, 0], new THREE.Quaternion())));
+      secondary(k, bow ? [0, yNock, aE.secondaryGrip[2] - D * drawScale] : grip2, {});
+      const { ['Arma' + L]: wrist, ...bones } = { ...k.p, Quadril: [90, 0, 0], Tronco: [-def.chest, 0, 0], Cabeca: [e.x / D2R, e.y / D2R, e.z / D2R] };
+      return (flat = { wrist: { ['Arma' + L]: wrist }, bones });
+    };
+    const steady = bow ? drawn() : {};
+    out.ProneAim = () => {
+      const { wrist, bones } = lying(), a = poseOf(ctx, limitLegs(out.Prone ? out.Prone() : actionClips(ctx).Prone(), root)), b = poseOf(ctx, proneClip(ctx, bones)), end = { ...b.p, ...wrist };
+      return sample('ProneAim', bow ? 0.8 : 0.45, (t) => {
+        const u = smooth(Math.min(1, t / 0.35)), d = bow ? smooth(Math.min(1, Math.max(0, (t - 0.38) / 0.42))) : 0;
+        return { t, x: 0, y: a.y + (b.y - a.y) * u, z: a.z + (b.z - a.z) * u, p: mixPose(a.p, end, u), sec: u, w: u, bowstring: D * d, hand: D * d, arrow: bow && t > 0.3, retry: true, ground: true };
+      }, false);
+    };
+    out.ProneAimWalk = () => {
+      const { wrist, bones } = lying(), src = proneClip(ctx, bones, true), done = clipOf('ProneAim'), held = poseOf(ctx, done).p, arms = {};
+      for (const n of ['BracoD', 'BracoE', 'AntebracoD', 'AntebracoE']) arms[n] = held[n];
+      const c = sample('ProneAimWalk', src.duration, (t) => { const k = poseOf(ctx, src, t); return { ...k, t, sec: 0, w: 0, ...steady, ground: true, p: { ...k.p, ...arms, ...wrist } }; }, true);
+      if (done.userData.secondaryHandError !== undefined) c.userData.secondaryHandError = done.userData.secondaryHandError;
+      return c;
+    };
+  }
+
+  // ---------- armas de fogo ----------
+  // Mirar, atirar (o coice de cada tiro é somado à mira e some em `settle` segundos) e voltar à pose de segurar.
+  function autoFire() { return { ...gun.auto, dur: gun.auto.period, settle: gun.fire.settle, spin: gun.fire.spin }; }
+  // agachado: as pernas do Crouch; o tronco sobe para mirar
+  // ao mirar, mais baixo que no Crouch: com o tronco mais de pé, é a altura que mostra que está agachado
+  const legsLow = {};
+  function crouchStance(drop = 0.4) { return { ...(legsLow[drop] ??= crouchLegs(ctx, drop)).legs, Capa: [2, 0, 0] }; }
+  /** A pose em que o Crouch começa: os clipes agachados partem dela e voltam a ela. */
+  function crouchStart() {
+    const p = { ...crouchStance(), Tronco: [CROUCH.lean, 0, 0], Cabeca: [CROUCH.head, 0, 0], Capa: [-6, 0, 0] };
+    for (const [n, r] of Object.entries(holdBody)) p[n] = addVec(p[n], r);
+    for (const [n, r] of Object.entries(hold.D)) p[n] = n === 'BracoD' ? [r[0] + CROUCH.gunShift, r[1], r[2]] : r.slice();
+    return { t: 0, sec: 1, p };
+  }
+  // spec: os tempos de `fire` / `auto` (firearms.js); loop: rajada contínua, sem subir nem baixar a arma; turn: giro do corpo antes do tiro;
+  // low: agachado; still: a pose deitada, que só o coice mexe
+  function gunClip(name, spec, { loop = false, turn = null, low = false, still = null } = {}) {
+    const { dur, shots, settle } = spec, rate = 2 * SAMPLES_PER_SECOND, legs = low ? crouchStance(LOW_STANCE) : GUN_STANCE, [aiming, recoiling] = low ? ['lowAim', 'lowRecoil'] : ['aim', 'recoil'];
+    const aim = keysFor(aD, 'D', [{ t: 0, [aiming]: true, p: legs }])[0];
+    const kicked = keysFor(aD, 'D', [{ t: 0, [aiming]: true, p: legs }, { t: 1, [recoiling]: true, p: legs }])[1].p;
+    const kick = still && still.kick ? still.kick : Object.fromEntries(Object.keys(kicked).map((n) => [n, kicked[n].map((v, i) => v - (aim.p[n] || [0, 0, 0])[i])]));
+    const ends = low ? crouchStart() : null;
+    const ch = loop ? [aim, { ...aim, t: dur }] : ends ? [ends, { ...aim, t: spec.raise }, { ...aim, t: spec.lower }, { ...ends, t: dur }] : homeKey(keysFor(aD, 'D', [
+      { t: 0, hold: true }, { t: spec.raise, aim: true, p: GUN_STANCE }, { t: spec.lower, aim: true, p: GUN_STANCE }, { t: dur, hold: true }]));
+    const since = (t, s) => (loop ? (((t - s) % dur) + dur) % dur : t - s);   // tempo desde o tiro
+    const pulseOf = (u, len, up = 0.03) => (u < 0 || u > len ? 0 : u < up ? u / up : 1 - smooth((u - up) / (len - up)));
+    const strongest = (t, len) => Math.max(0, ...shots.map((s) => pulseOf(since(t, s), len)));
+    // canos: aceleram, giram a SPIN graus/s e param num múltiplo de 90° (a figura de quatro canos se repete)
+    const SPIN = 1000, sp = spec.spin;
+    const raw = (t) => { const a = Math.min(1, Math.max(0, (t - sp[0]) / (sp[1] - sp[0]))), z = Math.min(1, Math.max(0, (t - sp[2]) / (dur - sp[2]))); return SPIN * ((sp[1] - sp[0]) * a * a / 2 + Math.max(0, Math.min(t, sp[2]) - sp[1]) + (dur - sp[2]) * (z - z * z / 2)); };
+    const turned = !sp ? null : loop ? (t) => 360 * (spec.cycles || 1) * t / dur : (t) => raw(t) * Math.ceil(raw(dur) / 90) * 90 / raw(dur);
+    const there = (t, [a, b]) => { const u = (t - a) / (b - a); return u <= 0 || u >= 1 ? 0 : u < 0.45 ? smooth(u / 0.45) : u < 0.55 ? 1 : 1 - smooth((u - 0.55) / 0.45); };
+    const fn = (t) => {
+      const k = still ? { t, x: still.x, y: still.y, z: still.z, sec: still.sec, freeHead: true, p: Object.fromEntries(Object.entries(still.p).map(([n, v]) => [n, v.slice()])) } : sampleKeys(ch, t), r = strongest(t, settle);
+      if (r > 0) for (const [n, d] of Object.entries(kick)) k.p[n] = addVec(k.p[n], d, r);
+      if (spec.pump) k.pump = PUMP_TRAVEL * there(t, spec.pump);
+      if (gun.fire.slide) k.slide = gun.fire.slide * strongest(t, 0.12);
+      if (spec.bolt) k.slide = BOLT_TRAVEL * there(t, spec.bolt);
+      if (turned) k.turned = turned(t);
+      if (still && still.move) still.move(k, t);
+      return k;
+    };
+    const c = still ? sample(name, dur, fn, loop, rate, null, loop, still.seed) : sample(name, dur, spinning(grounded(fn), turn), loop, rate, null, true);
+    gunTracks(c, fn, spec, Math.round(dur * rate), loop);
+    c.userData.shots = shots.slice();
+    return loop ? c : withImpact(c, shots[0]);
+  }
+  /** Trilhas das peças que se mexem (weapons/firearms.js): as que a arma não tem ficam de fora. */
+  function gunTracks(c, fn, { dur, shots, reload }, n, loop) {
+    const node = (name) => weaponMesh && weaponMesh.children.find((o) => o.name === name);
+    const times = Array.from({ length: n + 1 }, (_, i) => (i / n) * dur), poses = times.map(fn);
+    const back = (o, d) => [o.position.x, o.position.y - d * S, o.position.z];
+    const slide = node('Ferrolho'), pump = node('Telha'), barrels = node('Canos'), missile = node('Missil'), flash = node('Clarao');
+    if (slide && poses.some((k) => k.slide)) c.tracks.push(new THREE.VectorKeyframeTrack('Ferrolho.position', times, poses.flatMap((k) => back(slide, k.slide))));
+    if (pump && poses.some((k) => k.pump)) c.tracks.push(new THREE.VectorKeyframeTrack('Telha.position', times, poses.flatMap((k) => back(pump, k.pump))));
+    if (barrels && poses.some((k) => k.turned)) {
+      const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+      c.tracks.push(new THREE.QuaternionKeyframeTrack('Canos.quaternion', times, poses.flatMap((k) => q.setFromAxisAngle(up, k.turned * D2R).toArray())));
+    }
+    if (missile && reload) {   // some no tiro; o novo sai de dentro do tubo
+      const [a, b] = reload;
+      c.tracks.push(new THREE.BooleanKeyframeTrack('Missil.visible', [0, shots[0], a], [true, false, true]));
+      c.tracks.push(new THREE.VectorKeyframeTrack('Missil.position', times, times.flatMap((t) => back(missile, t < shots[0] || t >= b ? 0 : 10 * (1 - smooth(Math.max(0, (t - a) / (b - a))))))));
+    }
+    if (flash) {   // aceso por FLASH_TIME a cada tiro, com o tamanho variando
+      const at = [], on = [], size = [];
+      if (loop ? shots[0] > 0 : true) { at.push(0); on.push(false); size.push(1, 1, 1); }
+      shots.forEach((s, i) => { const k = [1, 0.75, 1.15, 0.85][i % 4]; at.push(s, s + FLASH_TIME); on.push(true, false); size.push(k, k, k, k, k, k); });
+      c.tracks.push(new THREE.BooleanKeyframeTrack('Clarao.visible', at, on));
+      c.tracks.push(new THREE.VectorKeyframeTrack('Clarao.scale', at, size, THREE.InterpolateDiscrete));
+    }
+  }
 
   // arco: preparar, puxar, (segurar), soltar, voltar. aimOnly = Aim (termina puxado).
   // bowstring = quanto a corda está puxada; hand = quanto a mão direita está atrás do arco (voxels);
@@ -1082,21 +1422,30 @@ registerClips((ctx) => {
 
   // nomes dos clipes desta combinação, na ordem de sempre; cada um só é criado quando alguém o lê
   const [attackSide, attackArch] = aD ? ['D', aD] : ['E', aE];
-  const actionDefs = both && POSES[aD.id].actions;
-  const actions = actionDefs ? Object.keys(actionClips(ctx)) : [];   // medem o chão com o corpo todo: sem chave de conteúdo
+  const laid = /** @type {[string, any][]} */ ([['D', aD], ['E', aE]]).filter(([, a]) => a && a.id !== 'shield');
+  const actionDefs = both && POSES[aD.id].actions, gun = aD && POSES[aD.id].fire ? POSES[aD.id] : null;
+  const actions = actionDefs ? [...Object.keys(actionClips(ctx)), ...(gun ? ['ProneAttack', ...(gun.auto ? ['ProneFire'] : [])] : [])] : both || !laid.length ? [] : ['Prone', 'ProneWalk'];   // medem o chão com o corpo todo: sem chave de conteúdo
+  /** @type {string[]} */ const feetOnGround = [];
   const names = ['Idle', 'Walk', 'Run', ...actions, 'Attack'];
   if (bow || (aD && aD.id === 'crossbow')) names.push('Aim');
+  if (gun) { feetOnGround.push('Attack', 'Aim', 'CrouchAim', 'CrouchAttack'); if (gun.auto) feetOnGround.push('Fire', 'CrouchFire'); }
   if (aE && aE.id === 'shield') names.push('Block');
-  const combo = POSES[attackArch.id], feetOnGround = [];
+  const stances = (n) => [n + 'Walk', ...(gun && n === 'Aim' ? [] : ['Crouch' + n]), 'Crouch' + n + 'Walk'];
+  const combo = POSES[attackArch.id];
   if (combo.attack2) feetOnGround.push('Attack2');
-  if (combo.attack3 || bow) feetOnGround.push('Attack3');
+  if (combo.attack3 || bow || gun) feetOnGround.push('Attack3');
   feetOnGround.push('Guard');
+  if (names.includes('Aim') || gun) feetOnGround.push(...stances('Aim'));
+  if (names.includes('Block')) feetOnGround.push(...stances('Block'));
+  feetOnGround.push(...stances('Guard'));
+  if (gun) feetOnGround.push('AttackWalk', 'CrouchAttackWalk', ...(gun.auto ? ['FireWalk', 'CrouchFireWalk'] : []));
+  if (combo.prone && !gun) { actions.push('ProneAim', 'ProneAimWalk'); names.push('ProneAim', 'ProneAimWalk'); }
   names.push(...feetOnGround);
   // os clipes de arma leem do corpo as medidas, os ossos, a saia, as armas e, nos alvos com `chin`, a altura do queixo
   let chinKey = null;
   const key = () => (chinKey ??= bodyClipKey(ctx) + '|' + ([aD, aE].some((a) => a && usesChin(a.id)) ? chinHeight(root) : ''));
   // estes apoiam os pés no chão: leem também a forma das pernas (botas, calças)
-  const legShape = () => ['PernaD', 'PernaE'].flatMap((n) => root.getObjectByName(n).children.filter((o) => o.isMesh).map((o) => o.geometry.userData.shapeKey || positionKey(o.geometry))).join();
+  const legShape = () => ['PernaD', 'CanelaD', 'PernaE', 'CanelaE'].flatMap((n) => root.getObjectByName(n).children.filter((o) => o.isMesh).map((o) => o.geometry.userData.shapeKey || positionKey(o.geometry))).join();
   const feetKey = () => key() + '|' + legShape();
   return Object.fromEntries(names.map((n) => [n, actions.includes(n) ? () => make(n)() : lazyClip(() => make(n)(), feetOnGround.includes(n) ? feetKey : key)]));
 }, { name: 'weapons', priority: 100 });
@@ -1105,10 +1454,19 @@ registerClips((ctx) => {
 registerClips((ctx) => {
   const { clip, wings, tail, isFairy } = ctx, Z = [0, 0, 0];
   let feet = null;
-  const ground = (p) => (feet ||= legGround(ctx))(p.PernaD || Z, p.PernaE || Z);   // pés no chão
+  const ground = (p) => (feet ||= legGround(ctx))(p);   // pés no chão
   const loose = (f) => ({ ...wings(f, isFairy), ...tail(f) }), REST = { BracoD: [0, 0, -3], BracoE: [0, 0, 3], AntebracoD: [-8, 0, 0], AntebracoE: [-8, 0, 0], Capa: [3, 0, 0] };
   const make = (name, dur, keys) => { const n = Math.round(dur * 40), ks = keys.map((k) => ({ ...k, p: { ...REST, ...k.p } })); return clip(name, dur, Array.from({ length: n + 1 }, (_, i) => { const k = sampleKeys(ks, i / n * dur); return { ...k, y: ground(k.p), p: { ...loose(i / n), ...k.p } }; }), false); };
+  const GUARD = { BracoD: [-52, 0, 8], BracoE: [-62, 0, -8], AntebracoD: [-88, 0, 0], AntebracoE: [-80, 0, 0], Tronco: [9, 8, 0], Cabeca: [-6, -7, 0], PernaD: [12, 0, -2], PernaE: [-14, 0, 2], Capa: [2, 0, 0] };
+  const guard = () => make('Guard', 0.5, [{ t: 0, p: {} }, { t: 0.28, y: -0.014, ease: 'out', p: GUARD }, { t: 0.5, y: -0.014, p: GUARD }]);
+  let guarding = null;
+  const low = stanceClips(ctx, 'Guard', {
+    dur: 0.3, clipOf: (n) => (n === 'Guard' ? guard() : low[n]()),
+    pose: () => { const { p } = (guarding ??= poseOf(ctx, guard())); return { p: { ...p, Capa: [2, 0, 0], ...loose(0) } }; },
+    emit: (name, dur, fn, loop) => { const n = Math.round(dur * 40); return clip(name, dur, Array.from({ length: n + 1 }, (_, i) => fn(i / n * dur)), loop); },
+  });
   return {
+    ...low,
     // soco de esquerda: o corpo gira para o outro lado
     Attack2: () => withImpact(make('Attack2', 0.92, [
       { t: 0, p: {} },
@@ -1134,10 +1492,7 @@ registerClips((ctx) => {
         return { ...k, y: ground(k.p) + s.y, p: { ...loose(i / n), ...k.p, Quadril: s.h } };
       }), false), 0.52);
     },
-    Guard: () => {
-      const pose = { BracoD: [-52, 0, 8], BracoE: [-62, 0, -8], AntebracoD: [-88, 0, 0], AntebracoE: [-80, 0, 0], Tronco: [9, 8, 0], Cabeca: [-6, -7, 0], PernaD: [12, 0, -2], PernaE: [-14, 0, 2], Capa: [2, 0, 0] };
-      return make('Guard', 0.5, [{ t: 0, p: {} }, { t: 0.28, y: -0.014, ease: 'out', p: pose }, { t: 0.5, y: -0.014, p: pose }]);
-    },
+    Guard: guard,
   };
 }, { name: 'unarmed', priority: 10, when: ({ cfg }) => { const h = weaponsInHands(cfg, []); return !h.D && !h.E; } });
 

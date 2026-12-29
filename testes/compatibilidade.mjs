@@ -5,7 +5,8 @@
 // antigo e o hash da geometria e dos clipes que o código antigo produzia com ela.
 // Aqui cada config antiga passa por createCharacter() (que chama normalize()) e o resultado tem de ser
 // idêntico; clipes criados depois (que o código antigo não tinha) ficam fora da comparação. Nos casos com escudo, `clipes` foi
-// regravado quando o Run passou a levar o escudo à frente (só o Run mudou) (a malha da arma se chama 'Arma_' + id e o id mudou: o nome volta ao antigo só para o hash).
+// regravado quando o Run passou a levar o escudo à frente (só o Run mudou); `geo` e `clipes` foram regravados
+// quando a perna ganhou joelho (a superfície em repouso, voxel a voxel, só mudou nos cabelos que ficavam soltos) (a malha da arma se chama 'Arma_' + id e o id mudou: o nome volta ao antigo só para o hash).
 // Para os casos dos instantâneos, presets, NPCs e configs aleatórias confere também que
 // normalize(config antiga) === normalize(config nova), com a config nova feita pelo código novo.
 //

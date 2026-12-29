@@ -12,7 +12,7 @@
 //    profundidade, é a de colisao_armas.mjs) só são listados; qualquer outro par é falha;
 //  - os de laço emendam (última pose = primeira); os golpes começam e terminam na pose de Idle; Crouch emenda com CrouchWalk;
 //  - Attack3 dá uma volta inteira, sempre para o mesmo lado, e termina de frente;
-//  - Crouch desce o quadril perto de 30% da perna (com saia, o que cabe nela);
+//  - Crouch desce o quadril perto de 40% da perna, com ou sem saia;
 //  - nenhum osso pula: giro entre dois quadros abaixo de um teto (Attack → Attack2 → Attack3 em transição de 0,08 s também).
 
 import os from 'node:os';
@@ -25,7 +25,7 @@ const V = await import('../src/validation.js');
 const VOXEL = 0.025, FPS = 60, GRAU = 180 / Math.PI;
 const NOVOS = ['Crouch', 'CrouchWalk', 'Climb', 'Swim', 'JumpAir', 'Attack2', 'Attack3', 'Guard'];
 const LACO = new Set(['Crouch', 'CrouchWalk', 'Climb', 'Swim', 'Run']);
-const ARMAS = ['sword1H', 'sword2H', 'shield', 'spear', 'axe2H', 'bow', 'crossbow', 'staff', 'dagger', 'wand'];
+const ARMAS = ['sword1H', 'sword2H', 'shield', 'spear', 'axe2H', 'bow', 'crossbow', 'staff', 'dagger', 'wand', ...P.FIREARM_IDS];
 const naEsquerda = (a) => a === 'shield' || a === 'bow';
 export const MAOS = {
   nada: {},
@@ -42,7 +42,7 @@ function medir({ corpo, mao, clipes, completo, verboso }) {
   const [height, width] = corpo.split('/');
   const p = P.createCharacter({ ...P.DEFAULT_CONFIG, bottom: 'pants', height, width, rightWeapon: null, leftWeapon: null, ...MAOS[mao] });
   const falhas = [], toques = [], id = `${corpo} ${mao}`;
-  const ossos = []; p.group.traverse((o) => { if (o !== p.group && !o.isMesh && o.name && !/^(Capa|Asa|Rabo|Corda|Flecha)/.test(o.name)) ossos.push(o); });
+  const ossos = []; p.group.traverse((o) => { if (o !== p.group && !o.isMesh && o.name && !/^(Capa|Asa|Rabo|Corda|Flecha|Ferrolho|Telha|Canos|Missil|Clarao)/.test(o.name)) ossos.push(o); });
   const quadril = p.group.getObjectByName('Quadril'), perna = p.measurements.leg * VOXEL;
   const pose = () => ({ q: ossos.map((o) => o.quaternion.clone()), y: quadril.position.clone() });
   const dif = (a, b) => { let m = 0, n = ''; a.q.forEach((q, i) => { const d = q.angleTo(b.q[i]) * GRAU; if (d > m) { m = d; n = ossos[i].name; } }); return { graus: m, osso: n, m: a.y.distanceTo(b.y) }; };
@@ -88,7 +88,7 @@ function medir({ corpo, mao, clipes, completo, verboso }) {
     if (pulo.graus > 60) f(`${pulo.osso} gira ${pulo.graus.toFixed(0)}° num quadro (@${pulo.i})`);
     if (verboso) console.log(id, nome, 'maior giro por quadro', pulo.graus.toFixed(0), pulo.osso);
     if (nome === 'Attack3' && (Math.abs(Math.abs(volta) - 360) > 5 || tras - Math.abs(volta) > 45)) f(`volta de ${volta.toFixed(0)}° (soma ${tras.toFixed(0)}°)`);
-    if (nome === 'Crouch') { const q = (perna - ini.y.y) / perna; if (!MAOS[mao].bottom && (q < 0.26 || q > 0.34)) f(`quadril desce ${(q * 100).toFixed(0)}% da perna`); if (MAOS[mao].bottom && q < -0.03) f('com saia, sobe'); }
+    if (nome === 'Crouch') { const q = (perna - ini.y.y) / perna; if (q < 0.36 || q > 0.44) f(`quadril desce ${(q * 100).toFixed(0)}% da perna`); }
     if (nome === 'CrouchWalk') { const d = dif(poseDe(p.clips.Crouch, 0), ini); if (d.graus > 30 || d.m > 0.09) f(`longe do Crouch: ${d.graus.toFixed(0)}° ${d.osso}, ${d.m.toFixed(3)} m`); }
   }
   // sequência: Attack → Attack2 → Attack3 a partir do contato (+0,1 s), com transição de 0,08 s

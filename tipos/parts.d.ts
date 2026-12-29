@@ -69,6 +69,11 @@ export function legPart(ctx: any, s: any): {
     name: string;
     pos: number[];
     meshes: any[];
+    children: {
+        name: string;
+        pos: any[];
+        meshes: any[];
+    }[];
 };
 /**
  * Parte da saia (osso Saia, origem no Quadril) e as informações dela; null sem saia.

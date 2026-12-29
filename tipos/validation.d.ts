@@ -24,7 +24,7 @@ export function createMeasurer(character: {
  * Medidor de quanto a perna sai da saia acima da barra (perna × saia). Devolve null se o personagem não tem saia.
  * `pose()` mede a pose atual: a maior distância (m) de um ponto da superfície das pernas para fora da face de fora
  * do sino, contando só os pontos entre a barra e a cintura (a perna aparecendo por baixo da barra não conta).
- * Negativo = a perna fica toda por dentro.
+ * Negativo = a perna fica toda por dentro. Com a saia no colo (skirtLap: agachado ou sentado) só a coxa conta: a canela dobra por fora, debaixo dela.
  * @param {{ group: THREE.Object3D }} character
  */
 export function createSkirtMeter(character: {

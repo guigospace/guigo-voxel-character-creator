@@ -35,10 +35,12 @@ export function bodyClipKey(ctx: ClipContext): string;
  */
 export function createClips(root: THREE.Object3D, m: object, cfg?: object): Record<string, THREE.AnimationClip>;
 /**
- * Medidor das pernas: `(pD, pE)` (graus) → altura (m) do Quadril acima da de repouso (negativa = desceu) em que a mais
+ * Medidor das pernas: `(pD, pE)` (graus, joelho esticado) ou `(pose)` → altura (m) do Quadril acima da de repouso (negativa = desceu) em que a mais
  * baixa das duas toca o chão. Com saia, mede as pernas já limitadas ao que cabe nela (o clipe é limitado igual).
  */
-export function legGround(ctx: any): (...angles: any[]) => number;
+export function legGround(ctx: any): ((pD: any, pE: any) => number) & {
+    low: (k: any, r: any, bend?: number, free?: boolean) => number;
+};
 /**
  * Clipe amostrado que respeita o que está nas mãos: `fn(f)` (f = 0..1) devolve a chave { x, y, z, p } de mãos vazias, e
  * `arms(lado, f, mãos)` os ângulos do braço armado (padrão: a pose de segurar com `shift(lado, f)` graus somados ao X).
@@ -49,7 +51,74 @@ export function moveClip(ctx: any, name: any, dur: any, n: any, fn: any, { shift
     loop?: boolean;
     free?: boolean;
 }): any;
+/**
+ * Pernas com joelho: `(feet, down)` → { PernaD, PernaE, CanelaD, CanelaE, Saia? } (graus) que põem os pés onde se pede.
+ * feet = [[z, lift], [z, lift]] dos pés direito e esquerdo (voxels: à frente do quadril e fora do chão); down = altura do quadril
+ * (voxels). O joelho dobra para a frente. Com saia, ela acompanha as coxas (skirtLap).
+ */
+export function kneeLegs(ctx: any): {
+    ground: ((pD: any, pE: any) => number) & {
+        low: (k: any, r: any, bend?: number, free?: boolean) => number;
+    };
+    pose: (feet: any, down: any, open?: number) => any;
+};
+/** Com saia: ela gira com a média das coxas, que não se afastam dela mais do que cabe no sino. */
+export function drape(p: any, lim: any): any;
+/** Agachado: um pé à frente, plantado, e o outro atrás, com o joelho perto do chão; o quadril desce `drop` da perna. */
+export function crouchLegs(ctx: any, drop?: number): {
+    ground: ((pD: any, pE: any) => number) & {
+        low: (k: any, r: any, bend?: number, free?: boolean) => number;
+    };
+    legs: any;
+};
+/** O passo do andar agachado: `(f)` (0..1) → pose das pernas. O pé no chão recua, o outro passa por cima; o quadril segue na mesma altura. */
+export function crouchStep(ctx: any, drop?: number): (f: any) => any;
+/** A pose de um clipe pronto no instante `t` (padrão: o fim): { x, y, z, p }, como uma chave (y a partir da altura de repouso). */
+export function poseOf(ctx: any, c: any, t?: any): {
+    x: any;
+    y: number;
+    z: any;
+    p: {};
+};
+/** Mistura duas poses osso a osso, pelo caminho mais curto (u = 0 → a, 1 → b). */
+export function mixPose(a: any, b: any, u: any): {};
+/** O corpo de quem anda mantendo a pose `p`: as pernas dão o passo e o tronco só balança um pouco (a mira fica firme). */
+export function carryStep(ctx: any, p: any, legs: any, ground: any, f: any, cape: any): {
+    y: any;
+    p: any;
+};
+/**
+ * Fábricas das versões de uma ação que termina parada (Aim, Block, Guard): `<nome>Walk` (laço), `Crouch<nome>` (parte do
+ * Crouch e fica) e `Crouch<nome>Walk` (laço).
+ *  - dur, pose(t): a ação em pé, como função; clipOf(nome): o clipe pronto (dele sai a pose mantida ao andar)
+ *  - emit(nome, dur, fn, laço, semente): monta o clipe; lean: inclinação extra agachado; own: `Crouch<nome>` já existe
+ *  - lift(chave): quanto a arma entra no chão naquela pose (m); agachado, o corpo desce só até onde ela cabe; steady: o que acompanha a pose mantida (corda, flecha)
+ */
+export function stanceClips(ctx: any, name: any, { dur, pose, clipOf, emit, lean, own, lift, steady }: {
+    dur: any;
+    pose: any;
+    clipOf: any;
+    emit: any;
+    lean?: number;
+    own?: boolean;
+    lift?: any;
+    steady?: {};
+}): {
+    [x: string]: (() => any) | (() => any) | (() => any);
+};
+export function kneeSlide(m: any, bend: any): number;
 export function withImpact(c: any, t: any): any;
+export namespace CROUCH {
+    let lean: number;
+    let head: number;
+    let gunShift: number;
+}
+export function steadyStep(ctx: any): (f: any) => {
+    PernaD: number[];
+    PernaE: number[];
+};
+/** Quanto as posturas agachadas descem (fração da perna). */
+export const LOW_STANCE: 0.48;
 /**
  * Contexto recebido por toda fábrica de clipes (e pela condição `when`), uma vez por personagem criado.
  *

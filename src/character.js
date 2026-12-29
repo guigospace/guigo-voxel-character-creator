@@ -13,7 +13,7 @@
 // corpos iguais (characterCache.js); para LOD por distância, veja createCharacterLOD (lod.js).
 //
 // O personagem olha para +Z, mede ~1,2 m (baixa), ~1,5 m (média) ou ~1,7 m (alta) e é montado em ossos:
-// Quadril > Tronco > Cabeca / BracoD > AntebracoD / BracoE > AntebracoE, Quadril > PernaD / PernaE,
+// Quadril > Tronco > Cabeca / BracoD > AntebracoD / BracoE > AntebracoE, Quadril > PernaD > CanelaD / PernaE > CanelaE,
 // e, quando existirem, Capa, AsaD, AsaE, Rabo e a saia (Quadril > Saia, uma peça só, sem animação).
 
 import * as THREE from 'three';

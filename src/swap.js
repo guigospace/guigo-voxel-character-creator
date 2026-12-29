@@ -245,7 +245,7 @@ export function updateCharacterConfig(st, values, options = {}) {
   const reuse = cc ? null : new Map();
   const ownedOf = (name) => { const b = st.bones.get(name); return (b && owned.get(b)) || []; };
   const partMeshes = {
-    torso: () => ownedOf('Tronco'), cape: () => ownedOf('Capa'), legs: () => [...ownedOf('PernaD'), ...ownedOf('PernaE')],
+    torso: () => ownedOf('Tronco'), cape: () => ownedOf('Capa'), legs: () => ['PernaD', 'CanelaD', 'PernaE', 'CanelaE'].flatMap(ownedOf),
     skirt: () => ownedOf('Saia'), arms: () => ['BracoD', 'AntebracoD', 'BracoE', 'AntebracoE'].flatMap(ownedOf),
     hair: () => ownedOf('Cabeca').slice(1), face: () => (life ? [] : ownedOf('Cabeca').slice(0, 1)), wings: () => [...ownedOf('AsaD'), ...ownedOf('AsaE')], tail: () => ownedOf('Rabo'),
   };

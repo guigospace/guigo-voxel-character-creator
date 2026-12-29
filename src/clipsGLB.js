@@ -9,7 +9,7 @@ import { loadClipsFromGLB as rigLoadClipsFromGLB } from 'guigo-voxel-rig/clipsGL
 import { limitLegs } from './skirt.js';
 
 /** Ossos que o pacote cria (iguais em todos os personagens; alguns são opcionais). */
-const KNOWN_BONES = ['Quadril', 'Tronco', 'Cabeca', 'BracoD', 'BracoE', 'AntebracoD', 'AntebracoE', 'PernaD', 'PernaE', 'Capa', 'AsaD', 'AsaE', 'Rabo', 'ArmaD', 'ArmaE',
+const KNOWN_BONES = ['Quadril', 'Tronco', 'Cabeca', 'BracoD', 'BracoE', 'AntebracoD', 'AntebracoE', 'PernaD', 'PernaE', 'CanelaD', 'CanelaE', 'Capa', 'AsaD', 'AsaE', 'Rabo', 'ArmaD', 'ArmaE',
   'Saia'];
 
 /**

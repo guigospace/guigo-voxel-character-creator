@@ -193,16 +193,28 @@ function aplicar() {
   const oque = r.parts.length ? r.parts.join(', ') + (r.clipsChanged ? ' + clipes' : '') : 'nada';
   document.getElementById('info').textContent = `${atual.heightMeters.toFixed(2)} m · ${(tris / 1000).toFixed(1)}k triângulos · troca: ${oque} · ${r.ms.toFixed(0)} ms`;
 }
+/** Cadeira simples para o clipe SitChair, no lugar e na altura de clip.userData.seat. */
+function makeChair({ height, edge }) {
+  const g = new THREE.Group(), mat = new THREE.MeshStandardMaterial({ color: 0x8a5a34, roughness: 1 }), w = 0.5, d = 0.42, t = 0.05;
+  const box = (x, y, z, sx, sy, sz) => { const o = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; g.add(o); };
+  box(0, height - t / 2 - 0.004, 0, w, t, d);
+  for (const x of [-1, 1]) for (const z of [-1, 1]) box(x * (w - t) / 2, (height - t) / 2, z * (d - t) / 2, t, height - t, t);
+  g.position.z = -edge - d / 2; return g;
+}
+let cadeira = null;
 function tocar(n, imediato) {
   if (!atual) return;
-  if (!atual.clips[n]) n = 'Idle';   // ex.: Block sem escudo, Aim sem arco/besta
+  if (!atual.clips[n]) n = 'Idle';   // ex.: Block sem escudo, Aim sem arma de mira
   const nova = mixer.clipAction(atual.clips[n]);
-  // animações de ação tocam uma vez e param na pose final (Sit e Death ficam sentado/no chão)
+  // animações de ação tocam uma vez e param na pose final (Sit, SitChair e Death ficam sentado/no chão)
   const repete = atual.clips[n].userData?.loop !== false;
   nova.setLoop(repete ? THREE.LoopRepeat : THREE.LoopOnce); nova.clampWhenFinished = !repete;
   nova.reset().play();
   if (acao && !imediato && acao !== nova) acao.crossFadeTo(nova, 0.2, false);
   acao = nova; animAtual = n;
+  if (cadeira) cadeira.removeFromParent();
+  const assento = atual.clips[n].userData?.seat; cadeira = assento ? makeChair(assento) : null;
+  if (cadeira) atual.group.add(cadeira);
   document.querySelectorAll('#barra .op').forEach(b => b.classList.toggle('on', b.dataset.v === n));
 }
 
@@ -345,8 +357,8 @@ const FALAS = ['Olá, aventureiro! Bem-vindo à vila.', 'Cuidado com a floresta 
 let iFala = 0;
 $('falar').onclick = () => { if (vida) vida.say(FALAS[iFala++ % FALAS.length]); };
 $('name').oninput = (e) => { cfg.name = e.target.value; };
-for (const [v, rot] of [['Idle', 'Parado'], ['Walk', 'Andar'], ['Run', 'Correr'], ['Attack', 'Atacar'], ['Jump', 'Pular'], ['Roll', 'Rolar'], ['Hit', 'Dano'], ['Death', 'Morrer'], ['PickUp', 'Pegar do chão'], ['Interact', 'Usar'], ['Talk', 'Conversar'], ['TalkBig', 'Discursar'], ['Give', 'Entregar'], ['Receive', 'Receber'], ['Wave', 'Acenar'], ['Nod', 'Concordar'], ['WorkHammer', 'Martelar'], ['WorkHands', 'Trabalho fino'], ['WorkStir', 'Mexer panela'], ['WorkSaw', 'Serrar'], ['WorkPull', 'Puxar corda'], ['Sit', 'Sentar'], ['Block', 'Defender'], ['Aim', 'Mirar'],
-  ['Attack2', 'Atacar 2'], ['Attack3', 'Atacar 3'], ['Guard', 'Guarda'], ['Crouch', 'Agachar'], ['CrouchWalk', 'Andar agachado'], ['Climb', 'Escalar'], ['Swim', 'Nadar'], ['JumpAir', 'No ar']]) {
+for (const [v, rot] of [['Idle', 'Parado'], ['Walk', 'Andar'], ['Run', 'Correr'], ['Attack', 'Atacar'], ['Jump', 'Pular'], ['Roll', 'Rolar'], ['DodgeLeft', 'Esquivar à esquerda'], ['DodgeRight', 'Esquivar à direita'], ['Hit', 'Dano'], ['Death', 'Morrer'], ['PickUp', 'Pegar do chão'], ['Interact', 'Usar'], ['Talk', 'Conversar'], ['TalkBig', 'Discursar'], ['Give', 'Entregar'], ['Receive', 'Receber'], ['Wave', 'Acenar'], ['Nod', 'Concordar'], ['WorkHammer', 'Martelar'], ['WorkHands', 'Trabalho fino'], ['WorkStir', 'Mexer panela'], ['WorkSaw', 'Serrar'], ['WorkPull', 'Puxar corda'], ['Sit', 'Sentar no chão'], ['SitChair', 'Sentar na cadeira'], ['Block', 'Defender'], ['BlockWalk', 'Defender andando'], ['CrouchBlock', 'Defender agachado'], ['CrouchBlockWalk', 'Defender agachado andando'], ['Aim', 'Mirar'], ['AimWalk', 'Mirar andando'], ['CrouchAim', 'Mirar agachado'], ['CrouchAimWalk', 'Mirar agachado andando'], ['ProneAim', 'Mirar deitado'], ['ProneAimWalk', 'Mirar deitado andando'], ['AttackWalk', 'Atirar andando'], ['FireWalk', 'Rajada andando'], ['CrouchAttackWalk', 'Atirar agachado andando'], ['CrouchFireWalk', 'Rajada agachado andando'], ['Fire', 'Rajada'], ['CrouchAttack', 'Atirar agachado'], ['CrouchFire', 'Rajada agachado'], ['Prone', 'Deitar'], ['ProneWalk', 'Andar deitado'], ['ProneAttack', 'Atirar deitado'], ['ProneFire', 'Rajada deitado'],
+  ['Attack2', 'Atacar 2'], ['Attack3', 'Atacar 3'], ['Guard', 'Guarda'], ['GuardWalk', 'Guarda andando'], ['CrouchGuard', 'Guarda agachado'], ['CrouchGuardWalk', 'Guarda agachado andando'], ['Crouch', 'Agachar'], ['CrouchWalk', 'Andar agachado'], ['Climb', 'Escalar'], ['Swim', 'Nadar'], ['JumpAir', 'No ar']]) {
   const b = document.createElement('button'); b.className = 'op'; b.textContent = rot; b.dataset.v = v; b.onclick = () => tocar(v); $('barra').appendChild(b);
 }
 const giro = document.createElement('button'); giro.className = 'op'; giro.textContent = '⟳ Girar'; giro.onclick = () => { controls.autoRotate = !controls.autoRotate; giro.classList.toggle('on', controls.autoRotate); };
@@ -362,9 +374,10 @@ function sincronizar() {
   marcar('expression', cfg.expression || 'neutral'); marcar('brows', cfg.brows || 'thin');
   for (const k of ['top', 'bottom', 'shoes', 'gloves', 'headwear', 'outfit', 'rightWeapon', 'leftWeapon']) marcar(k, cfg[k] || '');
   const avisos = []; weaponsInHands(cfg, avisos); $('avisoArmas').textContent = avisos.join(' · ');
-  // Defender só com escudo; Mirar só com arco ou besta
+  // Defender só com escudo; Mirar só com arco, besta ou arma de fogo; Rajada só com as automáticas
   const tem = (id) => [cfg.rightWeapon, cfg.leftWeapon].some(x => x && weaponDefinition(x)?.archetype === id);
-  for (const [v, ok] of [['Block', tem('shield')], ['Aim', tem('bow') || tem('crossbow')]]) { const b = document.querySelector(`#barra .op[data-v="${v}"]`); if (b) b.style.display = ok ? '' : 'none'; }
+  const mira = tem('bow') || tem('crossbow'), fogo = FIREARM_IDS.some(tem);
+  for (const [v, ok] of [...['Block', 'BlockWalk', 'CrouchBlock', 'CrouchBlockWalk'].map((v) => [v, tem('shield')]), ...['Aim', 'AimWalk', 'CrouchAim', 'CrouchAimWalk'].map((v) => [v, mira || fogo]), ...['ProneAim', 'ProneAimWalk'].map((v) => [v, mira]), ...['CrouchAttack', 'ProneAttack', 'AttackWalk', 'CrouchAttackWalk'].map((v) => [v, fogo]), ...['Fire', 'CrouchFire', 'ProneFire', 'FireWalk', 'CrouchFireWalk'].map((v) => [v, ['smg', 'rifle', 'minigun'].some(tem)])]) { const b = document.querySelector(`#barra .op[data-v="${v}"]`); if (b) b.style.display = ok ? '' : 'none'; }
   for (const k of [...Object.keys(FUR_FIELDS), 'skin', 'hairColor', 'hairColor2', 'streakColor', 'eyeColor', 'eyeColor2', 'paintColor', 'accessoryColor', 'accessoryColor2', 'glassesColor', 'earringsColor', 'topColor1', 'topColor2', 'bottomColor1', 'bottomColor2', 'shoeColor', 'gloveColor', 'headwearColor1', 'headwearColor2', 'rightWeaponColor1', 'rightWeaponColor2', 'leftWeaponColor1', 'leftWeaponColor2']) {
     const v = String(cfg[k] || '').toUpperCase();
     document.querySelectorAll('#' + k + ' .amostra').forEach(a => a.classList.toggle('on', a.dataset.v.toUpperCase() === v));

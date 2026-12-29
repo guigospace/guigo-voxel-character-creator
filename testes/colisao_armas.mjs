@@ -1,5 +1,5 @@
 // colisao_armas.mjs — a arma desenhada contra o rosto/cabeça, o tronco e o chão, em todos os quadros (60 por segundo) de
-// todos os clipes, em 31 corpos × 13 configurações de mão.
+// todos os clipes, em 31 corpos × 19 configurações de mão.
 //
 //   npm run colisao:armas
 //   node testes/colisao_armas.mjs [--arma espada1M,arco] [--corpos medio/medio,raca:anao] [--clipe Attack,Roll]

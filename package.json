@@ -38,6 +38,7 @@
     "testar:acoes": "node testes/acoes.mjs && node testes/colisao_acoes.mjs",
     "testar:gestos": "node testes/gestos.mjs",
     "testar:luta": "node testes/luta.mjs",
+    "montar:armas": "node ferramentas/montar-armas-de-fogo.mjs",
     "montar:niveis": "node ferramentas/montar-niveis.mjs",
     "montar": "node ferramentas/montar-criador.mjs"
   },

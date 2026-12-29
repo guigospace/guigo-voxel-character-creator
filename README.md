@@ -17,7 +17,7 @@ import { createCharacter, RACES, DEFAULT_CONFIG } from 'guigo-voxel-character-cr
 const p = createCharacter({ ...DEFAULT_CONFIG, ...RACES.elf.config, hair: 'long', rightWeapon: 'bow' });
 cena.add(p.group);
 const mixer = new THREE.AnimationMixer(p.group);
-mixer.clipAction(p.clips.Walk).play();   // Idle, Walk, Run, Attack, Jump, Roll, Hit, Death, PickUp, Sit, os gestos e o trabalho (+ Block / Aim com escudo, arco ou besta)
+mixer.clipAction(p.clips.Walk).play();   // Idle, Walk, Run, Attack, Jump, Roll, DodgeLeft, DodgeRight, Hit, Death, PickUp, Sit, SitChair, Prone, ProneWalk, os gestos e o trabalho (+ Block / Aim com escudo, arco, besta ou arma de fogo)
 p.setExpression('happy');
 ```
 
@@ -65,8 +65,58 @@ mixer.addEventListener('finished', …);    // e, no seu laço, dispare o dano q
 ```
 
 Fases (s): espada — antecipação 0–0,36, golpe 0,36–0,46, segue 0,46–0,58, pausa 0,58–0,63, recuperação 0,63–0,95; machado
-(mais pesado) — 0–0,46, 0,46–0,58, 0,58–0,74, 0,74–0,81, 0,81–1,18. Com essas armas, Jump, Roll, Hit, Death, PickUp e Sit
+(mais pesado) — 0–0,46, 0,46–0,58, 0,58–0,74, 0,74–0,81, 0,81–1,18. Com essas armas, Jump, Roll, Hit, Death, PickUp, Sit e SitChair
 também ficam com as duas mãos na arma (sentado, a arma fica de pé ao lado direito).
+
+**Armas de fogo** (`pistol`, `smg`, `rifle`, `shotgun`, `sniper`, `rocketLauncher`, `minigun`; lista em `FIREARM_IDS`): todas de duas mãos,
+na mão direita com a esquerda na pega da frente (a pistola, com as duas mãos na empunhadura). Têm os mesmos clipes das outras
+armas e mais:
+
+| Clipe | |
+|---|---|
+| `Attack` | mira, atira e volta: pistola 1 tiro, escopeta 1 tiro e a bombada, sniper 1 tiro e o ferrolho, submetralhadora e fuzil uma rajada curta, lança-míssil 1 míssil (e o próximo sai do tubo), minigun acelera os canos, atira e para |
+| `Aim` | leva a arma à mira e fica nela |
+| `Fire` | só `smg`, `rifle` e `minigun`: rajada contínua, em laço, a partir de `Aim` |
+| `CrouchAim` / `CrouchAttack` / `CrouchFire` | o mesmo, agachado: partem da pose de `Crouch` e voltam a ela (`CrouchFire` só nas automáticas) |
+| `ProneAttack` / `ProneFire` | o mesmo, deitado: partem da pose final de `Prone` e ficam nela (`ProneFire` só nas automáticas; o lança-míssil atira com uma mão só) |
+| `Attack2` / `Attack3` | golpe com a arma / volta completa e tiro |
+
+O instante de cada tiro está em `clip.userData.shots` (lista, em segundos); `userData.impact` é o primeiro. O recuo, o clarão, o
+ferrolho, a telha, os canos e o míssil já vêm nos clipes; projétil, som e munição são do jogo. O cano é o +Y do nó da arma: o nó
+`Clarao` (escondido fora do tiro) marca a boca, de onde sai o projétil:
+
+```js
+const boca = p.group.getObjectByName('Clarao').getWorldPosition(new THREE.Vector3());
+for (const t of p.clips.Attack.userData.shots) { /* dispare quando action.time cruzar t */ }
+```
+
+`createMissile()` devolve o míssil em voo, com as aletas abertas e o nó `Chama`; ele aponta para +Y.
+
+Armas de fogo próprias funcionam como as outras: `registerWeapon({ id, archetype: 'shotgun', name, colors, build })`, com qualquer id de
+`FIREARM_IDS` como arquétipo. A arma herda o encaixe e todos os clipes. As peças que se mexem são opcionais, em `movingParts`: `Ferrolho`
+(pistola e sniper), `Telha` (escopeta), `Canos` (minigun) e `Missil` (lança-míssil); as que faltarem só ficam sem animação. O registro
+confere o tamanho e se há voxels onde as mãos seguram. Exemplo completo em `exemplos/bacamarte.js`.
+
+**Deitar**: `Prone` (0,9 s) deita de bruços, com qualquer arma ou sem nenhuma, e fica na pose final. Para levantar, toque o clipe ao
+contrário (`action.timeScale = -1`, a partir do fim). `ProneWalk` (1,2 s, laço) é o andar deitado: parte da pose final de `Prone`, com
+a arma nas mãos (com arma de fogo, o corpo fica reto na direção da mira e do movimento; ao rastejar, a arma vai na mão direita e a esquerda puxando o corpo); o clipe fica no lugar e o jogo move o personagem (perto de 0,5 m/s combina com os braços).
+
+**Em movimento e agachado**: toda ação que termina parada numa postura tem três versões, com qualquer arma (e `Guard` também sem arma):
+
+| Postura | andando (1 s, laço) | agachado (parte de `Crouch` e fica) | agachado andando (1 s, laço) |
+|---|---|---|---|
+| `Aim` (arco, besta e armas de fogo) | `AimWalk` | `CrouchAim` | `CrouchAimWalk` |
+| `Block` (escudo) | `BlockWalk` | `CrouchBlock` | `CrouchBlockWalk` |
+| `Guard` (todas) | `GuardWalk` | `CrouchGuard` | `CrouchGuardWalk` |
+
+Os que andam partem da pose final da postura parada: toque `Aim` e, quando o personagem se mover, passe para `AimWalk`. As armas de
+fogo também atiram andando: `AttackWalk` e `CrouchAttackWalk` (um número inteiro de passos, para voltar ao `AimWalk` sem salto) e, nas
+automáticas, `FireWalk` e `CrouchFireWalk` (laço). Arco e besta miram deitados: `ProneAim` parte da pose final de `Prone` e fica;
+`ProneAimWalk` (laço) rasteja só com as pernas, sem desfazer a mira.
+
+**Esquiva sem rolar**: `DodgeLeft` e `DodgeRight` (0,6 s) são um pulo para o lado, com qualquer arma; o `Roll` continua igual. O
+clipe fica no lugar e o jogo desloca o personagem enquanto os pés estão no ar: `clip.userData.airborne` = `[início, fim]` em
+segundos e `clip.userData.side` = 1 (esquerda do personagem, +X) ou −1 (direita).
 
 ### Gestos e trabalho
 
@@ -248,12 +298,12 @@ unregisterClips('meu-jogo/aceno');                     // remove a fábrica (per
 listClipFactories();                                   // [{ name, priority, conditional }], da menor para a maior prioridade
 ```
 
-- **Prioridade**: as fábricas do pacote são `base` (0: Idle, Walk, Run, Attack), `movement` (0: Crouch, CrouchWalk, Climb, Swim), `jumpAir` (10), `unarmed` (10: Attack2, Attack3 e Guard sem arma), `actions` (10: Jump, Roll, Hit, Death, PickUp, Sit), `gestures` e
+- **Prioridade**: as fábricas do pacote são `base` (0: Idle, Walk, Run, Attack), `movement` (0: Crouch, CrouchWalk, Climb, Swim), `jumpAir` (10), `unarmed` (10: Attack2, Attack3 e Guard sem arma), `actions` (10: Jump, Roll, Hit, Death, PickUp, Sit, SitChair, Prone, ProneWalk), `gestures` e
   `work` (10: os gestos em pé e o trabalho, abaixo)
   e `weapons` (100: poses de arma). Quando duas fábricas devolvem o mesmo clipe, vence a de maior prioridade; em **empate** vence a
   última registrada e o pacote avisa no console (dê prioridades diferentes). `registerClips(fabrica)` sem opções continua valendo.
 - **Contexto** (`ClipContext`, tipos em `tipos/animations/base.d.ts`): `root` (grupo do personagem), `m` (medidas em voxels),
-  `cfg` (configuração), `has(osso)` e `bones` (ossos que existem: Quadril, Tronco, Cabeca, BracoD/E, AntebracoD/E, PernaD/E e,
+  `cfg` (configuração), `has(osso)` e `bones` (ossos que existem: Quadril, Tronco, Cabeca, BracoD/E, AntebracoD/E, PernaD/E, CanelaD/E e,
   se houver, Capa, AsaD/E, Rabo, ArmaD/E), `baseY` (altura do Quadril em repouso, m), `clip(nome, duração, chaves, repete)`,
   `wings(fase, rápido)` e `tail(fase, frequência)` (movimento padrão de asas e rabo, para incluir em `p` com `...`) e `isFairy`.
   Chave: `{ t, x?, y?, z?, ease?, p: { Osso: [rx, ry, rz] } }`: `t` em segundos, `x/y/z` deslocam o Quadril (m, `y` é somado a `baseY`),
@@ -289,13 +339,23 @@ Object.values(clipes).forEach((c) => p.addClip(c));
 ### Saias e vestidos
 
 A saia (`skirt` na receita da parte de baixo: `shortSkirt`, `loincloth`, `armor`, `ruffledSkirt`, `longSkirt` ou peça registrada)
-não fica nas pernas: é uma peça só em forma de sino, no osso `Saia` (filho do Quadril, nunca animado), e a silhueta fica sempre
+não fica nas pernas: é uma peça só em forma de sino, no osso `Saia` (filho do Quadril), e a silhueta fica sempre
 fechada. Ao montar o personagem, `legLimits` mede o maior ângulo da perna (para a frente, para trás e para fora) que cabe dentro do
 sino entre a barra e a cintura, com meio voxel de folga, e guarda em `p.group.userData.skirt.limits`. Todos os clipes têm as pernas
 limitadas a isso (`limitLegs(clip, personagem)`, `src/skirt.js`): os do pacote (Walk e Run já nascem com o passo desse tamanho;
 as ações medem o chão com as pernas limitadas), os de `addClip` e os de `loadClipsFromGLB` (com `character`). Abaixo da barra a
 perna aparece normalmente (saia curta). Limites típicos: saias curtas 17° a 30°, babados 25° a 36°, vestido longo 3° a 8° — com
-vestido longo o passo é curtinho e, ao sentar, o corpo só se inclina e desce até a barra encostar no chão.
+vestido longo o passo é curtinho.
+
+**Joelhos.** A perna tem dois ossos: a coxa (`PernaD/E`) e a canela com o sapato (`CanelaD/E`, filha dela, como o antebraço), com a
+dobradiça na frente do joelho. `CanelaD: [graus, 0, 0]` positivo dobra o joelho. Dobram o joelho os clipes agachados (Crouch, CrouchWalk e tudo
+o que começa com `Crouch`), Sit e SitChair; nos outros a canela fica esticada. Um clipe seu feito só com `PernaD/E` continua valendo.
+
+**Sentar.** `Sit` senta no chão: de pernas cruzadas ou, de saia, sobre os calcanhares. `SitChair` senta numa cadeira: os pés ficam no lugar e o quadril
+vai para trás. Os dois tocam uma vez e ficam na pose final; para levantar, toque ao contrário (`action.timeScale = -1`). A cadeira é do jogo:
+`p.clips.SitChair.userData.seat` diz onde pôr o assento, em metros: `{ height, back, edge }` = altura, distância do quadril atrás do personagem e onde a borda
+da frente deve parar, também atrás dele, para não encostar nas canelas.
+Nesses clipes a saia acompanha as coxas (o osso `Saia` gira e se encurta até o joelho), em vez de limitar as pernas.
 Prévias em `previas/saias/` (`node ferramentas/previa_saias.mjs`).
 Um GLB usa a posição do Quadril em metros absolutos: faça-o para um corpo da mesma altura.
 
@@ -376,7 +436,7 @@ partTier('hair', 'longBraided');                     // 'player'
 Hoje têm versões: os cabelos `ponytail` e `long`, o chapéu `wizardHat`, a capa e os conjuntos `adventurer` e `mage`
 (`src/parts/detail.js`). O padrão de `randomNpc` e `crowd` continua `'basic'`: as sementes já usadas dão o mesmo NPC.
 Uma peça do jogo com `tier: 'detailed'` e `upgradeOf` entra do mesmo jeito. Regra de desenho: **um destaque por região**
-(cabeça, peito, cintura, saia) e o resto liso. `avaliar/niveis.html` (`npm run montar:niveis`) mostra os três níveis lado a lado.
+(cabeça, peito, cintura, saia) e o resto liso. `avaliar/niveis.html` (`npm run montar:niveis`) mostra os três níveis lado a lado. `avaliar/armas-de-fogo.html` (`npm run montar:armas`) mostra as armas de fogo e a esquiva.
 
 ### Cabeças de animais (furry)
 
@@ -443,13 +503,13 @@ mesmo modelo de voxels do cabelo (`src/facewear.js`, registradas em `parts/built
   `parts/` (registro e desenhos: `detail.js` níveis de detalhe, `extraHead.js`, `extraClothes.js`, `extraFace.js`, `tails.js`, `animalHeads.js`, `modern.js`, `underwear.js`),
   `clothing.js`, `parts.js` (construtores de cada parte), `character.js` (montagem, `createCharacter`), `npc.js` (`randomNpc`, `crowd`),
   `portrait.js` (retratos), `characterCache.js` (cache por parte e clipes compartilhados), `lod.js` (`createCharacterLOD`), `animations/` (`base.js` com `clip()`, `registerClips` e os clipes básicos; `actions.js`; `weapons.js`)
-  e `weapons/` (arquétipos, registro e as 10 armas básicas).
+  e `weapons/` (arquétipos, registro e as 10 armas básicas e as 7 de fogo).
 - `tipos/`: `.d.ts` gerados por `npm run tipos` (versionados).
 - `app/`: `criador.src.html`; `npm run montar` gera o `criador.html`, que abre direto do disco.
 - `exemplos/`: arma personalizada, grade de retratos, rosto vivo e multidão (`multidao.src.html` → `npm run montar:multidao`).
 
   `portrait.js` (retratos), `animations/` (`base.js` com `clip()`, `registerClips` e os clipes básicos; `actions.js`; `weapons.js`), `validation.js` (`validateAnimation`), `clipsGLB.js` (`loadClipsFromGLB`), `skirt.js` (saia e limite das pernas)
-  e `weapons/` (arquétipos, registro e as 10 armas básicas).
+  e `weapons/` (arquétipos, registro e as 10 armas básicas e as 7 de fogo).
 - `tipos/`: `.d.ts` gerados por `npm run tipos` (versionados).
 - `app/`: `criador.src.html`; `npm run montar` gera o `criador.html`, que abre direto do disco.
 - `exemplos/`: arma personalizada, animação customizada (dança e aceno), grade de retratos e rosto vivo.
@@ -457,7 +517,7 @@ mesmo modelo de voxels do cabelo (`src/facewear.js`, registradas em `parts/built
   (configs no formato antigo), `npm run testar:multidao` (cache, clipes compartilhados e LOD), `npm run colisao` (distâncias entre partes em todas as animações) e `npm run testar:ts`
 
   `portrait.js` (retratos), `parts/` (registro de peças: `store.js`, `registry.js` e as peças do pacote em `builtin.js`), `animations/` (`base.js` com `clip()`, `registerClips` e os clipes básicos; `actions.js`; `weapons.js`)
-  e `weapons/` (arquétipos, registro e as 10 armas básicas).
+  e `weapons/` (arquétipos, registro e as 10 armas básicas e as 7 de fogo).
 - `tipos/`: `.d.ts` gerados por `npm run tipos` (versionados).
 - `app/`: `criador.src.html`; `npm run montar` gera o `criador.html`, que abre direto do disco.
 - `exemplos/`: arma personalizada, peças personalizadas (chifre em espiral e olho de gema), grade de retratos e rosto vivo.

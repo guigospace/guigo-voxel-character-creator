@@ -72,6 +72,18 @@ export function legLimits(root: THREE.Object3D): SkirtLimits | null;
  * @param {SkirtLimits} lim
  */
 export function limitLegQuaternion(q: THREE.Quaternion, side: number, lim: SkirtLimits): boolean;
+/**
+ * A saia no colo: sentado ou agachado, o osso Saia acompanha as coxas (`Saia: [-graus, 0, 0]` na pose) e o sino se achata
+ * sobre elas, abrindo o quanto uma coxa se afasta da outra, e encurta até o joelho, que tampa a barra. Devolve a escala
+ * [x, y, z] do osso para aquela pose; [1, 1, 1] em pé.
+ * @param {SkirtInfo} info
+ * @param {any} m medidas do corpo (voxels)
+ * @param {THREE.Quaternion} lap giro do osso Saia
+ * @param {THREE.Quaternion} right giro da PernaD
+ * @param {THREE.Quaternion} left giro da PernaE
+ * @returns {[number, number, number]}
+ */
+export function skirtLap(info: SkirtInfo, m: any, lap: THREE.Quaternion, right: THREE.Quaternion, left: THREE.Quaternion): [number, number, number];
 /** Informações da saia de um personagem (ou null). */
 export function skirtInfo(target: any): any;
 /**
@@ -84,7 +96,7 @@ export function skirtInfo(target: any): any;
 export function limitLegs(clip: THREE.AnimationClip, character: {
     group: THREE.Object3D;
 } | THREE.Object3D): THREE.AnimationClip;
-/** Osso da saia (filho do Quadril, origem no Quadril, sem animação). */
+/** Osso da saia (filho do Quadril, origem no Quadril). Só gira nos clipes agachados e sentados (skirtLap). */
 export const SKIRT_BONES: string[];
 export namespace SKIRT_SETTINGS {
     let margin: number;

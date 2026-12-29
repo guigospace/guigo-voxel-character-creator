@@ -20,7 +20,7 @@ const args = lerArgs();
 const M = await carregar({ personagem: 'testes/com_acoes.mjs' });
 const { P, THREE } = M;
 const base = JSON.parse(fs.readFileSync(path.join(RAIZ, 'testes/colisao_base.json'), 'utf8'));
-const NOVOS = args.clipe ? String(args.clipe).split(',') : ['Jump', 'Roll', 'Hit', 'Death', 'PickUp', 'Sit'];
+const NOVOS = args.clipe ? String(args.clipe).split(',') : ['Jump', 'Roll', 'DodgeLeft', 'DodgeRight', 'Hit', 'Death', 'PickUp', 'Sit', 'SitChair', 'Prone', 'ProneWalk'];
 const tol = Number(args.tolerancia ?? 0.1);
 
 // pior caso aceito de cada par na base: só os clipes de base (as ações também estão na referência, e contá-las aqui
@@ -40,7 +40,8 @@ for (const r of racas) for (const height of args['todas-alturas'] ? ['short', 'm
     const vox = v.min / VOXEL;
     const k = `${clipe} ${par}`;
     if (!resumo[k] || vox < resumo[k].min) resumo[k] = { min: vox, onde: `${id}@${v.quadro}` };
-    if (vox < pior[par] - tol) falhas.push(`${id} ${clipe} ${par}: ${vox.toFixed(2)} voxel < pior da base ${pior[par].toFixed(2)} (quadro ${v.quadro})`);
+    // sentado no chão as pernas ficam cruzadas: uma encosta na outra
+    if (vox < pior[par] - tol && !(clipe === 'Sit' && par === 'pernaD×pernaE')) falhas.push(`${id} ${clipe} ${par}: ${vox.toFixed(2)} voxel < pior da base ${pior[par].toFixed(2)} (quadro ${v.quadro})`);
   }
 }
 console.log('Pior da base por par (voxels):', Object.entries(pior).map(([k, v]) => `${k} ${v.toFixed(2)}`).join('; '));

@@ -27,7 +27,7 @@ let n = 0; const ok = (nome) => { n++; console.log('  ok  ' + nome); };
   p.prepareClips(); assert.equal(feitos(p.clips).length, Object.keys(p.clips).length);
   ok('nada é criado até o primeiro acesso; Object.values continua dando todos');
 }
-for (const armas of [{}, { rightWeapon: 'sword1H', leftWeapon: 'shield' }, { rightWeapon: 'axe2H' }, { leftWeapon: 'bow' }, { rightWeapon: 'crossbow' }]) for (const extra of [{}, { bottom: 'longSkirt', height: 'short', accessories: ['fairyWings'] }]) {
+for (const armas of [{}, { rightWeapon: 'sword1H', leftWeapon: 'shield' }, { rightWeapon: 'axe2H' }, { leftWeapon: 'bow' }, { rightWeapon: 'crossbow' }, { rightWeapon: 'pistol' }, { rightWeapon: 'minigun' }]) for (const extra of [{}, { bottom: 'longSkirt', height: 'short', accessories: ['fairyWings'] }]) {
   const cfg = { ...armas, ...extra }, certo = chaves(novo(cfg).clips);
   // ordem inversa, com o personagem numa cena, girado, no meio de uma animação e com um objeto do jogo num osso
   const p = novo(cfg), pai = new THREE.Group(); pai.position.set(3, 2, 1); pai.rotation.y = 1; pai.add(p.group);

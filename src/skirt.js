@@ -1,6 +1,6 @@
 // skirt.js — saias e vestidos: uma peça só, em forma de sino, presa ao Quadril; as pernas se mexem por dentro.
 //
-// A saia é um osso próprio, `Saia`, filho do Quadril, com origem no próprio Quadril e que nunca é animado: a
+// A saia é um osso próprio, `Saia`, filho do Quadril, com origem no próprio Quadril, que só se mexe sentado ou agachado (skirtLap): a
 // silhueta fica sempre fechada. Para a perna não aparecer atravessando o sino, os clipes limitam o ângulo das
 // pernas ao que cabe dentro dele (como quem anda de vestido dá passos curtos):
 //
@@ -17,7 +17,7 @@ import { Voxels, darken } from 'guigo-voxel-engine';
 import { S } from './common.js';
 import { resolve } from './clothing.js';
 
-/** Osso da saia (filho do Quadril, origem no Quadril, sem animação). */
+/** Osso da saia (filho do Quadril, origem no Quadril). Só gira nos clipes agachados e sentados (skirtLap). */
 export const SKIRT_BONES = ['Saia'];
 const SKIRT_RAD = Math.PI / 180;
 
@@ -176,7 +176,12 @@ export function legLimits(root) {
     const bone = root.getObjectByName(name);
     if (!bone) continue;
     const pts = [];
-    bone.traverse((o) => { if (o.isMesh) { const s = legSamples(o); for (let i = 0; i < s.length; i += 3) pts.push(s[i] + o.position.x / S, s[i + 1] + o.position.y / S, s[i + 2] + o.position.z / S); } });
+    bone.traverse((o) => {
+      if (!o.isMesh) return;
+      const s = legSamples(o), at = new THREE.Vector3();
+      for (let b = o; b !== bone; b = b.parent) at.add(b.position);   // a canela, esticada, abaixo da coxa
+      for (let i = 0; i < s.length; i += 3) pts.push(s[i] + at.x / S, s[i + 1] + at.y / S, s[i + 2] + at.z / S);
+    });
     legs.push({ side, pivot: bone.position.clone().multiplyScalar(1 / S), pts });
   }
   // quanto a perna sai do sino girada em (x, z) graus (Euler XYZ local da perna)
@@ -221,7 +226,7 @@ export function limitLegQuaternion(q, side, lim) {
   const sMax = Math.max(1e-3, swing >= 0 ? lim.forward : lim.back), oMax = Math.max(1e-3, lim.open);
   const o = Math.max(0, open);
   const k = Math.hypot(swing / sMax, o / oMax);
-  if (k <= 1 + 1e-9) return false;
+  if (k <= 1 + 1e-6) return false;   // folga do arredondamento: limitar de novo não muda nada
   const s2 = swing / k, o2 = open > 0 ? open / k : open;
   // direção nova da perna e o giro mínimo que leva a direção atual até ela (preserva a torção)
   vA.set(0, -1, 0).applyQuaternion(q);
@@ -230,6 +235,26 @@ export function limitLegQuaternion(q, side, lim) {
   qB.setFromUnitVectors(vA, vB);
   q.premultiply(qB).normalize();
   return true;
+}
+
+/**
+ * A saia no colo: sentado ou agachado, o osso Saia acompanha as coxas (`Saia: [-graus, 0, 0]` na pose) e o sino se achata
+ * sobre elas, abrindo o quanto uma coxa se afasta da outra, e encurta até o joelho, que tampa a barra. Devolve a escala
+ * [x, y, z] do osso para aquela pose; [1, 1, 1] em pé.
+ * @param {SkirtInfo} info
+ * @param {any} m medidas do corpo (voxels)
+ * @param {THREE.Quaternion} lap giro do osso Saia
+ * @param {THREE.Quaternion} right giro da PernaD
+ * @param {THREE.Quaternion} left giro da PernaE
+ * @returns {[number, number, number]}
+ */
+export function skirtLap(info, m, lap, right, left) {
+  const angle = -2 * Math.atan2(lap.x, lap.w) / SKIRT_RAD, u = Math.min(1, Math.max(0, angle / 45));
+  if (!u) return [1, 1, 1];
+  const [, , x1, , z1] = info.rows[0], legs = [legAngles(right, -1), legAngles(left, 1)], reach = Math.min(m.leg / 2, info.len);
+  const apart = Math.max(...legs.map((l) => Math.abs(l.swing - angle))), open = Math.max(0, ...legs.map((l) => l.open));
+  const fit = (want, have, least) => 1 + (Math.min(1, Math.max(least, want / have)) - 1) * u;
+  return [fit(m.pw + 2.5 + reach * Math.sin(open * SKIRT_RAD), x1, 0.75), fit(m.leg / 2 - 0.5, info.len, 0.3), fit(m.pd / 2 + 1.5 + reach * Math.sin(Math.min(90, apart) * SKIRT_RAD), z1, 0.5)];
 }
 
 /** Informações da saia de um personagem (ou null). */
@@ -249,6 +274,8 @@ export function limitLegs(clip, character) {
   const root = character && (character.isObject3D ? character : character.group);
   const info = skirtInfo(root);
   if (!info || !info.limits || !clip) return clip;
+  const lap = clip.tracks.find((t) => t.name === 'Saia.quaternion');
+  if (lap && Array.from(lap.values).some((v, i) => i % 4 < 3 && Math.abs(v) > 1e-4)) return clip;   // a saia acompanha as pernas: a pose já cabe nela
   clip.tracks = clip.tracks.map((t) => {
     const side = t.name === 'PernaD.quaternion' ? -1 : t.name === 'PernaE.quaternion' ? 1 : 0;
     if (!side) return t;
