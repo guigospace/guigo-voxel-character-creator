@@ -105,7 +105,7 @@ motor e de three. Este pacote depende do rig e **continua exportando toda a API 
   "three": "0.187.0",
   "guigo-voxel-engine": "github:guigospace/guigo-voxel-engine#v0.4.0",
   "guigo-voxel-rig": "github:guigospace/guigo-voxel-rig#v0.4.0",
-  "guigo-voxel-character-creator": "github:guigospace/guigo-voxel-character-creator#v0.3.0"
+  "guigo-voxel-character-creator": "github:guigospace/guigo-voxel-character-creator#v0.3.1"
 }
 ```
 
