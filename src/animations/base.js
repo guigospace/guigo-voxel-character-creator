@@ -290,7 +290,7 @@ export function moveClip(ctx, name, dur, n, fn, { shift = () => 0, arms = null, 
   if (!held) return ctx.clip(name, dur, Array.from({ length: n + 1 }, (_, i) => ({ t: i / n * dur, ...fn(i / n) })), loop);
   return held.sample(name, dur, (t) => {
     const f = t / dur, k = fn(f), p = { ...k.p };
-    // com a arma de fogo numa mão só, o tronco não fica de lado como na pose de segurar
+    // com a arma de fogo numa mão só, sem o corpo da pose de segurar
     if (!(free && held.gun)) for (const [b, r] of Object.entries(held.holdBody)) p[b] = (p[b] || [0, 0, 0]).map((v, i) => v + r[i]);
     for (const L of Object.keys(held.hold)) {
       const own = arms && arms(L, f, held);
@@ -401,8 +401,9 @@ export const LOW_STANCE = 0.48;
  *  - dur, pose(t): a ação em pé, como função; clipOf(nome): o clipe pronto (dele sai a pose mantida ao andar)
  *  - emit(nome, dur, fn, laço, semente): monta o clipe; lean: inclinação extra agachado; own: `Crouch<nome>` já existe
  *  - lift(chave): quanto a arma entra no chão naquela pose (m); agachado, o corpo desce só até onde ela cabe; steady: o que acompanha a pose mantida (corda, flecha)
+ *  - arm(de, até, u): os ângulos do braço armado ao agachar, no lugar da média (armas de fogo)
  */
-export function stanceClips(ctx, name, { dur, pose, clipOf, emit, lean = 16, own = false, lift = null, steady = {} }) {
+export function stanceClips(ctx, name, { dur, pose, clipOf, emit, lean = 16, own = false, lift = null, steady = {}, arm = null }) {
   let feet = null, low = null;
   const ground = (...a) => (feet ||= legGround(ctx))(...a), at = (d) => crouchLegs(ctx, d).legs;
   const sink = () => (low ??= !lift || own ? LOW_STANCE : [LOW_STANCE, 0.42, 0.34, 0.26].find((d) => { const p = { ...leanPose(pose(dur).p, lean), ...at(d) }; return !lift({ y: ground(p), p }); }) ?? 0.2);
@@ -415,7 +416,8 @@ export function stanceClips(ctx, name, { dur, pose, clipOf, emit, lean = 16, own
     const from = poseOf(ctx, CROUCH_CLIP.get(ctx)(), 0).p, legs = at(sink());
     const seed = [...(from.BracoE || [0, 0, 0]), ...(from.AntebracoE || [0, 0, 0]).slice(0, 2)];
     return emit('Crouch' + name, dur, (t) => {
-      const k = pose(t), p = mixPose(from, { ...leanPose(k.p, lean), ...legs }, easeStance(t / Math.min(dur, 0.3)));
+      const k = pose(t), u = easeStance(t / Math.min(dur, 0.3)), p = mixPose(from, { ...leanPose(k.p, lean), ...legs }, u);
+      if (arm) Object.assign(p, arm(from, leanPose(pose(dur).p, lean), u));
       return { ...k, t, y: ground(p), p };
     }, false, seed);
   };

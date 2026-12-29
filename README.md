@@ -81,6 +81,9 @@ armas e mais:
 | `ProneAttack` / `ProneFire` | o mesmo, deitado: partem da pose final de `Prone` e ficam nela (`ProneFire` só nas automáticas; o lança-míssil atira com uma mão só) |
 | `Attack2` / `Attack3` | golpe com a arma / volta completa e tiro |
 
+Sem mirar (`Idle`, `Walk`, `Run`, gestos e ações), é como com as armas brancas: o corpo reto para a frente e a arma baixa, atravessada à frente do corpo (a pistola na mão
+direita e o lança-míssil no ombro, com o braço esquerdo solto). Com a arma no alvo e o tronco de lado, use `Aim` e `AimWalk`.
+
 O instante de cada tiro está em `clip.userData.shots` (lista, em segundos); `userData.impact` é o primeiro. O recuo, o clarão, o
 ferrolho, a telha, os canos e o míssil já vêm nos clipes; projétil, som e munição são do jogo. O cano é o +Y do nó da arma: o nó
 `Clarao` (escondido fora do tiro) marca a boca, de onde sai o projétil:

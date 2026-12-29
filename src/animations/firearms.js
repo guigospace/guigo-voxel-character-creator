@@ -6,6 +6,10 @@
 // assim a mão esquerda alcança a pega da frente.
 //
 //  - aim: a pose de tiro; recoil: o fim do coice (a diferença até `aim` é somada a cada tiro e some aos poucos);
+//  - hold: a pose de segurar (Idle, Walk, Run, gestos e ações), como a das armas brancas: corpo reto para a frente e a arma
+//    baixa. Alvos no formato de weapons.js, no sistema do tronco; `free` = só a direita segura e a esquerda fica solta;
+//  - ready: a arma quase no alvo, com o tronco já de lado. Não aparece: é de onde o solucionador parte para achar as poses
+//    de mira, de guarda e deitada (senão ele acharia outra dobra do braço, que a mão esquerda não alcança);
 //  - fire: tempos do Attack (s): `raise` arma no alvo, `shots` instante de cada tiro, `lower` começa a baixar, `dur` fim;
 //    `settle` = quanto o coice demora a passar; `slide` = recuo do ferrolho (voxels); `pump` = [começo, fim] da bombada;
 //    `bolt` = [abre, fecha] do ferrolho da sniper;
@@ -15,6 +19,7 @@
 //    (negativo = direita), y = altura, z = para a frente; `turn` = quanto o corpo deitado aponta para a direita da mira
 //    (0 = reto, como em todas as do pacote); `chest` = quanto o peito sobe do chão;
 //    `free` = a esquerda larga a arma e apoia no chão. Um par [padrão, corpos de braço curto], como as outras poses;
+//  - proneOut: quanto a arma se afasta do peito ao deitar (voxels, padrão 2); nas compridas, menos, para a esquerda alcançar;
 //  - crawl: a mão direita e o peito ao rastejar (o corpo vai sempre reto e a esquerda solta); sem ela, vale CRAWL;
 //  - secondary: a mão esquerda. `axis` = direção da arma (no sistema dela) que atravessa o punho, como o cabo de uma
 //    espada: [0, 1, 0] = segura por baixo do guarda-mão; [0, 0, 1] = segura uma pega vertical. Padrão [0, 1, 0].
@@ -66,10 +71,10 @@ const PRONE = [{ hand: [-0.3, -0.12, 0.62], turn: 24, chest: 24 }, { hand: [-0.3
 const CRAWL = [{ hand: [-1, -0.5, 0.5], chest: 26 }, { hand: [-1.15, -0.5, 0.5], chest: 26 }];
 
 /** Monta a entrada de POSES de uma arma de fogo. */
-const gun = ({ hold, run, aim, guard, kick, sit, dead, prone = PRONE, crawl = CRAWL, ...rest }) => {
-  const [h, hs] = hold, [r, rs] = run, [a, as] = aim, [g, gs] = guard;
+const gun = ({ hold, ready, aim, guard, kick, sit, dead, prone = PRONE, crawl = CRAWL, ...rest }) => {
+  const [h, hs] = ready, [a, as] = aim, [g, gs] = guard;
   return {
-    hold: gunPose(h, hs), run: gunPose(r, rs), aim: gunPose(a, as), guard: gunPose(g, gs),
+    hold, ready: gunPose(h, hs), aim: gunPose(a, as), guard: gunPose(g, gs),
     recoil: gunPose(recoilOf(a, kick), as && recoilOf(as, kick)), prone, crawl, kick,
     lowAim: gunPose(crouched(a), crouched(as)), lowRecoil: gunPose(crouched(recoilOf(a, kick)), as && crouched(recoilOf(as, kick))),
     swing: 0.05, attack2: bash(rest.fire.dur, Math.min(0.42, rest.fire.dur * 0.45)),
@@ -87,8 +92,8 @@ const gun = ({ hold, run, aim, guard, kick, sit, dead, prone = PRONE, crawl = CR
 export const FIREARM_POSES = {
   // braços estendidos à frente do rosto, as duas mãos juntas na empunhadura
   pistol: gun({
-    hold: [{ hand: [0.03, -0.53, 0.64], yaw: 0, up: -38 }, { hand: [-0.09, 0.06, 1.14], yaw: 0, up: -14 }],
-    run: [{ hand: [0.03, -0.46, 0.68], yaw: 0, up: -20 }, { hand: [-0.17, -0.05, 1.04], yaw: 0, up: -6 }],
+    ready: [{ hand: [0.03, -0.53, 0.64], yaw: 0, up: -38 }, { hand: [-0.09, 0.06, 1.14], yaw: 0, up: -14 }],
+    hold: { D: { hand: [-0.35, -0.77, 0.4], tip: [-0.05, -0.6, 1], edge: [0, 1, 0.6], free: true } }, swing: 0.35,
     aim: [{ hand: [-0.05, 0.09, 0.86], yaw: 0, lean: 4 }, { hand: [-0.16, -0.26, 1.01], yaw: 0, lean: 4 }],
     guard: [{ hand: [0.01, -0.13, 0.68], yaw: 0, up: 35 }, { hand: [0.06, -0.28, 1.02], yaw: 0, up: 20 }],
     prone: [{ hand: [0.09, -0.3, 0.6], turn: 0, chest: 31 }, { hand: [-0.11, -0.62, 0.8], turn: 0, chest: 41 }],
@@ -97,50 +102,54 @@ export const FIREARM_POSES = {
     secondary: { axis: [0, 0, 1], shortPoint: [-3, -2, -1.5] },
   }),
   smg: gun({
-    hold: [{ hand: [0.05, -0.28, 0.7], yaw: -55, up: -25 }, { hand: [-0.17, -0.17, 0.75], yaw: -70, up: -20 }],
-    run: [{ hand: [0.21, -0.23, 0.7], yaw: -63, up: -10 }, { hand: [-0.03, -0.12, 0.86], yaw: -71, up: -8 }],
+    ready: [{ hand: [0.05, -0.28, 0.7], yaw: -55, up: -25 }, { hand: [-0.17, -0.17, 0.75], yaw: -70, up: -20 }],
+    hold: { D: { hand: [-0.18, -0.49, 0.62], mid: true, tip: [0.96, -0.21, 0.2], edge: [0.19, 0.98, 0.1], short: { hand: [-0.29, -0.4, 0.77], tip: [1, 0.09, 0.01], edge: [-0.09, 0.99, 0.06] } } },
     aim: [{ hand: [0.15, -0.12, 0.76], yaw: -63, lean: 3 }, { hand: [-0.07, -0.16, 0.76], yaw: -66, lean: 3 }],
     guard: [{ hand: [-0.05, -0.3, 0.8], yaw: -63, up: 35 }, { hand: [-0.3, -0.43, 0.8], yaw: -73, up: 28 }],
     prone: [{ hand: [0.35, -0.87, 0.52], turn: 0, chest: 32 }, { hand: [-1.15, -0.5, 0.5], turn: 0, chest: 26, free: true }],
+    proneOut: 1,
     kick: { back: 0.06, up: 5, lean: 2 },
     fire: { dur: 0.95, raise: 0.2, shots: [0.24, 0.32, 0.4, 0.48, 0.56], lower: 0.7, settle: 0.12 },
     auto: { period: 0.32, shots: [0, 0.08, 0.16, 0.24] },
     secondary: { axis: [0, 0, 1] },
   }),
   rifle: gun({
-    hold: [{ hand: [0.14, -0.29, 0.74], yaw: -55, up: -22 }, { hand: [-0.18, -0.26, 0.84], yaw: -75, up: -17 }],
-    run: [{ hand: [0.09, -0.31, 0.81], yaw: -70, up: 14 }, { hand: [-0.1, -0.42, 0.94], yaw: -71, up: 11 }],
+    ready: [{ hand: [0.14, -0.29, 0.74], yaw: -55, up: -22 }, { hand: [-0.18, -0.26, 0.84], yaw: -75, up: -17 }],
+    hold: { D: { hand: [-0.33, -0.46, 0.61], mid: true, tip: [0.96, -0.14, 0.25], edge: [0.15, 0.99, -0.04], short: { hand: [-0.35, -0.43, 0.78], tip: [1, 0, 0], edge: [0, 1, 0.1] } } },
     aim: [{ hand: [0.09, -0.25, 0.85], yaw: -62, lean: 4 }, { hand: [0, -0.36, 1.01], yaw: -71, lean: 4 }],
     guard: [{ hand: [0.03, -0.19, 0.85], yaw: -70, up: 35 }, { hand: [-0.01, -0.55, 1.17], yaw: -71, up: 28 }],
     prone: [{ hand: [0.2, -0.74, 0.42], turn: 0, chest: 30 }, { hand: [-1.15, -0.5, 0.5], turn: 0, chest: 26, free: true }],
+    proneOut: 1,
     kick: { back: 0.08, up: 5, lean: 3 },
     fire: { dur: 1.0, raise: 0.24, shots: [0.3, 0.4, 0.5], lower: 0.7, settle: 0.16 },
     auto: { period: 0.4, shots: [0, 0.1, 0.2, 0.3] },
   }),
   // um tiro forte e a bombada: a mão esquerda leva a telha para trás e para a frente
   shotgun: gun({
-    hold: [{ hand: [0.33, -0.18, 0.81], yaw: -63, up: -22 }, { hand: [-0.09, -0.11, 0.73], yaw: -67, up: -17 }],
-    run: [{ hand: [0.15, -0.1, 0.81], yaw: -62, up: 14 }, { hand: [-0.24, -0.27, 0.81], yaw: -71, up: 11 }],
+    ready: [{ hand: [0.33, -0.18, 0.81], yaw: -63, up: -22 }, { hand: [-0.09, -0.11, 0.73], yaw: -67, up: -17 }],
+    hold: { D: { hand: [-0.31, -0.49, 0.64], mid: true, tip: [0.97, -0.16, 0.2], edge: [0.19, 0.97, -0.14], short: { hand: [-0.35, -0.37, 0.77], tip: [1, 0, 0], edge: [0, 1, 0.1] } } },
     aim: [{ hand: [0.39, -0.14, 0.96], yaw: -63, lean: 5 }, { hand: [-0.03, -0.25, 0.91], yaw: -71, lean: 5 }],
     guard: [{ hand: [0.09, -0.18, 0.79], yaw: -70, up: 35 }, { hand: [-0.29, -0.47, 0.85], yaw: -76, up: 28 }],
     prone: [{ hand: [0.33, -0.95, 0.25], turn: 0, chest: 30 }, { hand: [-1.15, -0.5, 0.5], turn: 0, chest: 26, free: true }],
+    proneOut: 1,
     kick: { back: 0.18, up: 15, lean: 9 },
     fire: { dur: 1.3, raise: 0.26, shots: [0.34], lower: 1.0, settle: 0.3, pump: [0.62, 0.92] },
   }),
   // luneta à frente do rosto; depois do tiro, o ferrolho abre e fecha
   sniper: gun({
-    hold: [{ hand: [0.14, -0.27, 0.7], yaw: -65, up: -13 }, { hand: [-0.09, -0.2, 0.86], yaw: -73, up: -4 }],
-    run: [{ hand: [0.08, -0.21, 0.8], yaw: -65, up: 14 }, { hand: [-0.1, -0.28, 0.86], yaw: -68, up: 6 }],
+    ready: [{ hand: [0.14, -0.27, 0.7], yaw: -65, up: -13 }, { hand: [-0.09, -0.2, 0.86], yaw: -73, up: -4 }],
+    hold: { D: { hand: [-0.35, -0.53, 0.63], mid: true, tip: [0.98, -0.17, 0.13], edge: [0.19, 0.97, -0.14], short: { hand: [-0.35, -0.44, 0.79], tip: [1, 0, 0], edge: [0, 1, 0.1] } } },
     aim: [{ hand: [0.08, -0.25, 0.8], yaw: -65, lean: 4 }, { hand: [-0.11, -0.57, 1.01], yaw: -76, lean: 4 }],
     guard: [{ hand: [-0.12, -0.51, 0.8], yaw: -60, up: 35 }, { hand: [-0.28, -0.34, 0.91], yaw: -55, up: 12 }],
     prone: [{ hand: [0.19, -0.94, 0.26], turn: 0, chest: 31 }, { hand: [-1.15, -0.5, 0.5], turn: 0, chest: 26, free: true }],
+    proneOut: 1,
     kick: { back: 0.12, up: 7, lean: 7 },
     fire: { dur: 1.5, raise: 0.34, shots: [0.5], lower: 1.2, settle: 0.4, bolt: [0.78, 1.08] },
   }),
   // tubo ao lado da cabeça, por cima do ombro direito
   rocketLauncher: gun({
-    hold: [{ hand: [-0.31, -0.34, 0.71], yaw: -73, up: 12 }, { hand: [-0.42, -0.46, 0.88], yaw: -87, up: 4 }],
-    run: [{ hand: [-0.24, -0.31, 0.82], yaw: -80, up: 16 }, { hand: [-0.44, -0.45, 0.87], yaw: -87, up: 6 }],
+    ready: [{ hand: [-0.31, -0.34, 0.71], yaw: -73, up: 12 }, { hand: [-0.42, -0.46, 0.88], yaw: -87, up: 4 }],
+    hold: { D: { hand: [-0.4, -0.12, 0.5], tip: [0, 0.12, 1], edge: [0, 1, -0.12], free: true, short: { hand: [-0.52, -0.12, 0.5] } } },
     aim: [{ hand: [-0.16, -0.41, 0.78], yaw: -83 }, { hand: [-0.42, -0.48, 0.93], yaw: -79 }],
     guard: [{ hand: [-0.3, -0.25, 0.99], yaw: -90, up: 26 }, { hand: [-0.45, -0.43, 0.89], yaw: -82, up: 8 }],
     prone: [{ hand: [-0.94, 0.21, 0.46], turn: 0, chest: 26, free: true }, { hand: [-1.19, 0.37, 0.46], turn: 0, chest: 26, free: true }],
@@ -150,8 +159,8 @@ export const FIREARM_POSES = {
   }),
   // no quadril: a direita no punho de trás, a esquerda na alça de cima
   minigun: gun({
-    hold: [{ hand: [-0.2, -0.76, 0.54], yaw: -56, up: -10 }, { hand: [-0.08, -0.15, 0.94], yaw: -52, up: -3 }],
-    run: [{ hand: [-0.07, -0.63, 0.72], yaw: -56, up: 4 }, { hand: [-0.25, -0.36, 0.82], yaw: -45, up: 4 }],
+    ready: [{ hand: [-0.2, -0.76, 0.54], yaw: -56, up: -10 }, { hand: [-0.08, -0.15, 0.94], yaw: -52, up: -3 }],
+    hold: { D: { hand: [-0.33, -0.82, 0.55], mid: true, tip: [0.68, 0, 0.73], edge: [0.29, 0.92, -0.27], short: { hand: [-0.35, -0.45, 0.82], tip: [0.79, -0.28, 0.55], edge: [0.23, 0.96, 0.16] } } },
     aim: [{ hand: [-0.31, -0.86, 0.53], yaw: -53, lean: -3 }, { hand: [-0.15, -0.3, 1.1], yaw: -58, lean: -2 }],
     guard: [{ hand: [-0.27, -0.69, 0.62], yaw: -60, up: 16 }, { hand: [-0.22, -0.29, 0.96], yaw: -58, up: 12 }],
     dead: { hand: [-0.85, 0.3, 0.25], tip: [-0.95, 0.25, 0], edge: [-0.25, -0.95, 0] },

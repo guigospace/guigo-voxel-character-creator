@@ -47,6 +47,9 @@ const SHORT_ARM = 12;
 const BOW_RELEASE = 0.815;   // a flecha sai da corda (s)
 const FLASH_TIME = 0.04;     // clarão de um tiro (s)
 const BOLT_TRAVEL = 3;       // curso do ferrolho da sniper (voxels)
+const GLIDE_OUT = 2.5;       // quanto a arma de fogo levada numa mão só se afasta do peito ao ir de uma pose a outra (voxels)
+const CROUCH_DROP = 2;       // quanto a arma de fogo desce na guarda agachada (voxels)
+const REF_PULL = 0.0008;     // quanto a mão esquerda, na arma de fogo, se prende à dobra de referência
 const PUMP_TRAVEL = 3;       // curso da telha da escopeta (voxels)
 const GUN_STANCE = { PernaE: [-12, 0, 3], PernaD: [12, 0, -3] };   // base do tiro: o pé esquerdo à frente
 
@@ -649,18 +652,18 @@ function createSecondaryHand(root, fixed, free, arch) {
   const sign = free === 'E' ? 1 : -1;
   const through = (POSES[arch.id].secondary && POSES[arch.id].secondary.axis) || [0, 1, 0];   // eixo da arma que atravessa o punho
   const target = new THREE.Vector3(), axisY = new THREE.Vector3(), hand = new THREE.Vector3(), q = new THREE.Quaternion(), qW = new THREE.Quaternion(), e = new THREE.Vector3();
-  return (pose, point, state) => {
+  const reach = (pose, point, state) => {
     const b = pose.p['Braco' + fixed] || [0, 0, 0], a = pose.p['Antebraco' + fixed] || [0, 0, 0], w = pose.p['Arma' + fixed] || [0, 0, 0];
     cf.hand(b, a, target, q);
     q.multiply(quatFrom(w, qW)).multiply(qMount);
     target.add(e.set(...point).applyQuaternion(q));
     axisY.set(...through).applyQuaternion(q);
-    const prev = pose.retry && state.x ? state.x.slice() : null;
+    const prev = state.ref || (pose.retry && state.x ? state.x.slice() : null), pull = state.ref ? REF_PULL : 0.0005;
     const cost = (x) => {
       cl.hand([x[0], x[1], x[2]], [x[3], x[4]], hand, q);
       let r = hand.distanceToSquared(target) + 4 * (1 - e.set(0, 0, 1).applyQuaternion(q).dot(axisY));
       r += limits(x, sign) + 0.00005 * (x[1] * x[1] + x[4] * x[4]);
-      if (prev) for (let k = 0; k < 5; k++) r += 0.0005 * (x[k] - prev[k]) ** 2;   // golpes: sem pulo de solução
+      if (prev) for (let k = 0; k < 5; k++) r += pull * (x[k] - prev[k]) ** 2;   // golpes: sem pulo de solução
       return r;
     };
     let r;
@@ -672,6 +675,7 @@ function createSecondaryHand(root, fixed, free, arch) {
       if (hand.distanceTo(target) > 0.5) for (const st of [16, 32, 64]) { const t2 = minimize(cost, state.x, st, 0.05); if (t2.cost < r.cost) r = t2; }
     }
     if (!r) for (const s of [[-60, 0, -sign * 20, -70, 0], [-30, 0, -sign * 30, -100, 0], [-100, 0, -sign * 10, -40, 0]]) { const t = minimize(cost, s, 32, 0.05); if (!r || t.cost < r.cost) r = t; }
+    if (state.ref) for (let i = 0; i < 12; i++) { const t = minimize(cost, r.x, 4, 0.02), gain = r.cost - t.cost; if (gain > 0) r = t; if (gain < 1e-5) break; }
     // armas de fogo: a primeira solução vai até o fundo do vale; senão o cotovelo escorrega quadro a quadro e o laço não emenda
     if (!state.x && POSES[arch.id].fire) for (let i = 0; i < 40; i++) { const t = minimize(cost, r.x, 8, 0.02), gain = r.cost - t.cost; if (gain > 0) r = t; if (gain < 1e-6) break; }
     state.x = r.x;
@@ -681,7 +685,42 @@ function createSecondaryHand(root, fixed, free, arch) {
     pose.p['Antebraco' + free] = [r.x[3], r.x[4], 0];
     return pose;
   };
+  return reach;
 }
+
+/**
+ * Mão secundária das armas de fogo. Com a arma baixa (hold) e com ela no alvo, o cotovelo esquerdo dobra de jeitos
+ * diferentes; seguir quadro a quadro uma das dobras deixa a mão longe da pegada na outra pose. Aqui a dobra de cada pose
+ * conhecida é achada uma vez e a de qualquer outra parte da média delas, conforme a distância do braço direito a `low` e às
+ * de `high`. Só depende da pose: os laços emendam e a volta é igual à ida.
+ * Mesma assinatura de createSecondaryHand; state.goal = mais uma pose de `high`, com a dobra dela: { arm, x }.
+ */
+function createGunHand(reach, low, high, onlyHigh) {
+  const BONES = ['BracoD', 'AntebracoD', 'ArmaD'];
+  const far = (p, arm) => BONES.reduce((d, n) => d + p[n].reduce((v, a, k) => v + Math.abs(a - arm[n][k]), 0), 0);
+  const fold = (arm, x, point) => { const st = { x }; reach({ p: { ...arm } }, point, st); return { arm, x: st.x }; };
+  const mid = (a, b, u) => Object.fromEntries(BONES.map((n) => [n, a[n].map((v, k) => v + (b[n][k] - v) * u)]));
+  // leva a dobra de uma pose conhecida até `arm`, em passos pequenos (de uma vez, cairia noutra dobra)
+  const carry = (from, arm, point) => { let x = from.x; for (let i = 1; i <= 12; i++) x = fold(mid(from.arm, arm, i / 12), x, point).x; return { arm, x }; };
+  let made = null;
+  const anchors = (point) => {
+    if (made) return made;
+    const first = fold(high[0], undefined, point);
+    return (made = { low: fold(low, undefined, point), high: [first, ...high.slice(1).map((arm) => carry(first, arm, point))] });
+  };
+  return (pose, point, state) => {
+    for (const n of BONES) pose.p[n] ||= [0, 0, 0];
+    const A = anchors(point), H = [...A.high, ...(state.goal ? [state.goal] : [])], d = H.map((h) => far(pose.p, h.arm));
+    const k = d.map((v) => 1 / (v + 1) ** 3), sum = k.reduce((a, b) => a + b), up = first5((i) => H.reduce((v, h, j) => v + h.x[i] * k[j], 0) / sum);
+    const dl = far(pose.p, A.low.arm), w = onlyHigh ? 1 : smooth(dl / (dl + Math.min(...d) + 1e-6));
+    const st = { ref: first5((i) => A.low.x[i] + (up[i] - A.low.x[i]) * w) };
+    st.x = st.ref.slice();
+    reach({ p: pose.p }, point, st);
+    state.x = st.x; state.error = Math.max(state.error || 0, st.error);
+    return pose;
+  };
+}
+const first5 = (fn) => [0, 1, 2, 3, 4].map(fn);
 
 // ---------------------------------------------------------------------------------------
 // fábrica de clipes
@@ -706,7 +745,7 @@ registerClips((ctx) => {
   // solucionadores de cada mão armada e da mão secundária
   const chinY = chinHeight(root);
   const sun = { D: aD ? createSolver(root, 'D', aD, chinY) : null, E: aE ? createSolver(root, 'E', aE, chinY) : null };
-  const secondary = both ? createSecondaryHand(root, 'D', 'E', aD) : bow ? createSecondaryHand(root, 'E', 'D', aE) : null;
+  let secondary = both ? createSecondaryHand(root, 'D', 'E', aD) : bow ? createSecondaryHand(root, 'E', 'D', aE) : null;
 
   // pose (definição) de um arquétipo para um lado, já espelhada quando a arma está na outra mão
   const defaultSideOf = (a) => (a.hands === 'left' ? 'E' : 'D');
@@ -742,8 +781,8 @@ registerClips((ctx) => {
   // solução do Idle (há mais de um jeito de o cotovelo dobrar até o mesmo ponto)
   function sample(name, dur, fn, loop = true, rate = SAMPLES_PER_SECOND, times = null, settle = false, seed = null) {
     const n = times ? times.length - 1 : Math.max(2, Math.round(dur * rate));
-    const keys = [], state = seed ? { x: seed.slice() } : {};   // seed: a dobra do braço esquerdo de que o clipe parte
-    const back = settle && secondary && both ? settleHand(n, dur, fn, loop, state) : null;
+    const keys = [], state = !seed ? {} : seed.goal ? { goal: seed.goal } : { x: seed.slice() };   // seed: a dobra do braço esquerdo de que o clipe parte
+    const back = settle && secondary && both && !gun ? settleHand(n, dur, fn, loop, state) : null;
     for (let i = 0; i <= n; i++) {
       const t = times ? times[i] : (i / n) * dur, pose = fn(t);
       for (const L of ['D', 'E']) if (hasWeapon[L] && !pose.p['Arma' + L]) pose.p['Arma' + L] = [0, 0, 0];
@@ -775,7 +814,7 @@ registerClips((ctx) => {
   function settleHand(n, dur, fn, loop, state) {
     const names = ['BracoE', 'AntebracoE'], solve = (i, st) => { const pose = fn((i / n) * dur); if ((pose.sec ?? 1) <= 0) return null; secondary(pose, gripAt(pose), st); return names.map((b) => pose.p[b]); };
     if (loop) {   // parte da dobra do Idle e dá três voltas antes, para assentar; o que sobrar na emenda some no último quarto
-      const st = {}; secondary({ p: { ...hold.D } }, gun ? grip2 : aD.secondaryGrip, st);
+      const st = {}; secondary({ p: { ...hold.D } }, aD.secondaryGrip, st);
       for (let r = 0; r < 3; r++) for (let i = 0; i <= n; i++) solve(i, st);
       state.x = st.x;
       if (!st.x) return null;
@@ -831,14 +870,16 @@ registerClips((ctx) => {
   const sides = [];
   if (aD) sides.push(['D', aD]);
   if (aE) sides.push(['E', aE]);
-  const hold = {}, holdX = {}, run = {}, holdBody = {}, runBody = {};
+  const hold = {}, holdX = {}, readyArm = {}, run = {}, holdBody = {}, runBody = {};
   for (const [L, a] of sides) {
     const ds = poseDef(a, L, 'hold'), dc = poseDef(a, L, 'run');
-    const rs = resolve(L, ds);
-    hold[L] = rs.p; holdX[L] = rs.x; run[L] = resolve(L, dc, rs.x).p;
+    const rs = resolve(L, ds), dr = POSES[a.id].ready ? resolve(L, poseDef(a, L, 'ready')) : rs;   // ready: de onde o solucionador parte
+    hold[L] = rs.p; holdX[L] = dr.x; readyArm[L] = dr.p; run[L] = dc === ds ? rs.p : resolve(L, dc, rs.x).p;
     if (L === 'D' || !aD) { Object.assign(holdBody, bodyOf(ds)); Object.assign(runBody, bodyOf(dc)); }
   }
   const secHold = aD ? secFor(poseDef(aD, 'D', 'hold'), 'D') : 1, secRun = aD ? secFor(poseDef(aD, 'D', 'run'), 'D') : 1;
+  const grab = secondary;   // a mão direto na pegada, sem poses de referência
+  if (gun) secondary = createGunHand(secondary, hold.D, [readyArm.D, ...['aim', 'lowAim', 'guard'].map((n) => resolve('D', poseDef(aD, 'D', n), holdX.D).p)], !secHold);
   const swingScale = { D: aD ? POSES[aD.id].swing : 1, E: aE ? POSES[aE.id].swing : 1 };
 
   // ---------- Idle / Walk / Run: corpo da base + braços segurando ----------
@@ -871,7 +912,7 @@ registerClips((ctx) => {
   /** @type {Record<string, any>} */ const out = {
     held: {
       hold, holdBody, both: !!both, remade: !!actionDefs, bow: !!bow, short, gun: !!gun,
-      sample: (name, dur, fn, loop) => sample(name, dur, fn, loop, SAMPLES_PER_SECOND, null, true),
+      sample: (name, dur, fn, loop) => sample(name, dur, (t) => { const k = fn(t); return k.sec === undefined ? { ...k, sec: secHold } : k; }, loop, SAMPLES_PER_SECOND, null, true),
       hands: { ...(aD ? { D: aD.id } : {}), ...(aE ? { E: aE.id } : {}) },
       solve: (side, target) => resolve(side, { [side]: target }, holdX[side]).p,
     },
@@ -881,12 +922,58 @@ registerClips((ctx) => {
     Run: () => sample('Run', 0.66, step(0.66, 45, 40, 70, 0.035, 10, 34, run, runBody, secRun), true, SAMPLES_PER_SECOND, null, !!gun),
   };
 
+  // ---------- armas de fogo: levar a arma de uma pose a outra ----------
+  // Girar cada junta direto da arma baixa até a mira passaria por poses que a mão esquerda não alcança. Aqui a mão vai em linha
+  // reta (a que está numa mão só, um pouco para fora, longe do peito) e a arma gira pelo caminho mais curto, com o braço resolvido em passos a partir das duas pontas.
+  const ARM = ['BracoD', 'AntebracoD', 'ArmaD'], glides = new Map();
+  const armFar = (a, b) => ARM.reduce((d, n) => d + a[n].reduce((v, x, i) => v + Math.abs(x - b[n][i]), 0), 0);
+  /** u (0..1) → ângulos do braço direito entre as poses `a` e `b`. */
+  function glide(a, b, out = secHold ? 0 : GLIDE_OUT) {
+    const id = (p) => JSON.stringify(ARM.map((n) => p[n])), key = out + id(a) + id(b), back = glides.get(out + id(b) + id(a));
+    if (glides.has(key)) return glides.get(key);
+    if (back) return (u) => back(1 - u);   // a volta é a ida ao contrário
+    const qMount = mountQuaternion(aD, 'right'), qW = new THREE.Quaternion(), flat = (p) => [...p.BracoD, ...p.AntebracoD.slice(0, 2), ...p.ArmaD];
+    const end = (p) => { const pos = new THREE.Vector3(), q = new THREE.Quaternion(); cD.hand(p.BracoD, p.AntebracoD, pos, q); return { pos, q: q.multiply(quatFrom(p.ArmaD, qW)).multiply(qMount), x: flat(p) }; };
+    const A = end(a), B = end(b), n = Math.max(4, Math.ceil(Math.max(A.q.angleTo(B.q) / (8 * D2R), A.pos.distanceTo(B.pos))));
+    const at = (i, x) => {
+      const u = i / n, q = A.q.clone().slerp(B.q, u);
+      const pos = A.pos.clone().lerp(B.pos, u); const bow = Math.sin(Math.PI * u); pos.z += out * bow; if (short && secHold) pos.y -= bow;   // braço curto: passa mais longe do queixo
+      return sun.D({ abs: pos.toArray(), tip: new THREE.Vector3(0, 1, 0).applyQuaternion(q).toArray(), edge: new THREE.Vector3(0, 0, 1).applyQuaternion(q).toArray() }, x, true).x;
+    };
+    const fw = [A.x], bw = []; bw[n] = B.x;
+    for (let i = 1; i <= n; i++) fw[i] = at(i, fw[i - 1]);
+    for (let i = n - 1; i >= 0; i--) bw[i] = at(i, bw[i + 1]);
+    // passa de um lado para o outro onde as duas soluções mais se aproximam
+    const gap = (i) => Math.max(...fw[i].map((v, k) => Math.abs(v - bw[i][k]))), half = Math.max(1, n * 0.25);
+    let cut = Math.round(n / 2); for (let i = Math.ceil(half); i <= n - half; i++) if (gap(i) < gap(cut) - 1) cut = i;
+    const xs = fw.map((v, i) => { const w = smooth(Math.min(1, Math.max(0, (i - cut + half) / (2 * half)))); return v.map((x, k) => x + (bw[i][k] - x) * w); });
+    const path = (u) => { const g = Math.min(1, Math.max(0, u)) * n, i = Math.min(n - 1, Math.floor(g)), x = xs[i].map((v, k) => v + (xs[i + 1][k] - v) * (g - i)); return { BracoD: x.slice(0, 3), AntebracoD: [x[3], x[4], 0], ArmaD: x.slice(5) }; };
+    glides.set(key, path);
+    return path;
+  }
+  /** A mesma pose com a arma mais baixa: na guarda agachada, com o tronco inclinado, ela entraria no rosto. */
+  function lowered(p) {
+    const pos = new THREE.Vector3(), q = new THREE.Quaternion(), qW = new THREE.Quaternion(), x = [...p.BracoD, ...p.AntebracoD.slice(0, 2), ...p.ArmaD];
+    cD.hand(p.BracoD, p.AntebracoD, pos, q); q.multiply(quatFrom(p.ArmaD, qW)).multiply(mountQuaternion(aD, 'right')); pos.y -= CROUCH_DROP;
+    return sun.D({ abs: pos.toArray(), tip: new THREE.Vector3(0, 1, 0).applyQuaternion(q).toArray(), edge: new THREE.Vector3(0, 0, 1).applyQuaternion(q).toArray() }, x, true).p;
+  }
+  /** Põe chaves intermediárias onde a arma de fogo vai de uma pose a outra bem diferente. */
+  function carried(ch) {
+    if (!gun) return ch;
+    return ch.flatMap((b, i) => {
+      const a = ch[i - 1];
+      if (!a || !ARM.every((n) => a.p[n] && b.p[n]) || armFar(a.p, b.p) < 60) return [b];
+      const path = glide(a.p, b.p), n = 12;
+      return [...Array.from({ length: n - 1 }, (_, j) => { const k = sampleKeys([a, b], a.t + (b.t - a.t) * (j + 1) / n); return { ...k, linear: true, p: { ...k.p, ...path((b.linear ? (v) => v : smooth)((j + 1) / n)) } }; }), { ...b, linear: true }];
+    });
+  }
+
   // ---------- chaves com alvos → chaves com ângulos ----------
   // (a outra mão, se tiver arma própria, continua na pose de segurar)
   function keysFor(a, side, list) {
     const other = side === 'D' ? 'E' : 'D';
     const mirror = side !== defaultSideOf(a);
-    let guess = resolve(side, poseDef(a, side, 'hold')).x;
+    let guess = resolve(side, poseDef(a, side, POSES[a.id].ready ? 'ready' : 'hold')).x;
     return list.map((k0) => {
       const pk = mirror ? mirrorPose(k0.p || {}) : { ...(k0.p || {}) };
       if (short && k0.shortP) Object.assign(pk, mirror ? mirrorPose(k0.shortP) : k0.shortP);
@@ -993,9 +1080,9 @@ registerClips((ctx) => {
     return out;
   }
   function clearHead(pose) {
-    const rest = holdBody.Cabeca, now = pose.p.Cabeca || [0, 0, 0], arm = ['BracoD', 'AntebracoD', 'ArmaD'].map((n) => pose.p[n] || [0, 0, 0]);
+    const rest = holdBody.Cabeca || [0, 0, 0], now = pose.p.Cabeca || [0, 0, 0], arm = ['BracoD', 'AntebracoD', 'ArmaD'].map((n) => pose.p[n] || [0, 0, 0]);
     // só com a arma na pose de segurar: nas outras (mirar, correr) a cabeça já tem a sua posição
-    if (!rest || !weaponMesh || arm.some((a, i) => { const h = hold.D[['BracoD', 'AntebracoD', 'ArmaD'][i]] || [0, 0, 0]; return a.some((v, k) => Math.abs(v - h[k]) > 15); })) return;
+    if (!weaponMesh || arm.some((a, i) => { const h = hold.D[['BracoD', 'AntebracoD', 'ArmaD'][i]] || [0, 0, 0]; return a.some((v, k) => Math.abs(v - h[k]) > 15); })) return;
     if (now.every((v, k) => Math.abs(v - rest[k]) < 0.01)) return;
     const key = arm.join();
     if (!gunPoints || gunPoints.key !== key) {
@@ -1065,11 +1152,12 @@ registerClips((ctx) => {
         const i = index.get(t), p = {};
         for (const [n, tr] of rot) { q.fromArray(tr.values, i * 4); e.setFromQuaternion(q); p[n] = [e.x / D2R, e.y / D2R, e.z / D2R]; }
         const w = def.always ? 1 : goal ? smooth(Math.min(1, t / c.duration / (def.until || 1))) : 0;
-        for (const [n, r] of Object.entries(hold.D)) p[n] = goal ? r.map((v, k) => v + (goal[n][k] - v) * w) : r.slice();
+        const path = gun && own && !def.always ? glide(hold.D, goal, gun.proneOut ?? 2)(w) : null;
+        for (const [n, r] of Object.entries(hold.D)) p[n] = path ? path[n] : goal ? r.map((v, k) => v + (goal[n][k] - v) * w) : r.slice();
         if (def.sway) for (const [n, r] of Object.entries(def.sway)) p[n] = addVec(p[n], r, Math.sin(t / c.duration * Math.PI * 2));   // rastejando: a arma vai e volta
         for (const [n, r] of Object.entries(def.body || {})) p[n] = addVec(p[n], r, w);
-        if (gun) for (const [n, r] of Object.entries(holdBody)) p[n] = addVec(p[n], r, own || def.release ? 1 - w : 1);   // o tronco segue de lado, como no Idle
-        return { t, x: posTrack.values[i * 3], y: posTrack.values[i * 3 + 1] - ctx.baseY, z: posTrack.values[i * 3 + 2], sec: def.release ? 1 - smooth(Math.min(1, w * 2)) : 1, retry: true, ground: !!def.ground || /^(Jump|Hit|PickUp|Sit)/.test(name), freeHead: !!(own || def.release), p };
+        if (gun) for (const [n, r] of Object.entries(holdBody)) p[n] = addVec(p[n], r, own || def.release ? 1 - w : 1);   // o corpo da pose de segurar
+        return { t, x: posTrack.values[i * 3], y: posTrack.values[i * 3 + 1] - ctx.baseY, z: posTrack.values[i * 3 + 2], sec: def.release ? secHold * (1 - smooth(Math.min(1, w * 2))) : own ? secHold + (1 - secHold) * w : secHold, retry: true, ground: !!def.ground || /^(Jump|Hit|PickUp|Sit)/.test(name), freeHead: !!(own || def.release), p };
       }, loop, SAMPLES_PER_SECOND, times, loop, def.seed || null);
       if (c.userData.seat) remade.userData.seat = c.userData.seat;
       if (c.userData.airborne) Object.assign(remade.userData, { side: c.userData.side, airborne: c.userData.airborne });
@@ -1096,15 +1184,15 @@ registerClips((ctx) => {
     const lying = () => {
       if (made) return made;
       const right = resolve('D', reach(spec.hand), holdX.D), k = { p: { ...right.p }, retry: true }, st = {};
-      if (!spec.free) secondary(k, grip2, st);
+      if (!spec.free) grab(k, grip2, st);
       const look = euler(back.clone().multiply(quatFrom([-6, 0, 0], new THREE.Quaternion())));
       return (made = { x: right.x, arm: right.p, seed: st.x, error: st.error, final: { Quadril: hip, Tronco: chest, Cabeca: look, ...k.p, ArmaD: undefined } });
     };
     // a pose deitada como fica no fim do Prone: ponto de partida e de chegada dos tiros
     let settled = null;
     const down = () => {
-      const { arm, final } = lying(), { ArmaD, ...bones } = final;
-      return remake('Prone', proneClip(ctx, bones), { arm, ground: true, release: !!spec.free, until: 0.5 });
+      const { arm, final, seed } = lying(), { ArmaD, ...bones } = final;
+      return remake('Prone', proneClip(ctx, bones), { arm, ground: true, release: !!spec.free, until: 0.5, seed: seed && { goal: { arm, x: seed } } });
     };
     const rest = () => {
       if (settled) return settled;
@@ -1133,7 +1221,7 @@ registerClips((ctx) => {
       const { arm, x, seed } = lying(), base = rest(), { back: b, up } = gun.kick;
       const hit = resolve('D', reach([spec.hand[0], spec.hand[1], spec.hand[2] - b * 0.6], up * 0.6), x).p;
       const kick = Object.fromEntries(Object.keys(hit).map((n) => [n, hit[n].map((v, i) => v - arm[n][i])]));
-      return gunClip(name, f, { loop, still: { ...base, kick, seed: spec.free ? null : seed, sec: spec.free ? 0 : 1 } });
+      return gunClip(name, f, { loop, still: { ...base, kick, seed: spec.free ? null : { goal: { arm, x: seed } }, sec: spec.free ? 0 : 1 } });
     };
     // já mirando: sem o tempo de levantar e baixar a arma
     const quick = quickFire();
@@ -1180,7 +1268,7 @@ registerClips((ctx) => {
   // ---------- Aim (besta) ----------
   if (gun) {
     const aimClip = (name, low) => () => {
-      const ch = [low ? crouchStart() : keysFor(aD, 'D', [{ t: 0, hold: true }])[0], { ...keysFor(aD, 'D', [low ? { t: 0, lowAim: true, p: crouchStance(LOW_STANCE) } : { t: 0, aim: true, p: GUN_STANCE }])[0], t: 0.4 }];
+      const ch = carried([low ? crouchStart() : keysFor(aD, 'D', [{ t: 0, hold: true }])[0], { ...keysFor(aD, 'D', [low ? { t: 0, lowAim: true, p: crouchStance(LOW_STANCE) } : { t: 0, aim: true, p: GUN_STANCE }])[0], t: 0.4 }]);
       return sample(name, 0.4, grounded((t) => sampleKeys(ch, t)), false);
     };
     out.Attack = () => gunClip('Attack', gun.fire);
@@ -1242,8 +1330,8 @@ registerClips((ctx) => {
     const free = side === 'D' ? 'E' : 'D', legs = { PernaE: [-14, 0, 2], PernaD: [12, 0, -2], Capa: [4, 0, 0] };
     const loose = hold[free] || both || bow ? {} : { ['Braco' + free]: [-38, 0, free === 'D' ? -6 : 6], ['Antebraco' + free]: [-78, 0, 0] };
     const pose = { y: -0.014, [name]: true, p: { ...legs, ...loose } };
-    const ch = keysFor(a, side, [{ t: 0, hold: true, p: hold[free] || both ? {} : { ['Antebraco' + free]: [-8, 0, 0] } }, { t: 0.3, ...pose }, { t: 0.5, ...pose }]);
-    return grounded((t) => sampleKeys(ch, t));
+    const ch = keysFor(a, side, [{ t: 0, hold: true, p: hold[free] || both ? {} : { ['Antebraco' + free]: [-8, 0, 0] } }, { t: 0.3, ...pose }, { t: 0.5, ...pose }]), keys = carried(ch);
+    return grounded((t) => sampleKeys(keys, t));
   };
   out.Guard = () => sample('Guard', 0.5, guardPose(), false);
 
@@ -1252,7 +1340,7 @@ registerClips((ctx) => {
   const stance = (name, dur, source, extra = {}) => {
     let fn = null;
     Object.assign(out, stanceClips(ctx, name, {
-      dur, clipOf, lift: (k) => groundLift(k, allMeshes), ...extra,
+      dur, clipOf, lift: (k) => groundLift(k, allMeshes), arm: gun ? (a, b, u) => glide(a, secHold ? lowered(b) : b)(u) : null, ...extra,
       pose: (t) => (fn ??= source())(t),
       emit: (n, d, f, loop, seed) => sample(n, d, f, loop, SAMPLES_PER_SECOND, null, false, seed),
     }));
@@ -1329,7 +1417,7 @@ registerClips((ctx) => {
     const p = { ...crouchStance(), Tronco: [CROUCH.lean, 0, 0], Cabeca: [CROUCH.head, 0, 0], Capa: [-6, 0, 0] };
     for (const [n, r] of Object.entries(holdBody)) p[n] = addVec(p[n], r);
     for (const [n, r] of Object.entries(hold.D)) p[n] = n === 'BracoD' ? [r[0] + CROUCH.gunShift, r[1], r[2]] : r.slice();
-    return { t: 0, sec: 1, p };
+    return { t: 0, sec: secHold, p };
   }
   // spec: os tempos de `fire` / `auto` (firearms.js); loop: rajada contínua, sem subir nem baixar a arma; turn: giro do corpo antes do tiro;
   // low: agachado; still: a pose deitada, que só o coice mexe
@@ -1339,8 +1427,8 @@ registerClips((ctx) => {
     const kicked = keysFor(aD, 'D', [{ t: 0, [aiming]: true, p: legs }, { t: 1, [recoiling]: true, p: legs }])[1].p;
     const kick = still && still.kick ? still.kick : Object.fromEntries(Object.keys(kicked).map((n) => [n, kicked[n].map((v, i) => v - (aim.p[n] || [0, 0, 0])[i])]));
     const ends = low ? crouchStart() : null;
-    const ch = loop ? [aim, { ...aim, t: dur }] : ends ? [ends, { ...aim, t: spec.raise }, { ...aim, t: spec.lower }, { ...ends, t: dur }] : homeKey(keysFor(aD, 'D', [
-      { t: 0, hold: true }, { t: spec.raise, aim: true, p: GUN_STANCE }, { t: spec.lower, aim: true, p: GUN_STANCE }, { t: dur, hold: true }]));
+    const ch = loop ? [aim, { ...aim, t: dur }] : ends ? carried([ends, { ...aim, t: spec.raise }, { ...aim, t: spec.lower }, { ...ends, t: dur }]) : carried(homeKey(keysFor(aD, 'D', [
+      { t: 0, hold: true }, { t: spec.raise, aim: true, p: GUN_STANCE }, { t: spec.lower, aim: true, p: GUN_STANCE }, { t: dur, hold: true }])));
     const since = (t, s) => (loop ? (((t - s) % dur) + dur) % dur : t - s);   // tempo desde o tiro
     const pulseOf = (u, len, up = 0.03) => (u < 0 || u > len ? 0 : u < up ? u / up : 1 - smooth((u - up) / (len - up)));
     const strongest = (t, len) => Math.max(0, ...shots.map((s) => pulseOf(since(t, s), len)));
