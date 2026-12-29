@@ -347,7 +347,8 @@ export type HairPart = PartBase & {
     draw: (ctx: HeadDrawContext) => void;
 };
 /**
- * paired: draw é chamado duas vezes, side = -1 e depois +1; layer: ordem de pintura (maior pinta por cima; padrão 0)
+ * ear: onde o brinco se prende na orelha, [x para fora, y, z]
+ *   paired: draw é chamado duas vezes, side = -1 e depois +1; layer: ordem de pintura (maior pinta por cima; padrão 0)
  */
 export type HeadAccessoryPart = PartBase & {
     draw: (ctx: HeadDrawContext & {
@@ -356,6 +357,7 @@ export type HeadAccessoryPart = PartBase & {
     paired?: boolean;
     layer?: number;
     fitsMuzzle?: boolean;
+    ear?: number[];
 };
 /**
  * Chapéu / capacete: desenha depois do cabelo e corta o cabelo que ficaria por cima (`trim`).
@@ -490,6 +492,7 @@ export type AnimalHeadPart = PartBase & {
     relief?: (ax: number, y: number, x: number) => number;
     coat?: (x: number, y: number, z: number) => string;
     hideMouth?: boolean;
+    ear?: number[];
     draw?: (ctx: HeadDrawContext & {
         animal: Record<string, RGB>;
     }) => void;

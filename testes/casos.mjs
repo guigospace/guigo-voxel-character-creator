@@ -225,6 +225,9 @@ export function configsPersonagem(M) {
     if (d.menu === false) continue;
     for (const [height, width] of corpos) add(`extra:${slot}:${d.id}:${height}`, base({ ...campo, height, width }));
   }
+  // peças do topo com a cabeça exposta: a base desce até o canto chanfrado (seatOnHead)
+  for (const id of ['catEars', 'horns', 'curvedHorns', 'ramHorns', 'elfEars', 'bunnyEars', 'antlers', 'antennae']) if (P.getPart('headAccessory', id)) for (const hair of ['bald', 'mohawk'])
+    add(`extra:topo:${id}:${hair}`, base({ hair, accessories: [id], earrings: 'hoop' }));
   for (const k of Object.keys(P.OUTFITS)) if (P.OUTFITS[k].theme) add(`extra:conjunto:${k}`, base(comConjunto(P, k)));
   for (const [k, ids] of [['scar', P.SCARS.slice(4)], ['facePaint', P.FACE_PAINTS.slice(5)]]) for (const id of ids) add(`extra:${k}:${id}`, base({ [k]: id }));
   const pelo = { furColor: '4A7BD8', furColor2: 'F4EFE8', furMarkColor: '2A2A30', furEarColor: 'F2AEAA', furNoseColor: 'B53A2E', furHornColor: 'C9A227' };
@@ -232,6 +235,7 @@ export function configsPersonagem(M) {
     add(`extra:animalHead:${d.id}:cores`, base({ animalHead: d.id, hair: 'bald', expression: 'laughing', accessories: P.ANIMAL_TAILS ? [P.ANIMAL_TAILS[d.id]] : [], ...pelo }));
     add(`extra:animalHead:${d.id}:elmo`, base({ animalHead: d.id, hair: 'long', headwear: 'helmet', expression: 'crying', glasses: 'round' }));
     if (P.getPart('headAccessory', 'gasMask')) {   // peças do rosto moldadas ao focinho
+      add(`extra:focinho:${d.id}:brincos`, base({ animalHead: d.id, hair: 'bald', earrings: 'many', accessories: [] }));   // na orelha do animal
       add(`extra:focinho:${d.id}:mascara`, base({ animalHead: d.id, hair: 'bald', glasses: 'square', accessories: ['gasMask'] }));
       add(`extra:focinho:${d.id}:capacete`, base({ animalHead: d.id, hair: 'bald', headwear: 'motoHelmet', mouth: 'tusks', accessories: ['beard', 'headset'] }));
     }

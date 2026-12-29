@@ -43,7 +43,7 @@ if (!isMainThread) {
     const cfg = { ...corpo, hair: vez('hair', i), headwear: 'none', top: vez('top', i), bottom, shoes: vez('shoes', i + 5), gloves: vez('gloves', i),
       accessories: [vez('cape', i), vez('tail', i), vez('wings', i), ...(i % 2 && i < 8 ? [] : [vez('bodyAccessory', i)])] };
     casos.push({ grupo, tier: `[${[cfg.hair, cfg.top, cfg.bottom, cfg.shoes, cfg.gloves, ...cfg.accessories].join(' ')}]`, so, cfg });
-    if (height === 'medium' && i < 20) casos.push({ grupo, tier: `[${vez('animalHead', i)}]`, so: PRINCIPAIS, cfg: { ...corpo, hair: 'bald', headwear: 'none', top: 'tunic', bottom: basicaDe(bottom), shoes: 'boots', gloves: 'leather', animalHead: vez('animalHead', i), accessories: [P.ANIMAL_TAILS[vez('animalHead', i)], ['gasMask', 'faceMask', 'headset'][i % 3]] } });
+    if (height === 'medium' && i < 20) casos.push({ grupo, tier: `[${vez('animalHead', i)}]`, so: PRINCIPAIS, cfg: { ...corpo, hair: 'bald', headwear: 'none', top: 'tunic', bottom: basicaDe(bottom), shoes: 'boots', gloves: 'leather', animalHead: vez('animalHead', i), earrings: 'hoop', accessories: [P.ANIMAL_TAILS[vez('animalHead', i)], ['gasMask', 'faceMask', 'headset'][i % 3]] } });
   }
   if (arg('extra')) { const so = arg('extra').split(','); casos.splice(0, casos.length, ...casos.filter((c) => c.grupo.startsWith('extra ') && so.includes(c.grupo.split(' ')[1]))); }
   const LOTE = 7, lotesDe = (l) => Array.from({ length: Math.ceil(l.length / LOTE) }, (_, i) => l.slice(i * LOTE, i * LOTE + LOTE));

@@ -393,6 +393,9 @@ createCharacter({ ...DEFAULT_CONFIG, animalHead: 'fox', hair: 'bald', furColor: 
 Óculos, acessórios de cabeça, bocas em voxel e chapéus são levados para a frente do focinho na montagem (`overMuzzle` em `parts.js`). Um
 acessório com `fitsMuzzle: true` se molda sozinho: recebe `muzzle(x, y)`, o relevo em voxels (`null` sem cabeça de animal).
 
+Os brincos ficam na orelha do animal: a peça diz onde em `ear: [x para fora, y, z]` (cabeças de animais, `catEars` e `bunnyEars`); sem orelha,
+ou com ela cortada por um chapéu, ficam no lado da cabeça.
+
 `ANIMAL_TAILS` diz a cauda de cada animal (o acessório é à parte: dá para trocar ou tirar). As caudas (`src/parts/tails.js`) saem para
 trás e para baixo e nunca chegam à nuca (`npm run testar:caudas`).
 

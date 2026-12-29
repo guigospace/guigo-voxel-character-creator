@@ -106,7 +106,7 @@ import { HEAD_SPACE, hairColorFn, trim } from '../head.js';
 /**
  * Acessório de cabeça (orelhas, chifres, barba…): voxels no modelo do cabelo, em coordenadas locais da
  * cabeça; entram na vizinhança 26 e são cortados pelos chapéus como o cabelo.
- * @typedef {PartBase & { draw: (ctx: HeadDrawContext & { muzzle?: ((x: number, y: number) => number) | null }) => void, paired?: boolean, layer?: number, fitsMuzzle?: boolean }} HeadAccessoryPart
+ * @typedef {PartBase & { draw: (ctx: HeadDrawContext & { muzzle?: ((x: number, y: number) => number) | null }) => void, paired?: boolean, layer?: number, fitsMuzzle?: boolean, ear?: number[] }} HeadAccessoryPart   ear: onde o brinco se prende na orelha, [x para fora, y, z]
  *   paired: draw é chamado duas vezes, side = -1 e depois +1; layer: ordem de pintura (maior pinta por cima; padrão 0)
  */
 /**
@@ -207,7 +207,7 @@ import { HEAD_SPACE, hairColorFn, trim } from '../head.js';
  * l clara, m manchas, e dentro da orelha, n nariz, h chifres, d pelagem escura, w branco.
  * @typedef {PartBase & { colors: Record<'f'|'l'|'m'|'e'|'n'|'h', string>,
  *   face?: (ax: number, y: number, x: number) => string, relief?: (ax: number, y: number, x: number) => number,
- *   coat?: (x: number, y: number, z: number) => string, hideMouth?: boolean,
+ *   coat?: (x: number, y: number, z: number) => string, hideMouth?: boolean, ear?: number[],
  *   draw?: (ctx: HeadDrawContext & { animal: Record<string, RGB> }) => void }} AnimalHeadPart
  *   colors: cores próprias (furColor, furColor2, furMarkColor, furEarColor, furNoseColor e furHornColor trocam);
  *   face: cor de cada célula do rosto (ax 0 = meio … 7 = borda, y 0 = queixo … 15); relief: quanto o focinho sai do

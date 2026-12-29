@@ -67,27 +67,32 @@ const amMuzzle = (d, { w = 2, top = 4, bridge = 2 } = {}) => (ax, y) => {
 const amNose = (ax, y, top = 4, w = 1) => ax < w && y === top;
 
 amAdd('dog', 'Cachorro', { f: 'C9904F', l: 'F5EAD8', m: '7A4A2A', e: 'A8693C', n: '2B2326', h: 'E8D8B0' }, {
+  ear: [9, 3, 0],
   face: (ax, y) => (amNose(ax, y, 4, 2) ? 'n' : (y <= 4 && ax <= 4) || (ax < 1 && y >= 5) || (ax < 2 && y >= 11) ? 'l' : 'f'),
   relief: amMuzzle(4, { w: 3 }),
   draw({ voxels: H, animal: A }) { amPair((s) => amFlop(H, s, { y0: 4, y1: 15 }, A.m, darken(A.m, 0.82))); },
 });
 amAdd('cat', 'Gato', { f: '8E8F99', l: 'F4F1EC', m: '585963', e: 'F2A7B0', n: 'E58A94', h: 'E8D8B0' }, {
+  ear: [8, 17, -1],
   face: (ax, y) => (amNose(ax, y) ? 'n' : y <= 3 && ax <= 3 ? 'l' : y >= 11 && (ax === 0 || ax === 3) ? 'm' : ax >= 7 && (y === 4 || y === 6) ? 'm' : 'f'),
   relief: amMuzzle(2, { bridge: 1 }), coat: (x, y, z) => (((z < -HZ ? x : z) + 40) % 4 === 0 && y >= 5 ? 'm' : 'f'),
   draw({ voxels: H, animal: A }) { amPair((s) => { amTri(H, s, { h: 7 }, A.f, A.e); }); },
 });
 amAdd('mouse', 'Rato', { f: 'B4AEAA', l: 'F0E8E2', m: '8A837E', e: 'F2A7B0', n: 'E58A94', h: 'E8D8B0' }, {
+  ear: [10, 10, -1],
   face: (ax, y) => (amNose(ax, y) ? 'n' : y <= 3 && ax <= 4 ? 'l' : 'f'),
   relief: (ax, y) => (y === 4 ? [5, 2][ax] || 0 : y === 5 ? (ax < 1 ? 2 : 0) : y < 4 ? [4, 4, 2, 1][ax] || 0 : 0),
   draw({ voxels: H, animal: A }) { amPair((s) => amRound(H, s, { x: 9.5, y: 16.5, r: 5.4 }, A.f, A.e)); },
 });
 amAdd('fox', 'Raposa', { f: 'D9742C', l: 'F8F1E6', m: '2E2424', e: 'F4E2D0', n: '231C1E', h: 'E8D8B0' }, {
+  ear: [9, 17, -1],
   face: (ax, y) => (amNose(ax, y) ? 'n' : (y <= 3 && ax <= 7) || (y === 4 && ax >= 3) || (y === 5 && ax >= 6) ? 'l' : 'f'),
   relief: (ax, y) => (y === 4 ? [7, 5, 2][ax] || 0 : y === 5 ? [4, 3][ax] || 0 : y === 6 ? [2, 1][ax] || 0 : y < 4 ? [6, 6, 4, 2][ax] || 0 : 0),
   coat: (x, y) => (y <= 3 ? 'l' : 'f'),
   draw({ voxels: H, animal: A }) { amPair((s) => { amTri(H, s, { w: 8, h: 10, tip: 4 }, A.f, A.e, A.m); amCheeks(H, s, A.l, 2); }); },
 });
 amAdd('dragon', 'Dragão', { f: '3F8F62', l: 'E0D38A', m: '2B6246', e: 'E0D38A', n: '23523A', h: 'EADDB8' }, {
+  ear: [10, 5, -3],
   face: (ax, y) => (y === 4 && ax === 2 ? 'n' : y <= 2 && ax <= 4 ? 'l' : ax < 1 && y >= 9 ? 'm' : 'f'),
   relief: (ax, y) => (y <= 3 ? [5, 5, 5, 4, 2][ax] || 0 : y === 4 ? [5, 5, 6, 4][ax] || 0 : y === 5 ? [4, 4, 2][ax] || 0 : y === 6 ? [2, 2][ax] || 0 : y === 7 ? [1][ax] || 0 : 0),
   coat: (x, y) => (y % 4 === 0 ? 'm' : 'f'),
@@ -100,31 +105,37 @@ amAdd('dragon', 'Dragão', { f: '3F8F62', l: 'E0D38A', m: '2B6246', e: 'E0D38A',
   },
 });
 amAdd('wolf', 'Lobo', { f: '6C7380', l: 'ECE9E2', m: '3C424D', e: 'C9B8B4', n: '1E1E22', h: 'E8D8B0' }, {
+  ear: [8, 17, -1],
   face: (ax, y) => (amNose(ax, y, 4, 2) ? 'n' : y <= 3 || (y === 4 && ax >= 3) || (y >= 10 && y <= 11 && ax >= 2 && ax <= 4) ? 'l' : ax <= 1 && y >= 7 || y >= 13 ? 'm' : 'f'),
   relief: amMuzzle(6), coat: (x, y) => (y <= 3 ? 'l' : y >= 13 ? 'm' : 'f'),
   draw({ voxels: H, animal: A }) { amPair((s) => { amTri(H, s, { h: 8, w: 7 }, A.m, A.e); amCheeks(H, s, A.l, 2); if (!amHidden(H, s, 6, 2)) amBox(H, s, 8, 5, 1, 10, 8, 4, A.f); }); },
 });
 amAdd('rabbit', 'Coelho', { f: 'EADFD2', l: 'FFFFFF', m: 'CDBBA6', e: 'F2B4BC', n: 'E58A94', h: 'E8D8B0' }, {
+  ear: [6, 20, -2],
   face: (ax, y) => (amNose(ax, y) ? 'n' : y <= 3 && ax <= 3 ? 'l' : 'f'), relief: amMuzzle(2, { bridge: 1 }),
   draw({ voxels: H, animal: A }) {
     amPair((s) => { for (let y = 15; y < 29; y++) { const w = y > 26 ? 1 : 0; amBox(H, s, 2 + w, y, -3, 6 - w, y + 1, -1, A.f); if (y > 16 && y < 27) amBox(H, s, 3, y, -1, 5, y + 1, 0, A.e); amBox(H, s, 2 + w, y, -1, 3, y + 1, 0, A.f); amBox(H, s, 5, y, -1, 6 - w, y + 1, 0, A.f); } });
   },
 });
 amAdd('bear', 'Urso', { f: '7A4E30', l: 'D9B88E', m: '5A3822', e: 'D9B88E', n: '2A1E1A', h: 'E8D8B0' }, {
+  ear: [11, 15, -1],
   face: (ax, y) => (amNose(ax, y, 4, 2) ? 'n' : y <= 4 && ax <= 3 ? 'l' : 'f'), relief: amMuzzle(3, { w: 3, bridge: 1 }),
   draw({ voxels: H, animal: A }) { amPair((s) => amRound(H, s, { x: 7.5, y: 16.5, r: 3.6 }, A.f, A.e)); },
 });
 amAdd('panda', 'Panda', { f: 'F4F2EE', l: 'FFFFFF', m: '2A2A30', e: '45454D', n: '2A2A30', h: 'E8D8B0' }, {
+  ear: [11, 15, -1],
   face: (ax, y) => (amNose(ax, y, 4, 1) ? 'n' : ((ax - 3.9) / 3.4) ** 2 + ((y - 6.6) / 3.6) ** 2 < 1 && ax >= 2 ? 'm' : y <= 4 && ax <= 3 ? 'l' : 'f'),
   relief: amMuzzle(2, { w: 3, bridge: 0 }),
   draw({ voxels: H, animal: A }) { amPair((s) => amRound(H, s, { x: 7.5, y: 16.5, r: 3.9 }, A.m, A.e)); },
 });
 amAdd('tiger', 'Tigre', { f: 'E08C32', l: 'FBF4E6', m: '2A1E1A', e: 'FBF4E6', n: 'D98A8A', h: 'E8D8B0' }, {
+  ear: [10, 15, -1],
   face: (ax, y) => (amNose(ax, y, 4, 1) ? 'n' : (y >= 10 && y % 2 === 1 && ax <= 13 - y + 2) || (ax >= 6 && (y === 3 || y === 9)) ? 'm' : y <= 4 && ax <= 4 ? 'l' : 'f'),
   relief: amMuzzle(3, { bridge: 1 }), coat: (x, y, z) => ((z < -HZ ? y % 4 === 1 && Math.abs(x + 0.5) > (y % 8 === 1 ? 2 : 0) : (z + 40) % 4 === 0 && y >= 3 && y !== 8) ? 'm' : 'f'),
   draw({ voxels: H, animal: A }) { amPair((s) => { amRound(H, s, { x: 7, y: 16.5, r: 3.5 }, A.m, A.e); amCheeks(H, s, A.l, 2); }); },
 });
 amAdd('lion', 'Leão', { f: 'DDAA58', l: 'F6E8C8', m: '8E4C22', e: 'F6E8C8', n: '5A3226', h: 'E8D8B0' }, {
+  ear: [12, 17, 7],
   face: (ax, y) => (amNose(ax, y, 4, 2) ? 'n' : y <= 3 && ax <= 4 ? 'l' : 'f'), relief: amMuzzle(4, { w: 3 }), coat: () => 'm',
   draw({ voxels: H, animal: A }) {
     const dk = darken(A.m, 0.8);
@@ -137,16 +148,19 @@ amAdd('lion', 'Leão', { f: 'DDAA58', l: 'F6E8C8', m: '8E4C22', e: 'F6E8C8', n: 
   },
 });
 amAdd('cow', 'Vaca', { f: 'F4EFE8', l: 'F2BDB4', m: '2E2828', e: 'F2BDB4', n: 'B8706E', h: 'E6D6AC' }, {
+  ear: [10, 7, -2],
   face: (ax, y, x) => (y === 3 && ax === 2 ? 'n' : y <= 4 && ax <= 4 ? 'l' : (x > 1 && y >= 4 && y + x < 19) || (x < -5 && y > 11) ? 'm' : 'f'),
   relief: (ax, y) => (y <= 4 ? [4, 4, 4, 3, 2][ax] || 0 : y <= 6 ? [2, 1][ax] - (y - 5) || 0 : 0), coat: (x, y, z) => ((x > 0 && z > -3) || (x < 0 && z < -5 && y > 6) ? 'm' : 'f'),
   draw({ voxels: H, animal: A }) { amPair((s) => { amSide(H, s, { y: 11, drop: 0.3 }, s > 0 ? A.m : A.f, A.e); H.curve([[s * 5, 15, 0], [s * 8, 17, 0], [s * 9, 21, 1]], 1.7, 0.7, A.h); }); },
 });
 amAdd('pig', 'Porco', { f: 'F2AEAA', l: 'F9CCC8', m: 'D98284', e: 'D98284', n: 'DE8486', h: 'E8D8B0' }, {
+  ear: [9, 16, 0],
   face: (ax, y) => (y >= 3 && y <= 5 && ax <= 2 ? (y === 4 && ax === 1 ? 'm' : 'n') : y <= 2 && ax <= 3 ? 'l' : 'f'),
   relief: (ax, y) => (y >= 3 && y <= 5 ? [4, 4, 4][ax] || 0 : y <= 2 ? [2, 2, 1][ax] || 0 : 0),
   draw({ voxels: H, animal: A }) { amPair((s) => { amTri(H, s, { x: 6, w: 7, h: 5, z: 1 }, A.f, A.e); amBox(H, s, 5, 17, 2, 9, 19, 5, A.f); amBox(H, s, 6, 15, 4, 8, 17, 6, A.m); }); },
 });
 amAdd('deer', 'Cervo', { f: 'B27743', l: 'F4E7D2', m: 'F4E7D2', e: 'F0CDBB', n: '2A1E1A', h: 'A07C52' }, {
+  ear: [10, 9, -2],
   face: (ax, y) => (amNose(ax, y, 4, 2) ? 'n' : (y <= 3 && ax <= 3) || (y >= 11 && y <= 13 && (ax === 2 || ax === 5) && y !== 12) ? 'l' : 'f'),
   relief: amMuzzle(4), coat: (x, y, z) => (y > 8 && (x * 3 + y * 5 + z * 7 + 400) % 11 === 0 ? 'm' : 'f'),
   draw({ voxels: H, animal: A }) {
@@ -155,6 +169,7 @@ amAdd('deer', 'Cervo', { f: 'B27743', l: 'F4E7D2', m: 'F4E7D2', e: 'F0CDBB', n: 
   },
 });
 amAdd('horse', 'Cavalo', { f: '8A5A36', l: 'F4EEE4', m: '3A2618', e: 'D9A890', n: '4A3228', h: 'E8D8B0' }, {
+  ear: [7, 17, -1],
   face: (ax, y) => (y === 3 && ax === 2 ? 'n' : ax < 1 && y >= 4 ? 'l' : y <= 2 && ax <= 3 ? 'n' : 'f'),
   relief: (ax, y) => (y <= 3 ? [6, 6, 6, 4][ax] || 0 : y === 4 ? [6, 6, 4][ax] || 0 : y === 5 ? [5, 5][ax] || 0 : y === 6 ? [4, 3][ax] || 0 : y === 7 ? [3, 2][ax] || 0 : y === 8 ? [2, 1][ax] || 0 : y === 9 ? [1][ax] || 0 : 0),
   draw({ voxels: H, animal: A }) {
@@ -165,11 +180,13 @@ amAdd('horse', 'Cavalo', { f: '8A5A36', l: 'F4EEE4', m: '3A2618', e: 'D9A890', n
   },
 });
 amAdd('raccoon', 'Guaxinim', { f: '8C8B8E', l: 'F0EDE6', m: '2C2A2F', e: 'F0EDE6', n: '1E1C20', h: 'E8D8B0' }, {
+  ear: [11, 15, -1],
   face: (ax, y) => (amNose(ax, y) ? 'n' : ax >= 2 && y >= 4 && y <= 8 + (ax < 5 ? 1 : 0) ? 'm' : y <= 3 || (y >= 9 && y <= 11 && ax >= 2) ? 'l' : ax < 1 && y >= 6 ? 'm' : 'f'),
   relief: amMuzzle(4), coat: (x, y, z) => (y >= 4 && y <= 8 && z > 1 ? 'm' : y <= 3 ? 'l' : 'f'),
   draw({ voxels: H, animal: A }) { amPair((s) => { amRound(H, s, { x: 7.5, y: 16.5, r: 3.9 }, A.e, A.m); amCheeks(H, s, A.l, 2); }); },
 });
 amAdd('owl', 'Coruja', { f: '8C6A48', l: 'F0E2C6', m: '5A3F28', e: 'F0E2C6', n: 'E3A231', h: 'E8D8B0' }, {
+  ear: [9, 17, 3],
   face: (ax, y) => (ax < 1 && y >= 2 && y <= 5 ? 'n' : (ax - 4) ** 2 + (y - 6) ** 2 < 18 ? 'l' : ax < 1 && y > 5 || y <= 1 ? 'm' : (ax + y) % 3 === 0 ? 'm' : 'f'),
   relief: (ax, y) => (ax === 0 ? { 5: 2, 4: 3, 3: 3, 2: 1 }[y] || 0 : ax === 1 ? { 5: 1, 4: 1 }[y] || 0 : 0), hideMouth: true,
   coat: (x, y) => ((y + 40) % 4 < 2 ? 'f' : 'm'),
@@ -185,6 +202,7 @@ amAdd('crocodile', 'Crocodilo', { f: '5F8F4C', l: 'D3D6A4', m: '3E6334', e: 'D3D
   },
 });
 amAdd('sheep', 'Ovelha', { f: 'E6D3BC', l: 'F3E8DA', m: 'FBF8F2', e: 'F0BDB4', n: 'C48884', h: 'D8C49A' }, {
+  ear: [11, 3, -2],
   face: (ax, y) => (amNose(ax, y) ? 'n' : y <= 3 && ax <= 3 ? 'l' : 'f'), relief: amMuzzle(3), coat: () => 'm',
   draw({ voxels: H, animal: A }) {
     amPair((s) => amSide(H, s, { y: 8, len: 7, h: 4, drop: 0.5 }, A.f, A.e));
@@ -195,6 +213,7 @@ amAdd('sheep', 'Ovelha', { f: 'E6D3BC', l: 'F3E8DA', m: 'FBF8F2', e: 'F0BDB4', n
   },
 });
 amAdd('koala', 'Coala', { f: '9AA1AA', l: 'EEEBE7', m: '757C86', e: 'F3E4E2', n: '2C2C33', h: 'E8D8B0' }, {
+  ear: [10, 7, -1],
   face: (ax, y) => (ax <= 1 && y >= 3 && y <= 6 ? 'n' : y <= 3 && ax <= 4 ? 'l' : 'f'),
   relief: (ax, y) => (ax <= 1 && y >= 3 && y <= 6 ? 3 : y <= 3 ? [2, 2, 2, 1][ax] || 0 : 0),
   draw({ voxels: H, animal: A }) { amPair((s) => { amRound(H, s, { x: 11, y: 13, r: 5 }, A.f, A.e); }); },

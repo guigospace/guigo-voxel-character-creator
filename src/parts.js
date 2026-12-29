@@ -304,6 +304,18 @@ function overMuzzle(H, before, depth, yMin = 0) {
     for (const [, e] of cells) H.set(e.x, e.y, e.z + d, e.color);
   }
 }
+/**
+ * Assenta na cabeça a base de uma peça do topo (orelhas, chifres, galhada): sem cabelo, o canto chanfrado da cabeça
+ * deixaria um vão embaixo dela. Desce cada coluna da base até a cabeça; sobre o cabelo, nada muda.
+ */
+function seatOnHead(H, before) {
+  for (const [k, e] of [...H.cells]) {
+    if (before.get(k) === e || e.y < 13 || e.y > 17) continue;
+    let n = 0;
+    while (n < 5 && !cellInHead(e.x, e.y - 1 - n, e.z) && !H.has(e.x, e.y - 1 - n, e.z)) n++;
+    if (n < 5 && cellInHead(e.x, e.y - 1 - n, e.z)) for (let i = 1; i <= n; i++) H.set(e.x, e.y - i, e.z, e.color);
+  }
+}
 export function hairMesh(ctx) {
   const { cfg } = ctx;
   const H = new Voxels();
@@ -321,7 +333,9 @@ export function hairMesh(ctx) {
   for (const d of chosenAccessories(cfg, 'headAccessory')) {
     for (const side of d.paired ? [-1, 1] : [undefined]) {
       const draw = () => d.draw(/** @type {any} */ ({ ...headDrawContext(ctx, H, { side }), muzzle: depth }));
+      const old = new Map(H.cells);
       if (d.fitsMuzzle) draw(); else over(draw);
+      if (d.id !== 'halo') seatOnHead(H, old);
     }
   }
   const mouth = partOrFallback('mouth', cfg.mouth);

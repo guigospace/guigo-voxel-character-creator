@@ -319,7 +319,7 @@ xaHead('antlers', 'Galhada', 'player', ({ voxels: H, side: s, cfg }) => {
 xaHead('bunnyEars', 'Orelhas de coelho', 'detailed', ({ voxels: H, side: s, hairColor: hc, cfg }) => {
   const c = hc(0, 13, -4), pink = xaOwn(cfg, 'F2B4BC'), x0 = s < 0 ? -7 : 3;
   H.box(x0, 15, -2, x0 + 4, 25, 0, (x, y, z) => ((y > 23 && (x === x0 || x === x0 + 3)) ? null : z === -1 && y > 16 && y < 24 && x > x0 && x < x0 + 3 ? pink : c));
-}, { paired: true });
+}, { paired: true, ear: [7, 20, -1] });
 
 // asas (origem no topo das costas)
 /** Asa plana recortada por polígonos: [pontos, cor(cx, cy, borda), z]. */

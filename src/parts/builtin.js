@@ -131,7 +131,7 @@ function quiverVoxels({ voxels: T, recipeColor, torso: { tz0, tL } }) {
 const headAcc = (id, name, extra = {}) => registerPart('headAccessory', { id, name, random: true, paired: id !== 'beard',
   draw: (c) => HEAD_ACCESSORIES[id](c.voxels, c.cfg, c.hairColor, c.side), ...extra });
 headAcc('elfEars', 'Orelhas élficas');
-headAcc('catEars', 'Orelhas felinas');
+headAcc('catEars', 'Orelhas felinas', { ear: [8, 17, -1] });
 headAcc('horns', 'Chifres');
 headAcc('ramHorns', 'Chifres de carneiro', { layer: 1 });
 registerPart('wings', { id: 'fairyWings', name: 'Asas de fada', random: true, draw: fairyWing });

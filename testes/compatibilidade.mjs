@@ -79,13 +79,15 @@ for (const [id, c] of novas) if (semAntiga(c)) novas.delete(id);
 const totalNovas = novas.size;
 
 const ANTIGAS = { ...LEGACY_KEYS, roupa: 1, corRoupa1: 1, corRoupa2: 1 };
+// careca com chifres: a base deles agora desce até a cabeça (antes sobrava um vão), então só a geometria difere
+const GEO_CORRIGIDA = new Set(['npc:demonio:4']);
 const falhas = [];
 let comparadasNovas = 0;
 for (const c of casos) {
   const cfg = completa(c);
   let r;
   try { r = resumo(cfg, c.assar, c.expressao, c.nomesClipes); } catch (e) { falhas.push(`${c.id}: erro ${e.message}`); continue; }
-  for (const k of ['geo', 'clipes', 'nomesClipes', 'avisos']) if (r[k] !== c[k]) falhas.push(`${c.id}: ${k} ${c[k]} → ${r[k]}`);
+  for (const k of ['geo', 'clipes', 'nomesClipes', 'avisos']) if (r[k] !== c[k] && !(k === 'geo' && GEO_CORRIGIDA.has(c.id))) falhas.push(`${c.id}: ${k} ${c[k]} → ${r[k]}`);
   // a config devolvida já está no formato novo: nenhuma chave antiga sobra
   for (const k of Object.keys(r.p.config)) if (k in ANTIGAS) falhas.push(`${c.id}: sobrou a chave antiga "${k}"`);
   // normalize() é idempotente: a config já no formato novo não muda
